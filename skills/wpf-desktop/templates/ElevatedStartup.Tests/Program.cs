@@ -3,6 +3,7 @@ using DesktopStartup;
 using System.Runtime.InteropServices;
 using System.ComponentModel;
 using System.Xml.Linq;
+using System.Security.Principal;
 
 var options = new StartupOptions("Example.Tests." + Guid.NewGuid().ToString("N"), "Example.exe");
 var target = ElevatedStartup.Target(options, @"D:\便携 & apps\Example.exe", "S-1-5-21-1-2-3-1001");
@@ -139,6 +140,51 @@ Test("privilege, logon, battery and lifetime changes fail readback", () =>
         ("ExecutionTimeLimit", "PT72H"), ("MultipleInstancesPolicy", "Parallel"), ("Arguments", "--help"),
         ("RunOnlyIfIdle", "true"), ("RunOnlyIfNetworkAvailable", "true") })
         Check(!ElevatedStartup.Matches(Changed(desired, name, value), target), name);
+});
+Test("registered XML may omit default enabled, network and idle flags", () =>
+{
+    var xml = XDocument.Parse(desired);
+    string[] defaults = ["Enabled", "RunOnlyIfNetworkAvailable", "RunOnlyIfIdle"];
+    xml.Descendants().Where(e => defaults.Contains(e.Name.LocalName)).Remove();
+    Check(ElevatedStartup.Matches(xml.ToString(), target));
+    foreach (var (parent, field, value) in new[] {
+        ("Settings", "Enabled", "false"), ("LogonTrigger", "Enabled", "false"),
+        ("Settings", "RunOnlyIfNetworkAvailable", "true"), ("Settings", "RunOnlyIfIdle", "true"),
+        ("Settings", "Enabled", ""), ("LogonTrigger", "Enabled", "invalid") })
+    {
+        var changed = XDocument.Parse(xml.ToString());
+        var node = changed.Descendants().Single(e => e.Name.LocalName == parent);
+        node.Add(new XElement(node.Name.Namespace + field, value));
+        Check(!ElevatedStartup.Matches(changed.ToString(), target), parent + "/" + field + "=" + value);
+    }
+});
+Test("registered account names and omitted defaults preserve SID isolation", () =>
+{
+    using var identity = WindowsIdentity.GetCurrent();
+    var current = target with { UserSid = identity.User!.Value };
+    XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
+    foreach (var (principalName, triggerName) in new[] { (true, false), (false, true), (true, true) })
+    {
+        var xml = XDocument.Parse(ElevatedStartup.TaskXml(current));
+        var principal = xml.Descendants(ns + "Principal").Single().Element(ns + "UserId")!;
+        var trigger = xml.Descendants(ns + "LogonTrigger").Single().Element(ns + "UserId")!;
+        if (principalName) principal.Value = identity.Name;
+        if (triggerName) trigger.Value = identity.Name;
+        xml.Descendants().Where(e => e.Name.LocalName is
+            "Enabled" or "RunOnlyIfNetworkAvailable" or "RunOnlyIfIdle").Remove();
+        xml.Root!.Element(ns + "RegistrationInfo")!.Add(new XElement(ns + "URI", "\\" + current.TaskName));
+        Check(ElevatedStartup.Matches(xml.ToString(), current));
+
+        var otherSid = new SecurityIdentifier(identity.User.Value == "S-1-5-18" ? "S-1-5-19" : "S-1-5-18");
+        string otherAccount = ((NTAccount)otherSid.Translate(typeof(NTAccount))).Value;
+        principal.Value = otherAccount;
+        Check(!ElevatedStartup.Matches(xml.ToString(), current));
+        principal.Value = current.UserSid;
+        trigger.Value = otherAccount;
+        Check(!ElevatedStartup.Matches(xml.ToString(), current));
+        trigger.Value = "";
+        Check(!ElevatedStartup.Matches(xml.ToString(), current));
+    }
 });
 Test("install verifies the task before removing plain startup", () =>
 {

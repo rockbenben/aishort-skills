@@ -50,6 +50,15 @@
 
 提权注册 helper 只接受经过验证的本应用操作参数；不要把任意命令行透传成高权限执行入口。
 
+### 注册回读的语义比较
+
+注册后的 XML 不保证与输入逐字相同。按实际含义验证账户和关键运行条件，保留对权限、路径和归属的检查：
+
+- `Principal.UserId` 和 `LogonTrigger.UserId` 可能返回 SID 或 `DOMAIN\User`。将账户名解析为 SID 后比较；空值、解析失败、不同 SID 均拒绝，不能只比较用户名末段。[UserId](https://learn.microsoft.com/windows/win32/taskschd/logontrigger-userid)
+- 注册器会省略默认值：任务与触发器的 `Enabled` 缺省为 true，`RunOnlyIfNetworkAvailable`／`RunOnlyIfIdle` 缺省为 false。按 schema 解释缺省值，显式 false／true、空值和非法布尔文本仍需正确拒绝；不能把所有缺失字段都当成期望值。电池、优先级、时限等非默认配置仍逐项验证。[Task Scheduler schema](https://learn.microsoft.com/windows/win32/taskschd/task-scheduler-schema)
+- `GetTask`／`DeleteTask` 的 `0x80070002` 在 .NET COM interop 中可能表现为 `FileNotFoundException`，不一定是 `COMException`。只在该任务 API 调用范围按 HRESULT 识别不存在；访问拒绝及其他查询失败保留未知，不能吞掉。
+- 校验失败的本地日志保留期望与实际任务定义或字段差异，并记录回滚结果。未注册的 `TaskDefinition.XmlText` 解析成功不能证明真实注册回读的规范化已覆盖。
+
 ## 采用可复用模板
 
 缺少合适实现时，使用 [ElevatedStartup.cs](templates/ElevatedStartup.cs)，按 [模板接入与隔离测试](startup-template.md) 接入。该页集中说明 helper 分流、事务切换、API 结果、配置参数和隔离 runner。
@@ -63,6 +72,7 @@
 | 尚未调用任务 API 就提示需要管理员账户 | 检查是否混淆账户资格与进程权限，按 [账户资格与当前权限](#账户资格与当前权限) 核对分割令牌。 |
 | 尚未调用任务 API 就提示目录不安全 | 定位路径／ACL 闸门，按 [路径策略](#选择权限与部署方式) 区分产品策略和平台要求。 |
 | 注册被拒绝或取消 | 分清 UAC 取消、helper 未提升、任务／文件夹权限、同名任务冲突或本机策略。没有读到任务不一定是不存在，也可能是查询被拒绝。 |
+| 任务写入后校验失败并回滚 | 对比本次期望与实际 XML，按[语义比较](#注册回读的语义比较)检查账户名解析和缺省字段；不要只重复 UAC 或放宽权限校验。 |
 | 任务存在但登录不启动 | 回读触发用户 SID、主体、LogonType、RunLevel、启用状态、电池／空闲条件；检查动作文件是否已移动或随升级更名。 |
 | 任务运行但没有窗口／托盘 | 核对会话与账户、启动参数、工作目录、数据目录和崩溃日志；排除 SYSTEM／非交互登录、实例转发及配置目录变化。 |
 | 启动成功却不是管理员 | 检查实际进程令牌、主体账户是否具备管理权限，以及是否只剩原有普通实例。勾选最高权限或注册返回成功都不是实际提权证据。 |
@@ -86,7 +96,7 @@ Get-Acl -LiteralPath 'C:\Program Files\MyApp\MyApp.exe' | Format-List Owner, Sdd
 Get-Acl -LiteralPath 'C:\Program Files\MyApp' | Format-List Owner, Sddl
 ```
 
-结合 `Microsoft-Windows-TaskScheduler/Operational` 中对应任务和时间的事件判断触发、启动与退出；未启用历史或日志不可读应明确记录。`LastTaskResult` 可能来自上一次运行，`0x00041301` 表示仍在运行，不应当成失败；退出码 0 也不证明 UI 可见或进程已提升。[任务结果码](https://learn.microsoft.com/windows/win32/taskschd/task-scheduler-error-and-success-constants)
+结合 `Microsoft-Windows-TaskScheduler/Operational` 中对应任务和时间的事件判断触发、启动与退出；未启用历史或日志不可读应明确记录。`LastTaskResult` 可能来自上一次运行，`0x00041301` 表示仍在运行，`0x00041303` 表示尚未运行（新任务常见），均不能直接视为注册失败；退出码 0 也不证明 UI 可见或进程已提升。核对本应用 Run 新旧条目已按所选模式清理，区分「已注册、配置正确」与「真实登录触发和提权已验证」。[任务结果码](https://learn.microsoft.com/windows/win32/taskschd/task-scheduler-error-and-success-constants)
 
 ## 验证结果
 
