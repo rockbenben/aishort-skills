@@ -1,8 +1,8 @@
 ---
 name: html-shot
-description: Render trusted HTML/SVG or a requested page to PNG/JPEG/WebP with Chromium, or convert a local raster/vector source into favicon/app-icon sets (.ico, .icns, apple-touch, PWA). Covers OG cards, transparent badges, element/full-page screenshots, Next, Electron and Tauri icons. Triggers on HTML 转图片, SVG 转 PNG, favicon, 应用图标. Raster retouching uses an image editor.
+description: Render trusted HTML/SVG or a requested page to PNG/JPEG/WebP with Chromium, or convert a local raster/vector source into favicon/app-icon sets (.ico, .icns, apple-touch, PWA). Covers OG cards, GitHub repository social previews, transparent badges, element/full-page screenshots, Next, Electron and Tauri icons. Triggers on HTML 转图片, SVG 转 PNG, favicon, 应用图标. Raster retouching uses an image editor.
 metadata:
-  version: "1.2.8"
+  version: "1.2.9"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/html-shot
     emoji: "📸"
@@ -64,7 +64,9 @@ Raster retouching belongs in an image editor. Build data charts with the appropr
 
 - Identify the source, output path, intended use, and required final pixel dimensions.
 - Ask only when a missing choice materially affects the result. Otherwise use a PNG,
-  `--dpr 1`, and the design's CSS size; use 1200×630 for a newly requested OG card.
+  `--dpr 1`, and the design's CSS size. A website OG card is 1200×630 (1.91:1); a
+  GitHub repository social preview is 1280×640 (2:1, under 1 MB). They are different
+  canvases — re-proportion the layout instead of scaling one card to the other.
 - Capture the body by default. Use `--selector` for one component or `--full` for a page.
 - Resolve `SKILL_DIR` to the actual installed skill directory; quote every path in commands.
 
@@ -93,6 +95,7 @@ On Linux, check Chromium libraries and CJK/emoji font coverage when those resour
 
 1. For a new design, copy `template.example.html` for a 1200×630 card, or `icon.example.html` for a scalable
    square mark, then edit the copy (see [Starter templates](references/templates.md)).
+   For GitHub's 1280×640 preview, re-proportion the card; do not stretch the 1200×630 template.
    Source sizing, optional `lang` and font choices are covered in that guide.
 2. Match the source's layout: set explicit body dimensions for a fixed card; use viewport-relative
    units for an icon rendered at different sizes. For SVG, provide a positive `viewBox`.
