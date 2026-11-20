@@ -53,7 +53,7 @@ clawhub install deepl-translate-node
 
 ### [html-shot](skills/html-shot/) —— 设计进去，图片资产出来
 
-把 HTML 文件、URL 或 SVG 变成一张静态图：社交预览图、应用图标和 logo 主图、把设计导出成 PNG、整页截图。用无头 Chromium（Playwright）意味着 **完整 CSS 保真，中文与 emoji 直接走系统字体** —— 不用打包字体、不用裁字体、不用第三方渲染服务。本地文件通过一次性的 `127.0.0.1` 服务提供，字体、图片、`@import` 和 `srcset` 都按真实站点的方式解析 —— 项目开发服务器没开也能把卡片渲对。输出尺寸从 `body` 读取，所以改尺寸是改 CSS，不是改命令； `--palette` 还能把扁平卡片压到原来的一半左右。第二个入口 `icons.mjs` 把一份源文件变成 favicon 或应用图标集（`.ico`/`.icns`/apple-touch/PWA），文件名按 Docusaurus、Next、Electron 或 Tauri 各自的约定给出 —— 目标要几个就给几个，从文档站只要一个 `favicon.ico` 到可安装的 PWA 给全套五个。它也不造假：需要栅格图标时非正方形源直接拒绝（纯 SVG 透传是例外），源图比平台要求的尺寸小时会直接拒绝并把两个尺寸都报出来 —— 不会悄悄加黑边，也不会放大后打 ✔，除非你显式加 `--allow-upscale`。
+把 HTML 文件、URL 或 SVG 变成一张静态图：GitHub 仓库社交预览图、应用图标和 logo 主图、把设计导出成 PNG、整页截图。用无头 Chromium（Playwright）意味着 **完整 CSS 保真，中文与 emoji 直接走系统字体** —— 不用打包字体、不用裁字体、不用第三方渲染服务。本地文件通过一次性的 `127.0.0.1` 服务提供，字体、图片、`@import` 和 `srcset` 都按真实站点的方式解析 —— 项目开发服务器没开也能把卡片渲对。输出尺寸从 `body` 读取，所以改尺寸是改 CSS，不是改命令； `--palette` 还能把扁平卡片压到原来的一半左右。第二个入口 `icons.mjs` 把一份源文件变成 favicon 或应用图标集（`.ico`/`.icns`/apple-touch/PWA），文件名按 Docusaurus、Next、Electron 或 Tauri 各自的约定给出 —— 目标要几个就给几个，从文档站只要一个 `favicon.ico` 到可安装的 PWA 给全套五个。它也不造假：需要栅格图标时非正方形源直接拒绝（纯 SVG 透传是例外），源图比平台要求的尺寸小时会直接拒绝并把两个尺寸都报出来 —— 不会悄悄加黑边，也不会放大后打 ✔，除非你显式加 `--allow-upscale`。
 
 ```bash
 clawhub install html-shot
@@ -61,7 +61,7 @@ clawhub install html-shot
 
 - **需要**：Node.js ≥ 20.9，glibc Linux、macOS 或 Windows（不支持 Alpine/musl）。首次安装要拉约 50 MB 依赖，外加约 190 MB 的 Chromium 下载（连 Playwright 一并装的 headless shell 约 300 MB）、约 700 MB 磁盘占用，按 Playwright 版本缓存一次。
 - **文档**：[English](skills/html-shot/README.md) · [中文](skills/html-shot/README.zh.md)
-- **参考**：[`SKILL.md`](skills/html-shot/SKILL.md) · 起步模板：[`template.example.html`](skills/html-shot/template.example.html)（社交预览图）· [`icon.example.html`](skills/html-shot/icon.example.html)（透明图标 / 主图）
+- **参考**：[`SKILL.md`](skills/html-shot/SKILL.md) · 起步模板：[`template.example.html`](skills/html-shot/template.example.html)（1280×640 GitHub 仓库社交预览图）· [`icon.example.html`](skills/html-shot/icon.example.html)（透明图标 / 主图）
 
 ### [wpf-desktop](skills/wpf-desktop/) —— .NET 上的 WPF 桌面应用
 

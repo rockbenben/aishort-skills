@@ -6,7 +6,7 @@ directory to set up.
 
 | File | Use it for | Default size |
 | --- | --- | --- |
-| `template.example.html` | A website social preview | 1200×630 |
+| `template.example.html` | A GitHub repository social preview | 1280×640 |
 | `icon.example.html` | A transparent app icon, favicon master or badge | square, 1024 master |
 
 ```bash
@@ -16,15 +16,15 @@ cp "$SKILL_DIR/icon.example.html" icon.html        # a transparent mark
 
 `$SKILL_DIR` is this skill's own directory — wherever your agent installed it.
 
-For a GitHub repository social preview, adapt the template to 1280×640 (2:1). Adjust the
-layout and spacing to fit the wider canvas. Upload the result (PNG/JPG/GIF under 1 MB)
-in Settings → Social preview. A link unfurl can render
-it much smaller than the uploaded file, so keep the brand and headline legible when the
-card is scaled down.
+Upload the result (PNG, JPG or GIF under 1 MB) in the repository’s **Settings →
+Social preview**. Keep the project name and headline legible at thumbnail size.
+[GitHub Docs](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/customizing-your-repositorys-social-media-preview)
+
+For other platforms, set the CSS size to the requested dimensions and adjust the layout to fit.
 
 ## The card template
 
-`template.example.html` is a 1200×630 card. `body` gets an explicit `width`/`height` in
+`template.example.html` is a 1280×640 card. `body` gets an explicit `width`/`height` in
 pixels, so the output size flows from the CSS.
 
 ```bash

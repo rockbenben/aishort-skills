@@ -53,7 +53,7 @@ skills 目录即可，只要是一个名为 `html-shot` 的目录，具体路径
 
 ## 能做什么
 
-- 把 HTML 设计、SVG 或在线页面渲染成 PNG、JPEG、WebP —— 社交预览图、徽章、单个元素或整页长图。
+- 把 HTML 设计、SVG 或在线页面渲染成 PNG、JPEG、WebP —— GitHub 仓库社交预览图、徽章、单个元素或整页长图。
 - `--transparent` 去掉浏览器的白底；`inspect.mjs` 检查的是真实像素是否透明，而不只是有没有 alpha 通道。
 - `--dpr` 决定输出密度，`--scale` 决定渲染超采样；输出像素 = CSS 尺寸 × `--dpr`。
 - favicon、PWA、Next、Electron、Tauri 图标集，附各自需要的 `.ico`、`.icns`、apple-touch 与 manifest 片段。
@@ -75,7 +75,7 @@ skills 目录即可，只要是一个名为 `html-shot` 的目录，具体路径
 技能装进任何支持技能的代理 —— ClawHub、OpenClaw、Claude Code、Cursor —— 之后直接说你要什么：
 
 ```text
-把这张社交预览图渲染成 1200×630 的 PNG：card.html
+把 card.html 渲染成 1280×640 的 PNG，用作 GitHub 仓库的 Social preview
 把这个 logo 设成 favicon 和 PWA 图标集：logo.svg
 ```
 
@@ -88,8 +88,10 @@ node render.mjs template.example.html card.png
 ```
 
 ```
-✔ card.png  1200×630  png
+✔ card.png  1280×640  png
 ```
+
+到仓库的 **Settings → Social preview** 上传 `card.png`，文件需小于 1 MB。[GitHub 文档](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/customizing-your-repositorys-social-media-preview)
 
 ## 常用参数
 

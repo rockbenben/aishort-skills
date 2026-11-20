@@ -60,7 +60,7 @@ output image you name, and needs no credentials.
 
 ## Features
 
-- Render an HTML design, an SVG or a live page to PNG, JPEG or WebP — a social preview, a badge, one element or the full scroll.
+- Render an HTML design, an SVG or a live page to PNG, JPEG or WebP — a GitHub repository social preview, a badge, one element or the full scroll.
 - `--transparent` drops the browser's white backdrop, and `inspect.mjs` reports whether real pixels are transparent rather than merely whether an alpha channel exists.
 - `--dpr` sets the output density, `--scale` sets render supersampling; output pixels are the CSS size times `--dpr`.
 - Icon sets for favicon, PWA, Next, Electron and Tauri, with the `.ico`, `.icns`, apple-touch and manifest snippets each one expects.
@@ -79,7 +79,7 @@ output image you name, and needs no credentials.
 The skill installs into any agent that loads skills — ClawHub, OpenClaw, Claude Code, Cursor — and then asks for the asset itself:
 
 ```text
-Render this social preview as a 1200×630 PNG: card.html
+Render card.html for GitHub’s Social preview as a 1280×640 PNG
 Set this logo as the favicon and the PWA icon set: logo.svg
 ```
 
@@ -92,8 +92,10 @@ node render.mjs template.example.html card.png
 ```
 
 ```
-✔ card.png  1200×630  png
+✔ card.png  1280×640  png
 ```
+
+Upload `card.png` in the repository’s **Settings → Social preview**. Keep the file under 1 MB. [GitHub Docs](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/customizing-your-repositorys-social-media-preview)
 
 ## Usage
 
