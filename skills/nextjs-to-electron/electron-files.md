@@ -474,7 +474,7 @@ if (!gotLock) {
       width: s.width, height: s.height, x: s.x, y: s.y,
       show: false,
       icon: ICON_PATH,
-      webPreferences: { contextIsolation: true, nodeIntegration: false },
+      webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
     });
 
     windowState.track(win);

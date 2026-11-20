@@ -1,9 +1,14 @@
 ---
 name: desktop-app-standard
-description: Build, maintain or audit Tauri and Electron apps, including dependencies, packaging, updates and CI. Also supports static .NET SDK and TFM audits. Use nextjs-to-tauri or nextjs-to-electron to add a desktop shell to Next.js.
+description: >-
+  Use when maintaining, upgrading, scaffolding, or auditing Tauri/Electron desktop apps
+  (dependencies, packaging, auto-updates, release CI), or running static .NET SDK/TFM
+  audits (--dotnet). Tauri/Electron 桌面应用维护、依赖升级、打包发布与审计；.NET SDK/TFM
+  静态审计。Do NOT use for adding a desktop shell to Next.js (use nextjs-to-tauri or
+  nextjs-to-electron) or implementing/fixing WPF apps (use wpf-desktop).
 
 metadata:
-  version: "0.9.28"
+  version: "0.9.29"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"
@@ -43,46 +48,52 @@ metadata:
 
 # Desktop App Standard
 
-从应用所属 workspace、锁文件和构建入口确认框架及实际版本。用户指定的组件、平台、版本和只读要求优先。Next.js 新接桌面壳使用 `nextjs-to-tauri` 或 `nextjs-to-electron`。WPF 实施使用 `wpf-desktop`，专查 .NET SDK、TFM 或 CI 配置时运行本技能的 `--dotnet` 静态审计。
+## 核心约束（优先于后续步骤）
 
-## 按目标选择入口
+- **边界分工**：Next.js 静态导出新接桌面壳转交 `nextjs-to-tauri` / `nextjs-to-electron`；WPF 实现、排障与发布转交 `wpf-desktop`（本技能仅用 `--dotnet` 做静态 SDK/TFM/CI 审计）。
+- **用户约束与授权**：用户明确指定的平台、版本、组件和只读要求最高优先。**只读任务严禁修改任何项目文件、锁文件或 `.gitignore`，也不运行会改变状态的安装、构建或测试**。推送远程 tag、公开 Release、配置 secrets 与提交 winget 仅在用户明确授权范围内执行。
+- **默认铁律**：默认策略、支持契约与偏离优先级以 [house-style.md](references/house-style.md) 为准（不以历史未验证状态跳过 CI）。Tauri/Electron 的**所有可写任务（含局部修复）**均须按 [upgrade-dependencies.md](references/upgrade-dependencies.md#已采用的建议依赖必须升级) 核对并升级已采用的建议依赖。
 
-| 用户目标 | 检查、实施与验收 |
+## 执行流程
+
+### 1. 识别上下文与任务模式
+
+先从应用所属 workspace、锁文件和构建入口确认框架与实际解析版本（不以声明范围冒充实际版本），再按用户目标匹配执行分支：
+
+| 任务模式 | 执行要点与必读参考 |
 | --- | --- |
-| 只给技能与仓库，或笼统要求维护 | 先运行在线审计，再按 [Tauri](references/tauri.md) 或 [Electron](references/electron.md) 检查框架配对、安全配置、启动与资源、打包和更新链路，并对照 [CI 模板](templates/workflows/ci.yml) 检查实际测试矩阵和门禁。用代码、锁文件或产物核实发现，落实范围内可验证的修复与 CI 缺口；其余差距说明阻碍和复查条件。 |
-| 新建、整体升级或按本技能全面改造 | 新项目先按[起手步骤](references/bootstrap.md)生成骨架。按[依赖升级](references/upgrade-dependencies.md)覆盖框架、前端、构建、测试和 CI，验证更新后的锁文件、启动及适用的发布产物。 |
-| 局部功能或故障 | 沿故障路径及下述建议依赖升级涉及的配套迁移实施，其余改动限于任务所需；按[验证与优化](references/verification-performance.md)验收受影响路径。 |
-| Windows Electron 安装版图标异常 | 按 [Windows 图标排查与验收](references/electron.md#windows-图标排查与验收)核对实际安装的产物、快捷方式与任务栏显示。 |
-| 只读巡检、评估或计划 | 从仓库文件、现有产物与上游版本采集证据。交付差距、影响和验证办法，保持项目文件及锁文件原样。 |
-| 排查 CI、草稿、更新清单、签名或 winget | 运行 `--ci-only`，按 [CI 陷阱](references/ci-traps.md) 核对命中的 job，按[发布流程](references/release-flow.md)检查实际送达。 |
-| 查 .NET 的 TFM 支持期、SDK 下限、rollForward 或 CI 配置 | 运行 `--dotnet`，用实际 SDK 和生效的 MSBuild 属性核实静态线索。 |
-| 测启动速度、内存或体积 | 先按[性能验证](references/verification-performance.md)记录相同环境下的基准，再测改动。 |
+| 通用维护 / 仅给仓库 | 运行在线审计；按 [Tauri](references/tauri.md) 或 [Electron](references/electron.md) 核查框架配对、安全、启动资源、打包与更新链，对照 [CI 模板](templates/workflows/ci.yml) 补齐测试与门禁；落实范围内可验证的修复，其余说明阻碍与复查条件。 |
+| 新建骨架 / 整体升级 | 新项目按 [bootstrap.md](references/bootstrap.md) 生成骨架并确认分发渠道与目标平台；升级按 [upgrade-dependencies.md](references/upgrade-dependencies.md) 覆盖框架、前端、构建、测试与 CI，并用包管理器补查审计未覆盖的依赖。 |
+| 局部功能或故障 | 沿故障路径及建议依赖配套迁移实施，其余改动限于任务所需；Windows Electron 安装版图标异常按 [Windows 图标排查与验收](references/electron.md#windows-图标排查与验收) 核对实际安装产物与任务栏。 |
+| 只读巡检 / 评估 / 计划 | 从仓库文件、已有产物与上游版本采集证据，仅交付差距、影响与验证方案。 |
+| CI / 发布 / 清单 / winget 排查 | 运行 `--ci-only`，按 [ci-traps.md](references/ci-traps.md) 逐 job 核实，按 [release-flow.md](references/release-flow.md) 检查实际送达与重跑策略。 |
+| .NET SDK / TFM / CI 审计 | 运行 `--dotnet`，结合实际 SDK 与生效的 MSBuild 属性核实静态线索。 |
+| 性能评估（启动/内存/体积） | 先按 [verification-performance.md](references/verification-performance.md) 在同环境记录基线，再测改动。 |
 
-## 已采用的建议依赖升级
+### 2. 运行只读审计（先取证）
 
-Tauri/Electron 每次任务均按[依赖升级规则](references/upgrade-dependencies.md#已采用的建议依赖必须升级)核对已采用的建议依赖，包括局部修复。升级到目标版本后，按[采用清单](references/adopt-checklist.md#采用新能力)评估可选新 API。
-
-## CI 与发布的日常检查
-
-新建和全面维护时先确认实际分发渠道和应用承诺的平台。按[发布流程](references/release-flow.md)选择发布链、核对 PR 和 release 证据，并处理 CI 定版与重跑。需要移植 workflow 时，按[模板适配步骤](references/bootstrap.md#适配已有应用的-workflow)复制模板及配套脚本。
-
-## 运行审计
-
-从任意目录调用随附脚本，替换并引用实际路径。未指定 `--out` 时只输出终端；保存报告及基线时按[报告策略](references/report-and-baseline.md#基线策略)选用忽略目录，只读任务不为此修改 `.gitignore`。在线模式可读取 `GH_TOKEN` 或 `GITHUB_TOKEN`。
+`{SKILL_DIR}` 为本技能根目录（路径须加引号；脚本需 Node.js 22+，全程只读且不执行目标项目脚本）。默认不带 `--out` 直接输出终端；在线模式可读取 `GH_TOKEN` / `GITHUB_TOKEN`。
 
 ```sh
-node "{SKILL_DIR}/scripts/audit.mjs" "<repo>" --out "<report-dir>/audit.json"
+node "{SKILL_DIR}/scripts/audit.mjs" "<repo>"
 node "{SKILL_DIR}/scripts/audit.mjs" "<repo>" --ci-only
 node "{SKILL_DIR}/scripts/audit.mjs" "<repo>" --dotnet
 node "{SKILL_DIR}/scripts/audit.mjs" "<repo>" --offline --json
 ```
 
-审计只读项目，不运行应用脚本。`--out` 只创建指定的新文件。退出码 **0** 表示范围内采集完整，**2** 表示离线、限流、无法解析或范围受限，其他非零码表示调用失败。先读 warnings/errors，再判断优先级；离线结果仍可用于定位本地问题。
+- **保存报告（可选）**：追加 `--out "<ignored-dir>/audit-YYYYMMDD.json"`。父目录必须已存在且拒绝覆盖同名文件；目录选址遵循 [基线策略](references/report-and-baseline.md#基线策略)。
+- **退出码处理**：
+  - `0`：范围内采集完整 → 先读 `warnings`/`errors`，再排优先级。
+  - `2`：离线、限流、跳过符号链接或 monorepo 路径未解析 → 在结论中明示未核验范围；限流时补充 `GH_TOKEN` 或改用 `--offline`（离线仍可定位本地问题），monorepo 切到具体应用子目录重跑。
+  - 其他非零码：参数或路径错误 → 修正调用后重跑。
 
-## 判断与交付
+### 3. 核实线索与实施改动
 
-- [House style](references/house-style.md) 统一规定平台矩阵、英文安装／卸载界面、工具链与 Action 策略，并说明支持契约和 policy 的优先级；不将历史未验证状态当作跳过 CI 的理由。
-- 按[验证与优化](references/verification-performance.md)选择本次范围内的检查。只读评估不运行会改动状态的安装、构建或应用测试；配置、本机、远程 runner 与设备结果分别报告。
-- 用锁文件、仓库代码及[上游原文](references/sources.md)核实 `usageHints` 和 CI 线索。整体升级时用包管理器补查框架审计未覆盖的依赖。
-- 按[报告与基线](references/report-and-baseline.md)交付证据、实际改动、版本差距、验证结果及复查条件；性能结论使用可比测量，缺环境记为待验。需要跨次复查时再保存已审阅 release 基线。
-- 应用内更新按[发布验收](references/release-flow.md#下载说明与发布验收)从已安装 N 走通 N+1。远程 tag、公开 release、secrets 与 winget 按用户授权处理。
+- **二次取证**：`usageHints` 与 `ciFindings` 为静态启发式线索，修改前须结合锁文件、源码与 [sources.md](references/sources.md) 上游原文复核。
+- **升级与新能力**：完成依赖升级后，按 [adopt-checklist.md](references/adopt-checklist.md#采用新能力) 评估目标版本的可选新 API。
+- **工作流与发布链**：移植 CI 模板时按 [模板适配步骤](references/bootstrap.md#适配已有应用的-workflow) 同步复制配套脚本；发布验收遵循 [release-flow.md](references/release-flow.md#下载说明与发布验收)，应用内更新须从已安装 N 走通至 N+1。
+
+### 4. 验证与交付
+
+- 按 [verification-performance.md](references/verification-performance.md) 完成范围内验证，**分别报告**配置检查、本机、托管 runner 与真机验收结果；缺环境记为待验，性能结论必须基于同环境可比测量。
+- 按 [report-and-baseline.md](references/report-and-baseline.md) 交付结论、实际改动、版本差距、验证证据与复查条件。仅在需跨次复查时，于人工审阅 audit JSON 后调用 `scripts/review-baseline.mjs` 生成已审阅基线。
