@@ -3,7 +3,7 @@ name: wpf-desktop
 description: Build, maintain or audit Windows WPF/XAML apps, including windows, DPI, tray, SDK/NuGet and packaging. Windows WPF 新建、维护与只读评估；新建或整体升级对齐 .NET 10，局部修复也检查已采用的建议依赖升级。SDK/TFM-only audits can use desktop-app-standard --dotnet.
 
 metadata:
-  version: "1.3.22"
+  version: "1.3.23"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
@@ -49,6 +49,8 @@ Adapt existing registration code first. When adopting or changing [ElevatedStart
 ## CI and release adoption
 
 For new apps, general maintenance and full-standard adoption, check the [distribution matrix](project-setup.md#发布包组织三轨分发矩阵安装包--便携-zip--框架依赖精简版) and identify the actual delivery channel. For GitHub Releases, follow [发布工作流](github-actions.md) to adapt the CI and shared packaging script, validate assets and inspect PR/tag runs. That guide also covers signing, winget, update integration and upgrade/uninstall checks. For stores, internal delivery or manual publication, record the corresponding path. Public publication and external service configuration follow the user's requested scope.
+
+For CI-managed versions, adapt the tag template using [CI 决定版本](github-actions.md#ci-决定版本) and pass the planned version to every publish profile and installer.
 
 ## Find a diagnostic or release guide
 

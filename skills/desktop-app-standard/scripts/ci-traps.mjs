@@ -209,7 +209,7 @@ export const TRAPS = [
       if (/signtool|azureSignOptions|AZURE_CLIENT_ID|trusted.?signing|artifact.?signing|signCommand|WIN_CSC_LINK|CSC_LINK|certificateThumbprint/i.test(t)) return null;
       return { index: m.index, detail: '公开分发的 Windows 产物未签名：首次运行显示“未知发布者”，SmartScreen 告警；winget 渠道不会消除该告警。', fix: '按 house style，公开分发后默认签名（优先 Azure Artifact Signing）；未签名期间在 release 说明中提前告知。' }; } },
   { id: 'release-trigger-missing', severity: 'P1', applies: () => true,
-    test: t => { const m = find(RELEASE_CREATORS, t); if (!m || /^\s*tags:/m.test(t) || /workflow_dispatch/.test(t)) return null;
+    test: t => { const m = find(RELEASE_CREATORS, t); if (!m || /^\s*tags:/m.test(t) || /\b(?:workflow_dispatch|workflow_call)\b/.test(t.split(/^jobs:/m)[0])) return null;
       return { index: m.index, detail: '工作流会创建 release，却没有 tag 触发器，release 步骤可能永远不运行，或在分支推送时意外发布。', fix: '使用 `on.push.tags: [v*]`（或 app 专属前缀），并在 job 中断言 ref_type == tag。' }; } },
   { id: 'release-without-test-gate', severity: 'P1', applies: () => true,
     test: t => { if (!/^\s*tags:/m.test(t) || !RELEASE_CREATORS.test(t)) return null;

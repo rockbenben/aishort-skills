@@ -48,7 +48,7 @@
 
 ## 版本与发布
 
-- **git tag `vX.Y.Z` 是唯一版本源**。发版提交先改 package.json（Tauri 的 `tauri.conf.json` `version` 指向 `"../package.json"`），再打 tag；release workflow 断言一致，不一致即失败。
+- CI 定版按[发布流程](release-flow.md#版本与重跑)从已发布稳定版和提交推导版本；手动模式用稳定 tag 标记发布提交。发版提交先改 package.json（Tauri 的 `tauri.conf.json` `version` 指向 `"../package.json"`），再打 tag；release workflow 断言一致，不一致即失败。
 - 发布流采用校验和测试 → 构建/打包 → 直接公开。Tauri 使用官方 Action，Electron/WPF 使用 softprops 的 draft: false；审批、草稿、provenance 与额外证据按项目明确要求添加。
 - 需要手动运行按钮时，将 workflow 放在默认分支；tag 运行的是**被打 tag 的提交里的 workflow 文件**，不要求源码只能来自默认分支。手动重建已有 tag 时选择该 tag ref，确保事件提交、验证提交和打包输入一致。
 - 发布必须依赖所发提交的测试结果；模板使用 `needs: validate`，已有 reusable workflow 或外部门禁需核对实际依赖。

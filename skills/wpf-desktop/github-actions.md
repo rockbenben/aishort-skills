@@ -11,6 +11,12 @@
 | 发布与安装器 | 按矩阵同步 publish、签名路径、ZIP 清单和下载说明；安装范围或提权方式变化也同步说明。模板要求四份 profile 和安装器；有明确包型例外时，同时适配工作流与打包脚本，不能只删除安装器步骤。 |
 | 签名 | 按下节配置服务与验证要求。 |
 
+## CI 决定版本
+
+需要 CI 定版时，用可信主分支 push 通过 test 后的计划 job 替换模板的手动 tag 入口。检出完整历史，从最近公开的稳定版开始，按 Conventional Commits 取最高升幅（破坏性变更、feat、fix / perf）；纯维护提交跳过发布。裸 tag 和其他草稿占用的号码要避开。计划输出稳定版本、tag 和已测试的提交 SHA。
+
+release job 依赖计划结果并检出该 SHA。将模板的 TAG 改为计划输出，用同一版本执行每个 profile 的 `dotnet publish -p:Version=$v`，并传给安装器、便携包、更新清单及 Release。项目文件保留开发默认值。按稳定通道串行发布，在公开前复核候选与 SHA；重跑只补齐本次产物，保护已公开的版本。
+
 ## 签名
 
 可使用 [Azure Artifact Signing](https://azure.microsoft.com/products/artifact-signing)（前身 Trusted Signing）。按服务当前身份、地区与证书要求核对发布者资格，配置 Azure 联合身份及仓库变量。应用 exe 在封装安装器前签名，安装器生成后再签名；所有最终签名先于打包和摘要生成。启用签名时给打包脚本传 `-RequireSigning`，任一应用或安装器签名无效即失败。

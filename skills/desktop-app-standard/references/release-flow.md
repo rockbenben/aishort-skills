@@ -18,7 +18,11 @@ Tauri 官方 Action 合并同一个 latest.json，模板串行执行这些写入
 
 ## 版本与重跑
 
-- tag vX.Y.Z 对应应用版本；Electron 默认模板接受稳定版。发布前同步 package.json，Tauri 配置引用该版本；WPF 从 tag 注入 publish。依赖目标表随 workflow 入库，校验实际解析版本。手动重跑选择对应 tag ref，构建检出已验证的 commit。
+CI 决定版本时，将模板的 tag 触发器替换为可信主分支测试成功后的发布入口。计划 job 检出完整历史，从最近公开的稳定版分析 Conventional Commits，破坏性变更升 major，feat 升 minor，fix / perf 升 patch。累计区间取最高级别，纯维护提交跳过出包。裸 tag 只占号，不能代替已发布版本截断历史。输出候选版本和测试通过的 SHA。
+
+Electron 源码可保留 `0.0.0-development`。每个构建 job 在编译主进程前执行 `npm pkg set "version=$RELEASE_VERSION"`；Tauri 在构建时将同一版本传入实际生效的配置。各平台、汇总校验和更新清单都使用计划输出。发布串行化，上传前复核候选与 SHA，最后在该 SHA 创建 release/tag；重跑时保护已公开版本。临时版本不回写主分支。
+
+- 手动 tag 模式下，tag vX.Y.Z 对应应用版本；Electron 默认模板接受稳定版。发布前同步 package.json，Tauri 配置引用该版本；WPF 从 tag 注入 publish。依赖目标表随 workflow 入库，校验实际解析版本。手动重跑选择对应 tag ref，构建检出已验证的 commit。
 - softprops 使用 make_latest: legacy，按 GitHub 的版本规则判断 latest。Tauri 沿用官方 Action 的发布逻辑。预发布通过各自 channel 测试，普通用户的稳定 endpoint 仍需验证。
 - Tauri 同一 tag 重跑只允许复用未公开草稿；已公开时拒绝覆盖，修复使用新版本。其他发布器上传同名文件按 Action 的覆盖行为处理。签名和打包完成后再计算摘要，检查本次文件集合；公开后的不兼容修复通常发布新版本。
 - 仓库已开启 immutable releases 时按 GitHub 的资产不可变限制及所用 Action 的支持情况适配。审批、provenance、SBOM、严格构建证据等按用户或仓库要求添加。

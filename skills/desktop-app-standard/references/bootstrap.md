@@ -43,8 +43,8 @@ Electron 新项目需要可执行入口：在 package.json 指定主进程文件
 
 ## 5. 版本单一来源
 
-- package.json `version` 为准；Tauri `tauri.conf.json` 写 `"version": "../package.json"`。
-- 发版：`npm pkg set version=x.y.z`（与包管理器无关，只改 package.json）→ 提交 → `git tag vX.Y.Z` → 推送 tag。
+- 打包时将最终版本写入应用 package.json；Tauri `tauri.conf.json` 写 `"version": "../package.json"`。
+- CI 定版时按[版本与重跑](release-flow.md#版本与重跑)接入主分支测试、版本注入和发布。手动 tag 模式：`npm pkg set version=x.y.z`（与包管理器无关，只改 package.json）→ 提交 → `git tag vX.Y.Z` → 推送 tag。
 
 ## 6. 复制 CI 文件
 
@@ -61,8 +61,8 @@ Electron 新项目需要可执行入口：在 package.json 指定主进程文件
 
 以下外部发布步骤按用户授权执行；本地迁移或只读评估不自动授权推送 tag、公开 Release 或配置 secrets。
 
-1. 运行审计，核对框架和 CI 发现。确认 tag 的版本源与测试门禁。
-2. 推送可信 tag，检查托管构建和直接发布结果。Tauri 矩阵逐平台补齐草稿，latest.json 覆盖全部支持目标且校验成功后自动公开；Electron 单一发布器等待所有平台构建完成。
+1. 运行审计，核对框架和 CI 发现。确认由 CI 还是维护者定版，并核对测试门禁。
+2. 触发所选发布入口（主分支 CI 或维护者推送 tag），检查托管构建和直接发布结果。Tauri 矩阵逐平台补齐草稿，latest.json 覆盖全部支持目标且校验成功后自动公开；Electron 单一发布器等待所有平台构建完成。
 3. 匿名下载安装包与 feed，核对版本、摘要、签名和真实更新载体。
 4. 在目标 OS 安装 N，再发布 N+1，验证下载、验签、重启与数据保留，记录实际环境。
 5. 发布说明列出签名状态、平台/架构和下载选择。winget 沿用已有唯一提交渠道。
