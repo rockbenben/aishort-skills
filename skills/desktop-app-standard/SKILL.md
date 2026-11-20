@@ -3,7 +3,7 @@ name: desktop-app-standard
 description: Build, maintain or audit Tauri/Electron desktop apps, including dependencies, packaging, updates and CI. Next.js shell migration uses the corresponding nextjs-to-tauri or nextjs-to-electron Skill. 支持只读巡检，以及明确请求的 .NET SDK/TFM 静态审计；局部修复也检查已采用的建议依赖升级。
 
 metadata:
-  version: "0.9.23"
+  version: "0.9.24"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"
@@ -52,6 +52,7 @@ metadata:
 | 只给技能与仓库，或笼统要求维护 | 先运行在线审计，再按 [Tauri](references/tauri.md) 或 [Electron](references/electron.md) 检查框架配对、安全配置、启动与资源、打包和更新链路，并对照 [CI 模板](templates/workflows/ci.yml) 检查实际测试矩阵和门禁。用代码、锁文件或产物核实发现，落实范围内可验证的修复与 CI 缺口；其余差距说明阻碍和复查条件。 |
 | 新建、整体升级或按本技能全面改造 | 新项目先按[起手步骤](references/bootstrap.md)生成骨架。按[依赖升级](references/upgrade-dependencies.md)覆盖框架、前端、构建、测试和 CI，验证更新后的锁文件、启动及适用的发布产物。 |
 | 局部功能或故障 | 沿故障路径及下述建议依赖升级涉及的配套迁移实施，其余改动限于任务所需；按[验证与优化](references/verification-performance.md)验收受影响路径。 |
+| Windows Electron 安装版图标异常 | 按 [Windows 图标排查与验收](references/electron.md#windows-图标排查与验收)核对实际安装的产物、快捷方式与任务栏显示。 |
 | 只读巡检、评估或计划 | 从仓库文件、现有产物与上游版本采集证据。交付差距、影响和验证办法，保持项目文件及锁文件原样。 |
 | 排查 CI、草稿、更新清单、签名或 winget | 运行 `--ci-only`，按 [CI 陷阱](references/ci-traps.md) 核对命中的 job，按[发布流程](references/release-flow.md)检查实际送达。 |
 | 查 .NET 的 TFM 支持期、SDK 下限、rollForward 或 CI 配置 | 运行 `--dotnet`。WPF 的 XAML、DPI、托盘、安装包与单文件发布实现见独立技能 `wpf-desktop`。 |

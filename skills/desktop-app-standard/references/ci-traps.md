@@ -2,6 +2,8 @@
 
 这些模式的共同点：**构建是绿的，交付却坏了**。检测基于去掉注释后的 workflow 文本逐行启发式匹配，不是 YAML 解析器——每条发现都是 `confidence: heuristic`，修改前读对应 job 确认。
 
+排查具体 run 时，先对照该 run 的 commit SHA、job 与 step 的 conclusion，以及实际发布的 tag 和附件。主动取消时，日志可能出现 `The operation was canceled`，此时以后续步骤是否执行来判断影响。普通 CI 的测试与应用构建可在无发布候选时运行，安装包矩阵和发布 job 是否会跑取决于实际 workflow 的触发条件和版本计划输出。手动替换资产前复核是否有同 tag 的并行发布。
+
 - 严重度与框架风险分开：报告里 CI & Release 是独立分区，不混进框架 P0/P1。
 - P0 = 用户收不到（正确的）更新或发布必然失败；P1 = 安全/可复现性/部分用户受影响；P2 = house style 差距与卫生。
 - 已知取舍（如未签名）：在 `.desktop-policy.json` 的 `deviations` 里写 `{ "rule": "<发现 id>", "reason", "revisitWhen" }`，该发现即标为 `accepted`，单列在“已接受的偏离”，不计入 P0/P1/P2；缺 reason 或 revisitWhen 的不予接受，另报 `policy-deviation-undocumented`。
