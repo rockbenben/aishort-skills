@@ -22,6 +22,7 @@
 - `collectionComplete` 只描述脚本的有界事实采集，不包括插件所有 changelog、CVE 数据库、构建、签名、性能或真实更新测试。
 - `.NET` 的 TFM/EOL 来自官方 release metadata；`global.json` 的 `rollForward` 结论按官方语义（只有 `latest*` 保证选到最新，默认是 `patch`）。脚本不执行 `dotnet`/MSBuild，项目旁最近的 global.json 只是静态线索；CLI 从命令的工作目录向上查找，用实际构建目录里的 `dotnet --version` 核验；`netstandard` 是库 TFM、`net4x` 是 .NET Framework，都不走 .NET 运行时 EOL 数据。
 - 扫描跳过符号链接或不可读目录时，那些子树没有被审计：`collectionComplete` 为 false、退出码 2，文本报告的 Heads-up 会逐条列出（JSON 的 `scan.skipped` 保留完整清单）。
+- `scan.excluded` 列出审计器固定跳过的生成目录名及 `.git` 元数据。扫描读取工作区实际文件，包含 Git 忽略的本地配置。
 - Node 的 Active/Maintenance/EOL 来自 nodejs/Release 官方 schedule；`node-version-*` 的 pin 位置是行扫描（heuristic），CI 是否真的按该版本执行仍需读 `setup-node` 步骤。P 级只针对 CI 的 `node-version` / `node-version-file`；`.nvmrc`/`.node-version` 是可选本地文件，过期只作 Heads-up。Node 是构建工具，不是应用运行时（Electron 内置 Node）。
 
 ## 基线策略

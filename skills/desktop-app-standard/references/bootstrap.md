@@ -65,7 +65,7 @@ Electron 新项目需要可执行入口：在 package.json 指定主进程文件
 2. 触发所选发布入口（主分支 CI 或维护者推送 tag），检查托管构建和直接发布结果。Tauri 矩阵逐平台补齐草稿，latest.json 覆盖全部支持目标且校验成功后自动公开；Electron 单一发布器等待所有平台构建完成。
 3. 匿名下载安装包与 feed，核对版本、摘要、签名和真实更新载体。
 4. 在目标 OS 安装 N，再发布 N+1，验证下载、验签、重启与数据保留，记录实际环境。
-5. 发布说明列出签名状态、平台/架构和下载选择。winget 沿用已有唯一提交渠道。
+5. 按[发布说明规则](release-flow.md#下载说明与发布验收)处理 GitHub Release 正文。winget 沿用已有唯一提交渠道。
 
 ## 适配已有应用的 workflow
 
@@ -74,7 +74,7 @@ Electron 新项目需要可执行入口：在 package.json 指定主进程文件
 3. npm 使用 npm ci；pnpm 先安装项目指定版本，再设置 setup-node 的 pnpm cache 和 lockfile 路径，执行 pnpm install --frozen-lockfile。Yarn 按现有版本安装并冻结锁文件，Corepack 在缓存步骤前准备好。根目录 npm 和子目录 pnpm 都要验证干净安装。
 4. 把 lint/typecheck/test/build 换成已核实的项目命令。测试已含类型检查时复用它。承诺的检查缺失时明确补齐或报告缺口。需要启动 Electron 的测试先安装该应用实际解析到的 Electron 运行时。
 5. 核对输出目录、各架构命名、provider 与 channel。Electron 默认示例仅支持稳定版；采用 beta 时同步修改 tag 校验、清单生成、上传 glob、验证文件名和公开端点，确认稳定用户和 beta 用户各自能更新。
-6. 上传前生成发布说明，使用本 tag 的变更和实际资产列表，说明平台、推荐下载包、便携版更新方式、签名状态及校验入口。沿用已有 changelog 时链接真实存在的版本段。
+6. 按[发布说明规则](release-flow.md#下载说明与发布验收)适配模板的下载说明。
 7. 从安装后的 skill 复制模板及声明的脚本，在目标应用检查 YAML、安装、构建、测试和公开下载。随后按授权范围验收托管 runner 与真实安装升级。
 
 Tauri 同时复制 `scripts/release-assets.mjs` 到 `.github/scripts/release-assets.mjs`。默认 verify-draft 在公开前核对草稿全部资产和更新 feed，不需要可选的构建证据。Electron 复制 `scripts/delivery-checks.mjs` 到 `.github/scripts/delivery-checks.mjs`，将模板中的 `electron-builder.yml` 换成真正生效的配置路径；NSIS 设置 installerLanguages: [en_US]、displayLanguageSelector: false。YAML 校验复用应用已安装的解析器（含 electron-builder 的依赖），不另装技能依赖；继承或动态配置先提供实际生效的 builder JSON。运行模板实际调用的检查，缺文件应先适配。

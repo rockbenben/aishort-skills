@@ -15,6 +15,7 @@
 | 编辑器扩展 | 先用 IDE 已有能力 | 按实际缺口增加，例如多语言资源管理。 |
 | MVVM       | `CommunityToolkit.Mvvm`                       | 窗口少、状态简单的小工具，直接 code-behind 也成立                     |
 | 托盘图标   | `H.NotifyIcon.Wpf`                            | 工程本来就开了 `UseWindowsForms` 时，用内建的 NotifyIcon              |
+| 登录自启 | 新任务后端优先 `TaskScheduler`；普通 Run 使用系统注册表 API，便携快捷方式使用已验证的严格适配器 | 已有合格实现优先复用；第三方库也需通过[自启行为回归](startup-template.md#库选型与已知边界)，保留应用的切换、回滚及状态反馈。 |
 | 界面主题 | 可先试自带 Fluent 与语义资源 | 按所需控件、导航和维护成本选择库，保留已有主题方案。 |
 | 配置文件 | 默认 System.Text.Json | 已有格式和迁移兼容性优先。 |
 | 日志       | 自己往文件里追加一行                          | 需要多个输出目标或结构化查询时上 Serilog                              |

@@ -1,9 +1,9 @@
 ---
 name: wpf-desktop
-description: Build, maintain or audit Windows WPF/XAML apps, including windows, DPI, tray, SDK/NuGet and packaging. Windows WPF 新建、维护与只读评估；新建或整体升级对齐 .NET 10，局部修复也检查已采用的建议依赖升级。SDK/TFM-only audits can use desktop-app-standard --dotnet.
+description: Build, maintain or assess Windows WPF/XAML apps, including startup, windows, DPI, tray, SDK and NuGet dependencies, packaging and release CI.
 
 metadata:
-  version: "1.3.23"
+  version: "1.3.25"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"

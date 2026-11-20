@@ -148,7 +148,7 @@ jobs:
         with:
           dotnet-version: "10.0.x"
       - run: npm ci
-      - run: node --test scripts/desktop-release-regressions.test.mjs
+      - run: node --test scripts/desktop-release-regressions.test.mjs scripts/wpf-startup-regressions.test.mjs
 
   publish:
     needs: [detect, wpf-packaging]

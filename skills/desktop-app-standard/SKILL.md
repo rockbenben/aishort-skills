@@ -1,9 +1,9 @@
 ---
 name: desktop-app-standard
-description: Build, maintain or audit Tauri/Electron desktop apps, including dependencies, packaging, updates and CI. Next.js shell migration uses the corresponding nextjs-to-tauri or nextjs-to-electron Skill. 支持只读巡检，以及明确请求的 .NET SDK/TFM 静态审计；局部修复也检查已采用的建议依赖升级。
+description: Build, maintain or audit Tauri and Electron apps, including dependencies, packaging, updates and CI. Also supports static .NET SDK and TFM audits. Use nextjs-to-tauri or nextjs-to-electron to add a desktop shell to Next.js.
 
 metadata:
-  version: "0.9.24"
+  version: "0.9.25"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"
@@ -43,7 +43,7 @@ metadata:
 
 # Desktop App Standard
 
-从应用所属 workspace、锁文件和构建入口确认框架及实际版本。范围由用户目标决定，用户指定的组件、平台、版本和只读要求优先。`.NET --dotnet` 仅作静态审计，不套用 Tauri/Electron 的依赖与产物标准；WPF 实施使用 `wpf-desktop`。
+从应用所属 workspace、锁文件和构建入口确认框架及实际版本。用户指定的组件、平台、版本和只读要求优先。Next.js 新接桌面壳使用 `nextjs-to-tauri` 或 `nextjs-to-electron`。WPF 实施使用 `wpf-desktop`，专查 .NET SDK、TFM 或 CI 配置时运行本技能的 `--dotnet` 静态审计。
 
 ## 按目标选择入口
 

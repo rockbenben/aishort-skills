@@ -12,7 +12,7 @@ PR 在只读权限下运行锁文件安装、项目已有的 lint/typecheck/test
 | --- | --- |
 | Tauri | [release-tauri.yml](../templates/workflows/release-tauri.yml) 校验 tag、配置版本与依赖后，矩阵使用 tauri-apps/tauri-action，releaseDraft: true，暂存安装包、签名和 latest.json。verify 核对平台覆盖并附加 SHA256SUMS 后自动公开。 |
 | Electron | [release-electron.yml](../templates/workflows/release-electron.yml) 校验后按 OS 构建 artifacts，electron-builder --publish never；单一 publish 下载全部本轮 artifacts，在本地验证清单和 SHA-512、生成 SHA256SUMS，再调用 Release Action 直接发布。 |
-| WPF | wpf-desktop 的 templates/ci.yml 用 test → release；生成所选 profile、签名、安装器及完整 ZIP，运行解包 smoke，再直接发布明确的文件列表。 |
+| WPF | 按 `wpf-desktop` 的发布指南和 CI 模板执行。 |
 
 Tauri 官方 Action 合并同一个 latest.json，模板串行执行这些写入者。首个矩阵目标创建草稿，后续目标补齐资产；verify 检查全部目标、签名和摘要后自动公开。构建或校验失败时保留草稿，不向更新客户端暴露不完整版本。
 
@@ -43,7 +43,9 @@ macOS 更新需要应用签名及适用的公证；Windows 可用 Azure Artifact
 
 ## 下载说明与发布验收
 
-说明包含本 tag 的变更、平台/架构选择、实际提供的安装与便携形式、运行时要求、签名状态和 SHA256SUMS。模板的包型文案是起点，删除未提供的类型，写入实际签名结果。
+按已验证的产物填写下载说明，覆盖实际提供的平台、架构和包型，注明运行时要求、便携版更新方式、签名状态和 SHA256SUMS 入口。
+
+需要起草或审阅正文时，使用可用的 `release-notes` 技能并交付可粘贴的 Markdown。用户明确要求更新 GitHub Release 时，按目标 tag 写入并回读确认。CI 模板继续生成更新记录和下载说明。
 
 公开后检查 tag、安装包与 feed 可下载，manifest 对应本版本且引用真实文件，并实测 N→N+1 的下载、验签、重启和数据保留。本地 YAML 检查、托管 runner 构建和设备验收分别记录。多应用共用发布仓时由一个协调 workflow 汇总各应用文件，使用独立名称和版本映射。
 

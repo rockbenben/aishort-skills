@@ -46,7 +46,13 @@ release job 依赖计划结果并检出该 SHA。将模板的 TAG 改为计划�
 | GitHub 送达 | 检查 PR 门禁和同一 tag 的 release run，沿 needs 追踪测试、构建、签名、打包与上传。公开后从干净目录下载实际资产，与本次构建清单、SHA256、所选架构及 latest／下载入口核对，并按上行复验下载包。 |
 | 安装与更新 | 按[安装器配置](project-setup.md#inno-setup-6-最佳实践配置要点)核验英文安装／卸载向导，再执行下文升级卸载或应用内更新检查。 |
 
-发布说明给出本版本变更、实际下载类型、运行时要求、架构与签名状态。默认自动生成版本说明；维护 changelog 时链接真实版本段。交付记录区分本地检查、hosted runner 与设备运行，注明 release run、所选包和待验项。
+交付记录区分本地检查、hosted runner 与设备运行，注明 release run、所选包和待验项。
+
+## GitHub Release 正文
+
+按实际资产说明安装器、便携包与框架依赖包的选择，注明适用架构、所需 Desktop Runtime、签名状态和 SHA256 校验入口。
+
+需要起草或审阅正文时，使用可用的 `release-notes` 技能并交付可粘贴的 Markdown。用户明确要求更新 GitHub Release 时，按目标 tag 写入并回读确认。CI 模板继续生成更新记录和下载说明。
 
 ## SDK、权限与重跑
 
