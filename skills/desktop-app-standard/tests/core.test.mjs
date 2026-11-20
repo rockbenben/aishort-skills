@@ -162,6 +162,17 @@ test('changelogSections splits Keep-a-Changelog files; refVersion reads action/p
 
 // ---------------- CI traps ----------------
 const scan = (yml, over = {}) => runTraps([{ file: 'w.yml', text: yml }], defaultContext(over)).map(f => f.id);
+
+test('Tauri updater audit recognizes the upload option for both Action generations', () => {
+  const check = (ref, option) => scan(`jobs:\n  release:\n    steps:\n      - uses: tauri-apps/tauri-action@${ref}\n        with:\n          ${option}\n`, {
+    usesTauriUpdater: true, tauriCreateUpdaterArtifacts: true,
+  }).includes('tauri-updater-manifest');
+  assert.equal(check('v0', 'includeUpdaterJson: false'), true);
+  assert.equal(check('action-v0.6.1', 'includeUpdaterJson: "false"'), true);
+  assert.equal(check('v1', "uploadUpdaterJson: 'false'"), true);
+  assert.equal(check('v1', 'includeUpdaterJson: false'), false);
+  assert.equal(check('v1', 'uploadUpdaterJson: true'), false);
+});
 test('stripComments keeps line numbers and ignores # inside quotes', () => {
   const t = stripComments("a: 1 # gh release create\nb: 'x # y'\n# whole line");
   assert.equal(t.split('\n').length, 3); assert.equal(t.includes('gh release create'), false); assert.match(t, /'x # y'/);

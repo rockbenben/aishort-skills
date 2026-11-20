@@ -3,7 +3,7 @@ name: wpf-desktop
 description: Build, maintain or assess Windows WPF/XAML apps, including startup, windows, DPI, tray, SDK and NuGet dependencies, packaging and release CI.
 
 metadata:
-  version: "1.3.27"
+  version: "1.3.28"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
@@ -27,7 +27,9 @@ metadata:
 
 # WPF desktop apps
 
-Start with the WPF project, its effective SDK and target framework, and the user-visible behavior involved. Follow the user's version, platform, component and read-only constraints.
+Start with the WPF project, its effective SDK and target framework, and the user-visible behavior involved. Follow the user's platform, component and read-only constraints.
+
+Use .NET 10 LTS for the WPF application, build SDK and published runtime. Keep the 10.0 servicing line current and adopt compatible stable libraries or APIs as needed. See [升级与版本核验](upgrade-dependencies.md#对齐技能指定的大版本).
 
 ## Choose the scope
 

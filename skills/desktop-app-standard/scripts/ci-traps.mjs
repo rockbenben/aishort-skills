@@ -111,8 +111,12 @@ export const TRAPS = [
       return { index: m.index, detail: `工作流用 \`npm ci\`，但仓库只有 ${Object.keys(c.lockfiles).join('/')} 锁文件、没有 package-lock.json；\`npm ci\` 没有锁文件会立即失败（从 npm 模板复制到 Yarn/pnpm 仓库时常见）。`, fix: '按仓库实际包管理器安装（Yarn 1 `yarn install --frozen-lockfile`、Yarn 4 `corepack enable` + `yarn install --immutable`、pnpm `pnpm install --frozen-lockfile`），`cache:` 同步改；或真的迁到 npm 并提交 package-lock.json。' }; } },
   { id: 'tauri-updater-manifest', severity: 'P0', applies: c => c.usesTauriUpdater,
     test: (t, c) => { const m = find(/tauri-apps\/tauri-action|gh release (create|upload)|action-gh-release/, t); if (!m) return null;
-      if (/tauri-apps\/tauri-action/.test(t)) { if (c.tauriCreateUpdaterArtifacts !== false && !/uploadUpdaterJson:\s*false/.test(t)) return null;
-        return { index: m.index, detail: '应用启用了 Tauri updater，但 `bundle.createUpdaterArtifacts` 未开启或 `uploadUpdaterJson:false`，release 中不会有 `latest.json`/`.sig`；更新端点 404，应用永远“没有新版本”。', fix: '开启 createUpdaterArtifacts，配置 TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)，并在 publish 前校验 latest.json 含全部平台。' }; }
+      if (/tauri-apps\/tauri-action/.test(t)) {
+        const legacyAction = /tauri-apps\/tauri-action@(?:action-)?v0(?:\.|\b)/.test(t);
+        const uploadDisabled = /^\s*uploadUpdaterJson:[ \t]*(['"]?)false\1[ \t]*$/im.test(t);
+        const legacyUploadDisabled = legacyAction && /^\s*includeUpdaterJson:[ \t]*(['"]?)false\1[ \t]*$/im.test(t);
+        if (c.tauriCreateUpdaterArtifacts !== false && !uploadDisabled && !legacyUploadDisabled) return null;
+        return { index: m.index, detail: '应用启用了 Tauri updater，但打包配置关闭了更新产物，或 Action 配置关闭了更新清单上传。', fix: '按 Action 版本核对清单开关（v1 用 uploadUpdaterJson），并验证实际端点、签名和所需平台。外部更新服务按其实际发布路径验证。' }; }
       if (/latest\.json/.test(t)) return null;
       return { index: m.index, detail: '手工创建 release，但没有上传 `latest.json`。', fix: '上传合并后的 latest.json 与各平台 .sig。' }; } },
   { id: 'electron-updater-manifest', severity: 'P0', applies: c => c.hasElectronUpdater,

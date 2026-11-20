@@ -12,21 +12,20 @@
 
 ## 对齐技能指定的大版本
 
-以下 SDK、TFM 和 CI 步骤适用于新建、整体升级或确需迁移框架的任务。新 WPF 项目默认使用 `net10.0-windows` LTS。已采用受支持的 .NET 11、用户指定 .NET 11，或确需其 WPF 修复且目标设备已验证时使用 `net11.0-windows` STS。两条线都跟进服务补丁。截至 2026-11-21，微软为两条线列出的支持截止日同为 2028-11-14；.NET 8 和 9 已结束支持。[.NET 11 正式公告](https://devblogs.microsoft.com/dotnet/announcing-dotnet-11/) · [.NET 支持策略](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core)
+WPF 应用以 `net10.0-windows` LTS 为目标，使用稳定的 `10.0.x` SDK 和 .NET 10 Desktop Runtime。新建与整体升级按此对齐。局部任务检查是否偏离该基线，框架迁移按实际任务范围处理。支持期及服务补丁以微软通道为准。[.NET 支持策略](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core)
 
-从实际构建目录运行 `dotnet --version` 并检查生效的 `global.json`。按选定的 SDK 和运行时分别查询通道。安装新版 SDK 不会替应用改 TFM；如果使用 .NET 11 SDK 构建 .NET 10 应用，仍需独立验证目标运行时和构建产物。
+从实际构建目录运行 `dotnet --version` 并检查生效的 `global.json`。分别核对构建 SDK、实际 TFM 和发布运行时补丁。
 
 ```powershell
-$channel = '10.0' # 选用 .NET 11 时改为 11.0
-$release = Invoke-RestMethod "https://builds.dotnet.microsoft.com/dotnet/release-metadata/$channel/releases.json"
+$release = Invoke-RestMethod 'https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json'
 $sdk = $release.'latest-sdk'
-if ($sdk -notmatch ('^' + [regex]::Escape($channel) + '\.\d+$')) { throw "无法从 $channel 通道确认稳定 SDK" }
+if ($sdk -notmatch '^10\.0\.\d+$') { throw '无法从 .NET 10 通道确认稳定 SDK' }
 $release | Select-Object 'latest-sdk','latest-runtime','support-phase','eol-date'
 ```
 
 1. 同步应用 TFM、共享属性、测试、发布 profile、安装包运行时检查与下载提示，保留所需 Windows 平台后缀。纯逻辑库按消费关系选择 TFM，保留对外承诺的附加目标。旧 .NET Framework 工程另核对项目格式和 API 兼容性。
 2. 在 `global.json` 固定稳定 SDK 和有意选择的 roll-forward，例如 `latestFeature` 和 `allowPrerelease: false`。在实际构建目录验证 `dotnet --version`，从还原或发布结果另外核对运行时补丁。[SDK 选择规则](https://learn.microsoft.com/dotnet/core/tools/global-json)
-3. 迁至 .NET 11 时核对目标 Windows 版本和 CPU 要求，尤其是使用 ReadyToRun 的最低规格设备。实测 Fluent 背景、DWM 窗口路径和弱事件；加载混合模式组件时检查自包含包中 `ijwhost.dll` 的可用性并实际启动组件。[.NET 11 硬件要求](https://learn.microsoft.com/dotnet/core/compatibility/jit/11/minimum-hardware-requirements) · [WPF 改动](https://learn.microsoft.com/dotnet/desktop/wpf/whats-new/net110)
+3. 已使用其他大版本时，核对 .NET 10 缺少的 API、语言功能和 NuGet 资产，再调整实现或选兼容包并实测。核对目标 Windows 版本和 RID；有 ReadyToRun、混合模式或原生 DLL 时，在发行包中实际加载相关组件。[Windows 支持表](https://learn.microsoft.com/en-us/dotnet/core/install/windows)
 4. 检查应用实际使用的 Actions、本地工具和安装器，沿用兼容的稳定线。已有 Inno Setup 6 方案时核对该线的服务更新。遇到厂商 SDK 或设备约束时，记录具体证据并继续独立可完成的升级。
 
 ## 更新 NuGet 包

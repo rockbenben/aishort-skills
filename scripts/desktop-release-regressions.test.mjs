@@ -48,6 +48,56 @@ test('Electron stable release validates tags before building', () => {
   }
 });
 
+test('WPF CI accepts only stable .NET 10 SDK and matching publish profiles', {skip: process.platform !== 'win32'}, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-profile-'));
+  const run = (script, overrides = {}) => spawnSync('pwsh', ['-NoProfile', '-File', path.join(root, script)], {
+    cwd: root, encoding: 'utf8', timeout: 30000, env: {...process.env, TAG: 'v1.2.3', ...overrides},
+  });
+  try {
+    const app = path.join(root, 'src/Xxx.App');
+    const profiles = path.join(app, 'Properties/PublishProfiles');
+    fs.mkdirSync(profiles, {recursive: true});
+    const project = path.join(app, 'Xxx.App.csproj');
+    const writeProject = (tfm) => fs.writeFileSync(project,
+      `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>${tfm}</TargetFramework><UseWPF>true</UseWPF></PropertyGroup></Project>`);
+    writeProject('net10.0-windows');
+    const writeProfile = (name, rid, selfContained) => fs.writeFileSync(path.join(profiles, `${name}.pubxml`),
+      `<Project><PropertyGroup><RuntimeIdentifier>${rid}</RuntimeIdentifier><SelfContained>${selfContained}</SelfContained></PropertyGroup></Project>`);
+    for (const rid of ['win-x64', 'win-arm64']) {
+      writeProfile(rid, rid, true);
+      writeProfile(`${rid}-needs-dotnet10`, rid, false);
+    }
+    for (const job of ['test', 'release']) {
+      const sdkCheck = workflow.jobs[job].steps.find(step => step.name?.startsWith('Verify the .NET 10 build SDK'));
+      fs.writeFileSync(path.join(root, 'sdk.ps1'), `function Get-TestSdk { $global:LASTEXITCODE = 0; $env:TEST_SDK }\n${sdkCheck.run.replace('dotnet --version', 'Get-TestSdk')}`);
+      for (const version of ['10.0.402', '10.0.400-preview.1', '11.0.100']) {
+        const result = run('sdk.ps1', {TEST_SDK: version});
+        assert.equal(result.status === 0, version === '10.0.402', result.stdout + result.stderr);
+      }
+    }
+    const publish = workflow.jobs.release.steps.find(step => step.name?.startsWith('Publish (x64'));
+    fs.writeFileSync(path.join(root, 'profiles.ps1'), publish.run.replace(/dotnet publish [^\n]+/, "'publish accepted'"));
+    const good = run('profiles.ps1');
+    assert.equal(good.status, 0, good.stdout + good.stderr);
+    assert.equal(good.stdout.match(/publish accepted/g)?.length, 4);
+    writeProfile('win-x64-needs-dotnet10', 'win-x64', true);
+    const mislabeled = run('profiles.ps1');
+    assert.notEqual(mislabeled.status, 0);
+    assert.match(mislabeled.stderr, /must target .NET 10 Windows with RID win-x64 and SelfContained=false/);
+    writeProfile('win-x64-needs-dotnet10', 'win-x64', false);
+    writeProfile('win-arm64', 'win-x64', true);
+    const wrongArchitecture = run('profiles.ps1');
+    assert.notEqual(wrongArchitecture.status, 0);
+    assert.match(wrongArchitecture.stderr, /RID win-arm64/);
+    writeProfile('win-arm64', 'win-arm64', true);
+    writeProject('net11.0-windows');
+    const wrongFramework = run('profiles.ps1');
+    assert.notEqual(wrongFramework.status, 0);
+    assert.doesNotMatch(wrongFramework.stdout, /publish accepted/);
+    assert.match(wrongFramework.stderr, /net11\.0-windows/);
+  } finally { fs.rmSync(root, {recursive: true, force: true}); }
+});
+
 test('WPF package step preserves external resources and runs the unpacked program', {
   skip: process.platform !== 'win32', timeout: 120000,
 }, () => {
@@ -153,17 +203,6 @@ test('WPF package step preserves external resources and runs the unpacked progra
     assert.notEqual(installer.status, 0);
     assert.match(installer.stdout + installer.stderr, /Expected installer script/);
 
-    // Reuse the compiled fixture to verify the alternate runtime's release naming and checksum contract.
-    const publishRoot = path.join(root, 'src/Xxx.App/bin/Release');
-    for (const arch of ['x64', 'arm64']) {
-      fs.renameSync(path.join(publishRoot, `publish-${arch}-needs-dotnet10`), path.join(publishRoot, `publish-${arch}-needs-dotnet11`));
-    }
-    const alternate = run('pwsh', ['-NoProfile', '-File', 'package.ps1'], {...env, DOTNET_TARGET_MAJOR: '11'});
-    assert.equal(alternate.status, 0, alternate.stdout + alternate.stderr);
-    const alternateChecksum = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
-    assert.match(alternateChecksum, /win-x64-needs-dotnet11\.zip/);
-    assert.match(alternateChecksum, /win-arm64-needs-dotnet11\.zip/);
-    assert.doesNotMatch(alternateChecksum, /needs-dotnet10/);
   } finally {
     fs.rmSync(marker, {force: true});
     fs.rmSync(root, {recursive: true, force: true});

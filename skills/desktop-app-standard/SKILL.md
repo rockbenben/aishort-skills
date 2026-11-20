@@ -3,7 +3,7 @@ name: desktop-app-standard
 description: Build, maintain or audit Tauri and Electron apps, including dependencies, packaging, updates and CI. Also supports static .NET SDK and TFM audits. Use nextjs-to-tauri or nextjs-to-electron to add a desktop shell to Next.js.
 
 metadata:
-  version: "0.9.27"
+  version: "0.9.28"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"

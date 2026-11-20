@@ -6,7 +6,6 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^v\d+\.\d+\.\d+$')][string]$Tag,
     [Parameter(Mandatory)][string]$PublishRoot,
     [Parameter(Mandatory)][string]$Installer,
-    [ValidateRange(5, 99)][int]$RuntimeMajor = 10,
     [string]$OutputDirectory = '.',
     [string[]]$RequiredFiles = @(), # e.g. e_sqlite3.dll and resources/defaults.json
     [hashtable]$SmokeEnvironment = @{}, # app-specific data / shell-integration overrides
@@ -24,7 +23,7 @@ if (-not $sameBytes) { Copy-Item -LiteralPath $Installer -Destination $installer
 $Installer = $installerAsset
 $assets = @($Installer)
 $executables = @($Installer)
-$forms = '', "-needs-dotnet$RuntimeMajor"
+$forms = '', '-needs-dotnet10'
 foreach ($arch in 'x64', 'arm64') {
     foreach ($form in $forms) {
         $directory = Join-Path $PublishRoot "publish-$arch$form"

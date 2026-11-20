@@ -8,7 +8,7 @@
 
 | 位置       | 选它                                          | 什么时候才该换                                                        |
 | ---------- | --------------------------------------------- | --------------------------------------------------------------------- |
-| 目标框架 | 新建默认 `net10.0-windows` LTS | 按[版本选择](upgrade-dependencies.md#对齐技能指定的大版本)采用或保留 `.NET 11` STS，核对最低 Windows 和 CPU 要求。以下代码示例以 LTS 为例。 |
+| 目标框架 | `net10.0-windows` LTS | 保留所需的 Windows 平台版本后缀，按[升级指南](upgrade-dependencies.md#对齐技能指定的大版本)核对 SDK 与运行时。 |
 | SDK 版本 | global.json 记录完整 SDK 版本及 rollForward 策略 | 构建环境安装并验证目标稳定 SDK。项目需兼容较低开发 SDK 时，在 CI 单独安装目标补丁。 |
 | 依赖锁 | 示例使用精确 PackageReference；已有锁文件保留 | 单文件发布时验证 SDK 隐式依赖与锁文件是否一致，见下文「NuGet 锁文件与单文件发布」。 |
 | 开发环境   | VS 2026 Community 加「.NET 桌面开发」工作负载 | 手里已经有 Rider 就用 Rider。面向 net10.0 的 IDE 至少需要 VS 18.0，见下文的 SDK 对应表 |
@@ -36,7 +36,7 @@ Visual Studio 安装“.NET 桌面开发”工作负载即可获得 SDK、XAML �
 
 目标 net10.0 的 IDE/MSBuild 支持需按 [SDK 与 MSBuild/VS 对应表](https://learn.microsoft.com/dotnet/core/porting/versioning-sdk-msbuild-vs) 核对；仅安装 SDK 不代表旧 IDE 已支持该目标。
 
-.NET 11 GA SDK `11.0.100` 对应 Visual Studio 2026 18.12。更新 SDK 后保留项目实际使用的测试 runner，并核对测试发现数量和默认开启的 MSBuild server 对本地及 CI 行为的影响。C# 15、内置 Zstandard 和新增进程 API 按实际需要采用。变更持久化格式时验证旧版数据和跨版本读写。[.NET 11 下载与 IDE 对应](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) · [.NET 11 新特性](https://learn.microsoft.com/dotnet/core/whats-new/dotnet-11/overview)
+按需要采用 .NET 10 和 C# 14 的能力。Fluent 样式覆盖扩展至 DatePicker、RichTextBox 等控件，采用时实测高对比度、焦点和项目的自定义样式。更新 SDK 或测试依赖后，用现有 runner 核对实际测试发现数量。[.NET 10 的 WPF 改进](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/whats-new/net100) · [.NET 10 SDK 与 IDE 对应](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
 
 ### 托盘图标：看工程里有没有 WinForms
 
