@@ -53,7 +53,7 @@ clawhub install deepl-translate-node
 
 ### [html-shot](skills/html-shot/) — a design in, the image assets out
 
-Turn an HTML file, a URL or an SVG into a still image: og:images and social cards, app icons and logo masters, a design exported as a PNG, a full-page screenshot. Headless Chromium (Playwright) means **full CSS fidelity and CJK/emoji straight from system fonts** — no font bundling, no CSS subset, no third-party rendering service. Local files are served over a throwaway `127.0.0.1` server, so fonts, images, `@import` and `srcset` all resolve exactly as they would on the real site — a card renders fine with the project's dev server down. The output size is read from `body`, so you resize the card by editing the CSS, not the command, and `--palette` roughly halves a flat card on the way out. A second entry point, `icons.mjs`, turns one source into a favicon or app-icon set (`.ico`/`.icns`/apple-touch/PWA) under the filenames Docusaurus, Next, Electron or Tauri each expect — as many or as few as the target needs, from one `favicon.ico` for a docs page to the full five for an installable PWA. It will not fake one either: a non-square source is rejected for raster icons (pure SVG passthrough is the exception), and a source smaller than the size the platform asks for is refused with both sizes named — never letterboxed, and never upscaled behind a ✔ unless you ask for it with `--allow-upscale`.
+Turn an HTML file, a URL or an SVG into a still image: social previews, app icons and logo masters, a design exported as a PNG, a full-page screenshot. Headless Chromium (Playwright) means **full CSS fidelity and CJK/emoji straight from system fonts** — no font bundling, no CSS subset, no third-party rendering service. Local files are served over a throwaway `127.0.0.1` server, so fonts, images, `@import` and `srcset` all resolve exactly as they would on the real site — a card renders fine with the project's dev server down. The output size is read from `body`, so you resize the card by editing the CSS, not the command, and `--palette` roughly halves a flat card on the way out. A second entry point, `icons.mjs`, turns one source into a favicon or app-icon set (`.ico`/`.icns`/apple-touch/PWA) under the filenames Docusaurus, Next, Electron or Tauri each expect — as many or as few as the target needs, from one `favicon.ico` for a docs page to the full five for an installable PWA. It will not fake one either: a non-square source is rejected for raster icons (pure SVG passthrough is the exception), and a source smaller than the size the platform asks for is refused with both sizes named — never letterboxed, and never upscaled behind a ✔ unless you ask for it with `--allow-upscale`.
 
 ```bash
 clawhub install html-shot
@@ -61,7 +61,7 @@ clawhub install html-shot
 
 - **Needs:** Node.js ≥ 20.9 on glibc Linux, macOS, or Windows (no Alpine/musl). First install pulls ~50 MB of deps plus a Chromium that is ~190 MB to download (~300 MB with the headless shell Playwright installs beside it) and ~700 MB on disk, cached once per Playwright version.
 - **Setup:** [English](skills/html-shot/README.md) · [中文](skills/html-shot/README.zh.md)
-- **Reference:** [`SKILL.md`](skills/html-shot/SKILL.md) · starters: [`template.example.html`](skills/html-shot/template.example.html) (og card) · [`icon.example.html`](skills/html-shot/icon.example.html) (transparent icon / mark)
+- **Reference:** [`SKILL.md`](skills/html-shot/SKILL.md) · starters: [`template.example.html`](skills/html-shot/template.example.html) (social preview) · [`icon.example.html`](skills/html-shot/icon.example.html) (transparent icon / mark)
 
 ### [wpf-desktop](skills/wpf-desktop/) — WPF desktop apps on .NET
 
@@ -120,7 +120,7 @@ clawhub install desktop-app-standard
 skills/
 ├── md-web/                # Markdown → shareable web page (S3 + Docsify)
 ├── deepl-translate-node/  # Confidence-gated DeepL translation fallback
-├── html-shot/             # HTML/SVG/URL → og:image, social card, screenshot, favicon/app-icon set
+├── html-shot/             # HTML/SVG/URL → social preview, screenshot, favicon/app-icon set
 ├── wpf-desktop/           # WPF desktop apps on .NET — setup, pitfalls, dev switches, release CI
 ├── nextjs-to-tauri/       # Next.js 16 → Tauri 2 desktop app migration
 ├── nextjs-to-electron/    # Next.js → Electron desktop app (offline / no-WebView2)

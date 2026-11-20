@@ -123,8 +123,8 @@ SIGKILL, a machine crash, or an OS/filesystem failure. Existing targets are repl
 ## Examples
 
 ```bash
-node "$SKILL_DIR/render.mjs" card.html og.png --width 1200 --height 630
-node "$SKILL_DIR/render.mjs" card.html og@2x.png --dpr 2 --offline
+node "$SKILL_DIR/render.mjs" card.html preview.png --width 1200 --height 630
+node "$SKILL_DIR/render.mjs" card.html preview@2x.png --dpr 2 --offline
 node "$SKILL_DIR/render.mjs" chart.html chart.png --selector "#chart" --wait-for "[data-ready]"
 node "$SKILL_DIR/render.mjs" logo.svg logo.png --width 1024 --transparent
 node "$SKILL_DIR/render.mjs" sheet.html mark.png --selector "#mark" --transparent \

@@ -6,20 +6,19 @@ directory to set up.
 
 | File | Use it for | Default size |
 | --- | --- | --- |
-| `template.example.html` | A website OG card | 1200×630 |
+| `template.example.html` | A website social preview | 1200×630 |
 | `icon.example.html` | A transparent app icon, favicon master or badge | square, 1024 master |
 
 ```bash
-cp "$SKILL_DIR/template.example.html" og.html     # a card
+cp "$SKILL_DIR/template.example.html" preview.html     # a card
 cp "$SKILL_DIR/icon.example.html" icon.html        # a transparent mark
 ```
 
 `$SKILL_DIR` is this skill's own directory — wherever your agent installed it.
 
-GitHub's repository social preview is a **different canvas**: 1280×640 (2:1, PNG/JPG/GIF
-under 1 MB), uploaded under Settings → Social preview. It is not an `og:image`. Start
-from the template's hierarchy but re-proportion the layout for 2:1; stretching the
-1200×630 card changes the type scale and crops the composition. A link unfurl can render
+For a GitHub repository social preview, adapt the template to 1280×640 (2:1). Adjust the
+layout and spacing to fit the wider canvas. Upload the result (PNG/JPG/GIF under 1 MB)
+in Settings → Social preview. A link unfurl can render
 it much smaller than the uploaded file, so keep the brand and headline legible when the
 card is scaled down.
 
@@ -29,7 +28,7 @@ card is scaled down.
 pixels, so the output size flows from the CSS.
 
 ```bash
-node "$SKILL_DIR/render.mjs" og.html og.png
+node "$SKILL_DIR/render.mjs" preview.html preview.png
 ```
 
 To use a custom font, set the body's `font-family` to that font's family name and add a
