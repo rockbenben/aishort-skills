@@ -7,7 +7,7 @@ description: >-
   转图片 / SVG 转 PNG / favicon / 应用图标。Do NOT use for photo retouching, AI
   image generation, authenticated browser interaction, or desktop app packaging.
 metadata:
-  version: "1.2.13"
+  version: "1.2.14"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/html-shot
     emoji: "📸"
@@ -58,11 +58,7 @@ Ask only when a missing choice materially affects output; otherwise default to P
 Requires **Node ≥ 20.9** on Windows, macOS, or glibc Linux (Alpine/musl unsupported). Inspect CLI options via `--help` without installing anything.
 
 - **Local raster icon conversion & SVG-only passthrough do not launch Chromium** — skip browser installation for those paths.
-- If dependencies or Chromium are missing, install inside `{SKILL_DIR}` using the bundled lockfile:
-  ```bash
-  cd "{SKILL_DIR}" && npm ci
-  node node_modules/playwright/cli.js install chromium
-  ```
+- If Node dependencies are missing, run `npm ci` in `{SKILL_DIR}`. For a browser-rendered input, if no compatible browser is available, run `node node_modules/playwright/cli.js install chromium` from that directory.
 - To reuse an existing trusted browser instead of downloading, set `HTML_SHOT_EXECUTABLE` or pass `--executable "/path/to/chromium"` (or `--channel chrome`; never combine `--executable` and `--channel`). On Linux, follow the host's approval process for missing Chromium shared libraries or CJK/emoji fonts ([security.md](references/security.md)).
 
 ## 3. Render, Inspect & Iterate

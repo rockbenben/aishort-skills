@@ -3,13 +3,12 @@ name: nextjs-to-electron
 description: >-
   Use when converting a static-exportable Next.js App Router app into a Windows
   Electron desktop app (especially offline machines without WebView2). Next.js 转
-  Windows Electron / 将 Next.js 静态导出打包成 exe。Do NOT use for maintaining an
-  existing Electron app (use desktop-app-standard), cross-platform/WebView2 builds
-  (use nextjs-to-tauri), runtime SSR/API apps, macOS/Linux packaging, or non-Next.js
-  projects.
+  Windows Electron / 将 Next.js 静态导出打包成 exe。For existing Electron app
+  maintenance use desktop-app-standard. This migration targets Windows and
+  requires an app that can run from a static export.
 
 metadata:
-  version: "1.1.18"
+  version: "1.1.19"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/nextjs-to-electron
     emoji: "⚛️"
@@ -28,7 +27,7 @@ Wrap a **static-exportable** Next.js (App Router) app in a thin Windows Electron
 ## Guardrails & Scope
 
 - **Static-export & platform gate (check first):** Only proceed if the app supports `output: "export"` without runtime SSR, API routes, or server actions (those need a separate server/sidecar design). Target scope is **Windows only** (`--win dir` / `portable`); macOS/Linux packaging is out of scope. Keep build-time Server Components and static GET handlers — do **not** bulk-convert to `"use client"` ([static-export support](https://nextjs.org/docs/app/guides/static-exports#supported-features)).
-- **Skill boundaries:** Existing Electron app maintenance uses `desktop-app-standard`; cross-platform or WebView2-capable Next.js apps use `nextjs-to-tauri`.
+- **Skill boundaries:** Use `desktop-app-standard` for existing Electron apps and `nextjs-to-tauri` when Tauri is the intended shell.
 - **Authorization & read-only mode:** Read-only assessments report blockers and proposed checks without installing or building. Migration tasks authorize necessary local config/source changes; remote tags, public releases, and code-signing setup require explicit user scope.
 - **Toolchain compatibility:** Confirm target Windows version/arch against a supported stable Electron line and compatible `electron-builder` ([Electron releases](https://releases.electronjs.org/releases.json)). In CI, pin an Active LTS Node major ([Node schedule](https://raw.githubusercontent.com/nodejs/Release/main/schedule.json)); set `engines.node` from actual tool compatibility, not by copying the CI major.
 - **Package manager:** Commands assume Yarn Classic; for npm/pnpm substitute lockfile install commands (`npm ci` / `pnpm install --frozen-lockfile`) and match `setup-node`'s `cache:` to the real lockfile (`cache: yarn` fails without `yarn.lock`).

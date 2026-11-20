@@ -5,7 +5,7 @@ description: >-
   existing drafts. 起草或审阅 GitHub 发布说明 / 版本更新说明。Do NOT use for creating
   git tags, running build/release CI, code review, or writing marketing announcements.
 metadata:
-  version: "1.5.2"
+  version: "1.5.3"
   author: rockbenben
   dated: "2026-11-21"
   openclaw:
@@ -17,13 +17,13 @@ metadata:
 ## 核心约束
 
 - **默认只读交付**：起草或审阅均交付可直接粘贴的 Markdown；仅在用户明确要求更新远端 GitHub Release 时，才沿用项目发布流程写入并在完成后回读对应 tag 正文确认。
-- **事实优先，拒绝臆造**：每条行为变化须以 git diff、PR 或实际构建产物为依据；遇到浅克隆、缺失 tag、空 diff 或无法核实的细节，单独列出「待核实项」而不编造内容。
+- 审阅用户提供的草稿时，可直接依据原文调整措辞和版式。新增或更正行为描述时，用 diff、PR、变更记录或发布产物核实；仍有疑问的写在正文之外。
 
 ## 执行流程
 
 ### 1. 确认发布范围与取证
 
-- 优先采用用户指定的对比范围；未指定时，从同一发布线的上一个**实际正式发布版本**对比到目标 tag（草稿可用目标分支 `HEAD`）。
+- 优先采用用户指定的对比范围；未指定时，从同一发布线的上一个已发布版本对比到目标 tag（草稿可用目标分支 `HEAD`）。
 - 已有 changelog、PR 列表或 GitHub 自动生成说明仅作底稿；用 `git log <上一版>..<本版> --oneline` 定位线索，用 `git diff <上一版> <本版>` 核对真实行为变化。
 - **首次发布**：直接基于目标版本的核心功能、平台支持与上手要求编写，不强行对比旧版本。
 

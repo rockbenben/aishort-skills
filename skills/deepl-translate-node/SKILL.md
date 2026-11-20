@@ -3,12 +3,12 @@ name: deepl-translate-node
 description: >-
   Use when the user explicitly requests DeepL translation, or when translation
   wording is uncertain and errors carry material consequences (ambiguous legal,
-  medical, technical terms, or official names). 用 DeepL 翻译 / 高风险歧义翻译核对。Do
-  NOT use for confident everyday translation or confidential text not authorized
-  for external API processing.
+  medical, technical terms, or official names). 用 DeepL 翻译 / 高风险歧义翻译核对。
+  Translate routine text directly unless the user requests DeepL. Only send
+  content authorized for external processing.
 
 metadata:
-  version: "1.1.15"
+  version: "1.1.16"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/deepl-translate-node
     emoji: "🔤"

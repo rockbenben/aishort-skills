@@ -8,7 +8,7 @@ description: >-
   sharing, or generic S3 uploads.
 
 metadata:
-  version: "1.3.13"
+  version: "1.3.14"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/md-web
     emoji: "🌐"
@@ -42,8 +42,8 @@ Upload one raw `.md` file to the user's S3-compatible bucket under `md-web/`; a 
 ### 1. Check Configuration
 
 Check `~/.md-web/config.json` (`%USERPROFILE%\.md-web\config.json` on Windows).
-- If missing or incomplete **and** no legacy `config.json` sits beside `upload.js`, run **First-Time Configuration** below.
-- If a legacy `config.json` sits beside `upload.js`, proceed directly to publish — `upload.js` migrates it (and `.deployed`) to `~/.md-web/` automatically.
+- If the user config exists, use it and fill in any missing required fields. The script checks this file first.
+- If it is absent, `upload.js` migrates a legacy `config.json` beside the script on the next setup or publish. If neither file exists, follow **First-Time Configuration** below.
 
 ### 2. Prepare Markdown Input
 
@@ -100,4 +100,4 @@ node "{SKILL_DIR}/upload.js" "<local-file>" "<remote-key>"
      "public_url": "https://pub-XXXX.r2.dev"
    }
    ```
-5. Run `--setup --confirm-shared-writes` (with authorization), then publish (Step 3).
+5. Run `--setup --confirm-shared-writes` when viewer setup is authorized. Continue to document upload only if the user also requested publication.

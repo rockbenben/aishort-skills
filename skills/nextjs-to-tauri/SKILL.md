@@ -8,7 +8,7 @@ description: >-
   nextjs-to-electron), or apps requiring runtime SSR/API routes.
 
 metadata:
-  version: "1.1.23"
+  version: "1.1.24"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/nextjs-to-tauri
     emoji: "🦀"
@@ -34,17 +34,13 @@ Wrap a **static-exportable** Next.js 16 (App Router) app in a thin Tauri 2 nativ
 - **Static-export gate (check first):** Only proceed if the app supports `output: "export"` without runtime SSR, API routes, or server actions (those require a separate server/sidecar design). Keep build-time Server Components and statically generated GET handlers; do **not** bulk-convert the app to `"use client"` — only desktop hooks need the client boundary ([static-export support](https://nextjs.org/docs/app/guides/static-exports#supported-features)).
 - **Authorization & read-only mode:** Read-only assessments stop at blockers and proposed checks without writing files. Migration tasks authorize necessary local edits (`next.config.*`, `package.json`, `src-tauri/`, desktop frontend boundary, icons, `.gitignore`, workflows) while preserving unrelated web behavior; do not ask approval before every file write. Signing secrets, OS code signing, and public release actions require explicit user scope.
 - **Release-policy boundary:** The bundled workflow builds and verifies a GitHub **draft** for manual publication (`desktop-app-standard` defaults to direct auto-publication). Preserve the user's requested release policy rather than mixing the two workflows.
-- **Package manager:** Commands and `desktop-build.yml` assume Yarn Classic. For npm or pnpm, substitute lockfile install/run commands (`npm ci` / `pnpm install --frozen-lockfile`, `npm exec --no -- tauri` / `pnpm tauri`) and update `setup-node`'s `cache:` (`cache: yarn` fails without `yarn.lock`).
+- **Package manager:** Commands and `tauri-build.yml` assume Yarn Classic. For npm or pnpm, substitute lockfile install/run commands (`npm ci` / `pnpm install --frozen-lockfile`, `npm exec --no -- tauri` / `pnpm tauri`) and update `setup-node`'s `cache:` (`cache: yarn` fails without `yarn.lock`).
 
 ## Procedure
 
 1. **Verify target-compatible stable versions (Tauri 2):**
-   - **npm & crates:** Select published, non-yanked stable **2.x** versions for `@tauri-apps/cli`, `tauri`, and each required plugin (`tauri-plugin-opener`, `tauri-plugin-updater`, etc.) with matching JS/Rust compatibility (do not jump to a higher upstream major). To inspect crates.io metadata without writing into the repo:
-     ```bash
-     curl -sA x -o "${TMPDIR:-/tmp}/crates-tauri.json" https://crates.io/api/v1/crates/tauri
-     node -p "JSON.parse(require('fs').readFileSync((process.env.TMPDIR||'/tmp')+'/crates-tauri.json','utf8')).crate.max_stable_version"
-     ```
-   - **Actions & Node:** Query latest stable Action majors (`gh api repos/actions/checkout/releases/latest --jq .tag_name`, plus `setup-node`, `rust-cache`, `upload-artifact`; check `tauri-apps/tauri-action@v1` README). Pin the current Active LTS Node major from the [Node schedule](https://raw.githubusercontent.com/nodejs/Release/main/schedule.json) in `desktop-build.yml` (never `lts/*` or `latest`). Set `engines.node` from actual Next.js/Tauri CLI floors, not as a copy of the CI major.
+   - **npm & crates:** Check published versions of `@tauri-apps/cli`, `tauri`, and each required plugin. Select compatible stable **2.x** releases. In crates.io metadata, use the non-yanked entries in `versions` for the target major.
+   - **Actions & Node:** Query latest stable Action majors (`gh api repos/actions/checkout/releases/latest --jq .tag_name`, plus `setup-node`, `rust-cache`, `upload-artifact`; check `tauri-apps/tauri-action@v1` README). Pin the current Active LTS Node major from the [Node schedule](https://raw.githubusercontent.com/nodejs/Release/main/schedule.json) in both `desktop-build.yml` and `tauri-build.yml`. Set `engines.node` from actual Next.js/Tauri CLI floors, not as a copy of the CI major.
    - *(Optional)* If `desktop-app-standard` is installed, its audit script can supplement version/CI checks, though this migration does not require it.
 
 2. **Gate static export on Tauri** in `next.config.*` using `TAURI_BUILD=1` (gotcha #1; retain existing reliable gating if present), preserving wrappers like `next-intl`:
@@ -110,7 +106,7 @@ Report generated files, checks actually performed, offline/portable constraints,
 | 6 | **Clients never see update** after green CI. | `releases/latest` ignores drafts/prereleases; publish the verified draft (never delete a published release to rerun — cut a new version). |
 | 7 | **Private signing key leaked** in git history. | Keep `src-tauri/*.key` gitignored and in GitHub secrets only (`.pub` is safe to commit); rotate immediately if leaked. |
 | 8 | **Portable exe treated as self-updating installer.** | Raw portable binary still requires WebView2 and lacks guaranteed self-update; catch install failures or disable updater via [no-updater checklist](tauri-files.md#optional-updater-keep-the-layers-consistent). |
-| 9 | **Wrong OS-language auto-detection.** | Start at configured `DEFAULT_LOCALE` and persist explicit user switches; never overwrite a saved preference with OS detection. |
+| 9 | **Wrong OS-language auto-detection.** | Preserve the app's language policy. If it uses OS detection, prefer a saved choice, then a supported system locale, then the configured default. |
 | 10 | **External links navigate in-webview or opener denied.** | Intercept external URLs with `@tauri-apps/plugin-opener` and grant matching URL scopes (`opener:default` or explicit scoped rules). |
 | 11 | **Locale switch bounces back** on layout remount. | Use soft `router.push`, keep startup redirect guard in a module-level variable (not `useRef`), and save preference only in the switcher. |
 | 12 | **Linux EGL abort or blank AppImage.** | Isolate WebKit DMABUF vs bundled `libwayland-*` conflict first; see [Linux diagnosis](tauri-files.md#linux-egl-与-appimage-兼容性). |
