@@ -3,7 +3,7 @@ name: wpf-desktop
 description: Build, maintain or assess Windows WPF/XAML apps, including startup, windows, DPI, tray, SDK and NuGet dependencies, packaging and release CI.
 
 metadata:
-  version: "1.3.26"
+  version: "1.3.27"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
@@ -29,30 +29,26 @@ metadata:
 
 Start with the WPF project, its effective SDK and target framework, and the user-visible behavior involved. Follow the user's version, platform, component and read-only constraints.
 
-Use the [.NET release selection and migration guide](upgrade-dependencies.md#对齐技能指定的大版本) for .NET 10 LTS or .NET 11 STS. Use the [distribution guide](github-actions.md) for the chosen runtime, architecture and update channel.
-
 ## Choose the scope
 
 | Request | Action and verification |
 | --- | --- |
 | Skill and repository only, or general maintenance | Review SDK, NuGet packages, startup, window/tray lifecycle, DPI, publish profiles and CI. Apply the startup and delivery checks below. Confirm gaps with existing smoke checks or targeted probes, then fix those with demonstrated impact and a way to verify the result. |
-| New app, whole-project upgrade or adoption of the full standard | Use [项目起手与发布配置](project-setup.md) for component choices, project structure, SDK/test configuration, publish profiles and the distribution matrix. Apply upgrades across the solution, tools and CI. |
+| New app or whole-project upgrade | Choose the [.NET target](upgrade-dependencies.md#对齐技能指定的大版本) and follow [项目起手与发布配置](project-setup.md) for project structure, components and publish profiles. |
 | Feature or specific fault | Follow the affected code and required companion changes; verify the feature/fix and any dependency changes. Use the diagnostic guide below for symptom-specific checks. |
 | Read-only assessment or plan | Inspect project files, existing results and configured feeds. Report findings, evidence and proposed checks, preserving the working tree. If available, use `desktop-app-standard`'s `audit.mjs <repo> --dotnet` for static SDK, TFM and CI checks. |
 
-Every task follows [依赖升级](upgrade-dependencies.md): check all adopted recommended dependencies, including `xunit.v3`, and upgrade versions below their selected targets in write-enabled tasks, including focused fixes. That guide owns version selection, required major migrations, other dependency scope and blocker reporting. Add absent components only when needed; user version constraints and read-only scope take precedence.
+Follow [依赖升级](upgrade-dependencies.md) when checking adopted recommended dependencies, including in focused fixes.
 
 ## Default logon-startup maintenance check
 
-For new apps and general maintenance, read [自启部署与排查](startup.md) and assess plain startup, resident administrator startup and occasional UAC needs. Implement applicable missing controls, registration, repair, removal and state/error feedback within the authorized scope; preserve read-only and product constraints. Keep startup opt-in and support portable paths as the guide specifies.
+For new apps and general maintenance, use [自启部署与排查](startup.md) to decide whether the app needs ordinary logon startup, an elevated logon task or elevation on demand.
 
-Adapt existing registration code first. When adopting or changing [ElevatedStartup.cs](templates/ElevatedStartup.cs), read [模板接入与隔离测试](startup-template.md) for entry-point dispatch, API results, configuration and the isolated runner. Ordinary tests use substitutes; real UAC and logon checks use an isolated integration environment.
+When adopting or changing [ElevatedStartup.cs](templates/ElevatedStartup.cs), follow [模板接入与隔离测试](startup-template.md).
 
 ## CI and release adoption
 
-For new apps, general maintenance and full-standard adoption, check the [distribution matrix](project-setup.md#发布包组织三轨分发矩阵安装包--便携-zip--框架依赖精简版) and identify the actual delivery channel. For GitHub Releases, follow [发布工作流](github-actions.md) to adapt the CI and shared packaging script, validate assets and inspect PR/tag runs. That guide also covers signing, winget, update integration and upgrade/uninstall checks. For stores, internal delivery or manual publication, record the corresponding path. Public publication and external service configuration follow the user's requested scope.
-
-For CI-managed versions, adapt the tag template using [CI 决定版本](github-actions.md#ci-决定版本) and pass the planned version to every publish profile and installer.
+For new apps, general maintenance and full-standard adoption, identify the delivery channel and use [发布工作流](github-actions.md) to select the runtime and check CI, signing, package contents and upgrades.
 
 ## Find a diagnostic or release guide
 
@@ -61,10 +57,9 @@ For CI-managed versions, adapt the tag template using [CI 决定版本](github-a
 | White flash, slow startup, focus, multi-monitor placement, buttons off screen, RTL text, shell icons or hotkeys | [按症状查 WPF 故障](pitfalls.md). Search its headings, e.g. 「副屏上窗口位置算错」 or 「德语界面上控件被挤没」. |
 | Stale lists, blocking filters, config recovery or update caching | [按症状查 WPF 故障](pitfalls.md), e.g. 「后台扫描完成了，筛选列表仍然卡顿」. |
 | Lazy-loaded XAML, WPF test hosts, layout screenshots, phase timing, intermittent activation or translation coverage | [开发期自查工具](dev-switches.md). Use the probe that exposes the symptom. |
-| Administrator logon startup, account/path rejection, single-file task paths or stale startup settings | [自启部署与排查](startup.md). For template adoption or changes, continue to [模板接入与隔离测试](startup-template.md). |
+| Administrator logon startup, account/path rejection, single-file task paths or stale startup settings | [自启故障诊断](startup.md#按阶段排查失败). |
 | Elevated helper has no usable confirmation, RunAs uses the wrong data directory, or a retry changes its approved scope | [按症状查 WPF 故障](pitfalls.md)「提权重试进程在跑，却没有可操作的确认框」. For real consent, Explorer drag/drop or crash-recovery evidence, read [开发期自查工具](dev-switches.md)「人工交互验收」. |
 | Component choices, SDK/test configuration, profiles, installer or EXE icon | [项目起手与发布配置](project-setup.md). |
-| GitHub Actions, packaging, checksums, signing, publication, winget or download updates | [发布工作流](github-actions.md). |
 
 ## Verify the result
 

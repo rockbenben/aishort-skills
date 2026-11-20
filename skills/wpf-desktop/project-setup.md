@@ -17,6 +17,7 @@
 | 托盘图标   | `H.NotifyIcon.Wpf`                            | 工程本来就开了 `UseWindowsForms` 时，用内建的 NotifyIcon              |
 | 登录自启 | 新任务后端优先 `TaskScheduler`；普通 Run 使用系统注册表 API，便携快捷方式使用已验证的严格适配器 | 已有合格实现优先复用；第三方库也需通过[自启行为回归](startup-template.md#库选型与已知边界)，保留应用的切换、回滚及状态反馈。 |
 | 界面主题 | 可先试自带 Fluent 与语义资源 | 按所需控件、导航和维护成本选择库，保留已有主题方案。 |
+| 代码编辑器 | 需要代码编辑时可考虑 AvalonEdit | 自定义 `.xshd` 作为 EmbeddedResource 发布，并在安装版验证加载。 |
 | 配置文件 | 默认 System.Text.Json | 已有格式和迁移兼容性优先。 |
 | 日志       | 自己往文件里追加一行                          | 需要多个输出目标或结构化查询时上 Serilog                              |
 | 依赖注入   | 不用                                          | 服务多到互相依赖、构造顺序开始绕时再上                                |
@@ -77,7 +78,7 @@ public partial class MainViewModel : ObservableObject
 
 先检查项目已有主题。新项目可试 WPF 自带 Fluent 的 `ThemeMode`，再用 `Theme.xaml` 补语义画刷与未覆盖样式；需要运行时切换的资源使用 `DynamicResource`，`StaticResource` 不会随资源字典替换重新求值。[WPF 资源](https://learn.microsoft.com/dotnet/desktop/wpf/systems/xaml-resources-overview)
 
-按实际控件、导航、可访问性与维护成本选择控件库，不把“零依赖”当目标。已有库不为风格重写，避免在同一应用保留两套互不协调的主题控制。代码编辑器可考虑 AvalonEdit；自定义 `.xshd` 作为 EmbeddedResource 发布，并在安装版验证加载。
+按实际控件、导航、可访问性与维护成本选择控件库。维护已有库时复用统一的主题控制。
 
 ### 按边界组织工程与测试
 

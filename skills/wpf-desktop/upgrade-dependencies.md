@@ -4,7 +4,7 @@
 
 ## 已采用的建议依赖必须升级
 
-每次任务都检查[项目起手](project-setup.md#第一个项目装什么)中的已采用建议依赖，包括 `CommunityToolkit.Mvvm`、`H.NotifyIcon.Wpf`、`TaskScheduler`、`xunit.v3`、Serilog、`Microsoft.Windows.CsWin32`、AvalonEdit、Velopack。查询配置包源并比较实际解析值：指定大版本时取该线最新兼容稳定版，否则取满足目标 TFM／平台的最新稳定版。允许修改时，低于目标必须升级，包含局部修复及达到目标所需的跨大版本迁移；未采用的组件按实际需求引入。
+每次任务都检查[组件选型表](project-setup.md#第一个项目装什么)中的已采用建议依赖。查询配置包源并比较实际解析值：指定大版本时取该线最新兼容稳定版，否则取满足目标 TFM／平台的最新稳定版。允许修改时，低于目标必须升级，包含局部修复及达到目标所需的跨大版本迁移；未采用的组件按实际需求引入。
 
 例如，旧版 `xunit.v3` 更新其 PackageReference 或中央 PackageVersion，并适配 runner、适配器和测试平台，按[测试结果判定](dev-switches.md#测试运行与结果判定)验证。`xunit.v3` 是包名，其中的 v3 不是 NuGet 版本上限；这项要求也不将其他测试框架替换为 xUnit。
 

@@ -3,7 +3,7 @@ name: desktop-app-standard
 description: Build, maintain or audit Tauri and Electron apps, including dependencies, packaging, updates and CI. Also supports static .NET SDK and TFM audits. Use nextjs-to-tauri or nextjs-to-electron to add a desktop shell to Next.js.
 
 metadata:
-  version: "0.9.26"
+  version: "0.9.27"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"
@@ -55,29 +55,16 @@ metadata:
 | Windows Electron 安装版图标异常 | 按 [Windows 图标排查与验收](references/electron.md#windows-图标排查与验收)核对实际安装的产物、快捷方式与任务栏显示。 |
 | 只读巡检、评估或计划 | 从仓库文件、现有产物与上游版本采集证据。交付差距、影响和验证办法，保持项目文件及锁文件原样。 |
 | 排查 CI、草稿、更新清单、签名或 winget | 运行 `--ci-only`，按 [CI 陷阱](references/ci-traps.md) 核对命中的 job，按[发布流程](references/release-flow.md)检查实际送达。 |
-| 查 .NET 的 TFM 支持期、SDK 下限、rollForward 或 CI 配置 | 运行 `--dotnet`。WPF 的 XAML、DPI、托盘、安装包与单文件发布实现见独立技能 `wpf-desktop`。 |
+| 查 .NET 的 TFM 支持期、SDK 下限、rollForward 或 CI 配置 | 运行 `--dotnet`，用实际 SDK 和生效的 MSBuild 属性核实静态线索。 |
 | 测启动速度、内存或体积 | 先按[性能验证](references/verification-performance.md)记录相同环境下的基准，再测改动。 |
 
 ## 已采用的建议依赖升级
 
-Tauri/Electron 每次任务都按[建议依赖升级规则](references/upgrade-dependencies.md#已采用的建议依赖必须升级)检查已采用组件；允许修改时，低于所选目标必须升级，包含局部任务和必要配套迁移。版本选择、阻碍处理及其他依赖范围统一由该页规定，未采用的组件按需引入。
+Tauri/Electron 每次任务均按[依赖升级规则](references/upgrade-dependencies.md#已采用的建议依赖必须升级)核对已采用的建议依赖，包括局部修复。升级到目标版本后，按[采用清单](references/adopt-checklist.md#采用新能力)评估可选新 API。
 
 ## CI 与发布的日常检查
 
-新建和全面维护时先确认实际分发渠道，再分别报告 PR 测试和 tag 交付的证据。GitHub Releases 项目采用下表的发布链；商店、内部或人工分发项目记录其现有交付入口与验收。已有工作流达到同等结果时沿用其结构。维护时按推荐的平台与产物矩阵补齐缺口；历史发布类型较少本身不构成缩减目标。用户当前明确要求和实际兼容性约束优先。相同可执行文件已打入便携 ZIP 时通常只发布 ZIP，更新协议必需的载体、签名和清单仍需保留。局部任务按故障修复及建议依赖升级影响的路径检查；只读任务给出差距与改法。
-
-| 应用 | 推荐入口 | 构建与发布责任 |
-| --- | --- | --- |
-| Tauri | [release-tauri.yml](templates/workflows/release-tauri.yml) | 官方 tauri-apps/tauri-action 使用 releaseDraft: true 暂存全部平台，核对 updater 覆盖和摘要后自动公开。 |
-| Electron builder/updater | [release-electron.yml](templates/workflows/release-electron.yml) | 平台构建显式 --publish never；单一 publish 检查本地更新清单和摘要后用 softprops/action-gh-release 直接公开。示例只接受稳定版，beta 项目按真实 channel 生成和校验清单。 |
-| Electron Forge | [选择打包和更新协议](references/electron.md#选择打包和更新协议) | 使用项目已选 maker、publisher 和对应 updater，验收该协议所需的签名及元数据。 |
-| PR 检查 | [ci.yml](templates/workflows/ci.yml) | 使用实际应用工作目录、锁文件和 scripts；覆盖承诺的平台及受影响的打包运行路径。 |
-
-复制和改造按[模板适配步骤](references/bootstrap.md#适配已有应用的-workflow)，实际交付与重跑按[发布流程](references/release-flow.md)。默认自动发布；Tauri 草稿仅用于构建暂存，校验后自动公开，不增加人工审批。provenance 与额外证据按项目要求配置。reusable workflow 追到被调用文件和固定版本核实，大型项目参考见[工作流实例](references/workflow-examples.md)。
-
-默认 Tauri 模板调用 release-assets.mjs 的 verify-draft，在公开前检查资产归属、六平台 feed、签名对应和真实 SHA256；Electron 在 tag 校验中调用 delivery-checks.mjs 检查有效 NSIS 英文配置。随模板复制所声明脚本，按[适配清单](templates/release-plan.md)核对外置文件、缓存架构、实际更新方式与中央 winget 完整资产门禁。audit.mjs 也输出已知源码分发陷阱，静态候选需结合实际入口验证。
-
-要求由 CI 决定版本时，按[版本与重跑](references/release-flow.md#版本与重跑)适配 tag 模板，构建和发布共用计划输出。
+新建和全面维护时先确认实际分发渠道和应用承诺的平台。按[发布流程](references/release-flow.md)选择发布链、核对 PR 和 release 证据，并处理 CI 定版与重跑。需要移植 workflow 时，按[模板适配步骤](references/bootstrap.md#适配已有应用的-workflow)复制模板及配套脚本。
 
 ## 运行审计
 
@@ -96,6 +83,6 @@ node "{SKILL_DIR}/scripts/audit.mjs" "<repo>" --offline --json
 
 - [House style](references/house-style.md) 统一规定平台矩阵、英文安装／卸载界面、工具链与 Action 策略，并说明支持契约和 policy 的优先级；不将历史未验证状态当作跳过 CI 的理由。
 - 按[验证与优化](references/verification-performance.md)选择本次范围内的检查。只读评估不运行会改动状态的安装、构建或应用测试；配置、本机、远程 runner 与设备结果分别报告。
-- 用锁文件、仓库代码及[上游原文](references/sources.md)核实审计线索。`usageHints` 和 CI 字符串只是线索，按[升级采用清单](references/adopt-checklist.md)筛选本项目用到的变更。整体升级时用包管理器补查框架审计未覆盖的依赖。
+- 用锁文件、仓库代码及[上游原文](references/sources.md)核实 `usageHints` 和 CI 线索。整体升级时用包管理器补查框架审计未覆盖的依赖。
 - 按[报告与基线](references/report-and-baseline.md)交付证据、实际改动、版本差距、验证结果及复查条件；性能结论使用可比测量，缺环境记为待验。需要跨次复查时再保存已审阅 release 基线。
 - 应用内更新按[发布验收](references/release-flow.md#下载说明与发布验收)从已安装 N 走通 N+1。远程 tag、公开 release、secrets 与 winget 按用户授权处理。

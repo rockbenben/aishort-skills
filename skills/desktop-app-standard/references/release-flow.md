@@ -1,10 +1,12 @@
 # CI 与直接发布
 
-默认在 tag 校验、测试和资产校验通过后自动公开 Release。Tauri 使用官方 Action 暂存草稿，完成矩阵与校验后自动公开，Electron 与 WPF 使用 softprops/action-gh-release 的 draft: false。按应用适配工作目录、命令和产物。参考项目的具体做法见[大型项目工作流](workflow-examples.md)。
+先确认实际分发渠道和支持契约。商店、内部或人工分发沿用现有交付入口。GitHub 分发用[适配清单](../templates/release-plan.md)核对产物及外置资源。复用达到同等结果的工作流，遇到 reusable workflow 时追到实际调用文件及固定版本。参考[大型项目工作流](workflow-examples.md)。
+
+维护时用实际兼容性验证确认平台和包型矩阵。便携 ZIP 已包含相同可执行文件时通常只单独发布 ZIP，仍保留更新协议需要的载体、签名和清单。
 
 ## 日常 CI
 
-PR 在只读权限下运行锁文件安装、项目已有的 lint/typecheck/test/build。桌面运行验证按支持平台配置。Tauri Linux 先安装系统库，Rust 使用 locked 安装和测试；需要启动 Electron 的测试显式安装该项目的 Electron 运行时。WPF 在 Windows 构建和执行窗口 smoke，测试 runner 按项目的 MTP 或 VSTest 配置。
+按[PR 模板](../templates/workflows/ci.yml)配置 Tauri/Electron 的工作目录、锁文件安装、项目检查和桌面运行验证，覆盖支持平台。Tauri Linux 先安装系统库，Rust 使用 locked 安装和测试。需要启动 Electron 的测试显式安装该项目的 Electron 运行时。WPF 的 Windows 构建和窗口 smoke 遵循 `wpf-desktop` 的发布指南。
 
 ## 三栈发布入口
 
