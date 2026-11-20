@@ -114,6 +114,12 @@ clawhub install desktop-app-standard
 - **Needs:** Node.js 22+ (the scripts' own floor; desktop projects should build on the current Active LTS line), network access to the GitHub API (`GITHUB_TOKEN` optional — it only raises the rate limit), and the .NET release-metadata endpoint for `--dotnet` (or `--offline` for local facts only).
 - **Reference:** [`SKILL.md`](skills/desktop-app-standard/SKILL.md) · [`references/house-style.md`](skills/desktop-app-standard/references/house-style.md) (the landscape + our stance) · [`references/release-flow.md`](skills/desktop-app-standard/references/release-flow.md) · [`references/adopt-checklist.md`](skills/desktop-app-standard/references/adopt-checklist.md)
 
+### [release-notes](skills/release-notes/) — GitHub release notes
+
+Turn tags, diffs, pull requests, or existing notes into concise GitHub release notes that follow your project's language and style.
+
+- **Reference:** [SKILL.md](skills/release-notes/SKILL.md)
+
 ## Repository layout
 
 ```
@@ -124,7 +130,8 @@ skills/
 ├── wpf-desktop/           # WPF desktop apps on .NET — setup, pitfalls, dev switches, release CI
 ├── nextjs-to-tauri/       # Next.js 16 → Tauri 2 desktop app migration
 ├── nextjs-to-electron/    # Next.js → Electron desktop app (offline / no-WebView2)
-└── desktop-app-standard/ # Tauri/Electron house style — scaffold, audit, and .NET runtime/SDK audit
+├── desktop-app-standard/ # Tauri/Electron house style — scaffold, audit, and .NET runtime/SDK audit
+└── release-notes/        # GitHub release notes in Chinese, English, or both
 assets/               # Repo social preview + the html-shot hero (HTML source and rendered PNG), kept outside skills/ so an install never carries them
 scripts/              # validate-skills.mjs — the frontmatter, bundle membership and size checks CI gates publishing on
 .github/workflows/    # CI: validates, tests md-web, html-shot and desktop-app-standard, then auto-publishes changed skills to ClawHub on push

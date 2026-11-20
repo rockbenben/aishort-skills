@@ -114,6 +114,12 @@ clawhub install desktop-app-standard
 - **需要**：Node.js 22+（脚本自身的下限；桌面项目按当前 Active LTS 那条线构建）、能访问 GitHub API（`GITHUB_TOKEN` 可选，只是提高限流）；`--dotnet` 还需要 .NET release-metadata 端点（或用 `--offline` 只取本地事实）。
 - **参考**：[`SKILL.md`](skills/desktop-app-standard/SKILL.md) · [`references/house-style.md`](skills/desktop-app-standard/references/house-style.md)（全貌 + 我们的立场）· [`references/release-flow.md`](skills/desktop-app-standard/references/release-flow.md) · [`references/adopt-checklist.md`](skills/desktop-app-standard/references/adopt-checklist.md)
 
+### [release-notes](skills/release-notes/) — 撰写 GitHub 发布说明
+
+根据标签、版本差异、PR 或现有素材，沿用项目的语言和风格，写一份简明的 GitHub 发布说明。
+
+- **参考** [SKILL.md](skills/release-notes/SKILL.md)
+
 ## 仓库结构
 
 ```
@@ -124,7 +130,8 @@ skills/
 ├── wpf-desktop/           # .NET 上的 WPF 桌面应用 —— 依赖、坑、调试开关、发版 CI
 ├── nextjs-to-tauri/       # Next.js 16 → Tauri 2 桌面应用迁移
 ├── nextjs-to-electron/    # Next.js → Electron 桌面应用（离线 / 无 WebView2）
-└── desktop-app-standard/ # Tauri/Electron house style —— 骨架、巡检，以及 .NET 运行时/SDK 审计
+├── desktop-app-standard/ # Tauri/Electron house style —— 骨架、巡检，以及 .NET 运行时/SDK 审计
+└── release-notes/        # GitHub 发布说明（中文、英文或双语）
 assets/               # 仓库社交预览图 + html-shot 首屏图（HTML 源文件与渲染出的 PNG），放在 skills/ 之外，装技能时不会带上
 scripts/              # validate-skills.mjs —— CI 卡发布用的 frontmatter、打包文件与体积检查
 .github/workflows/    # CI：校验、跑 md-web / html-shot / desktop-app-standard 的测试，然后在 push 时把变动的技能自动发布到 ClawHub
