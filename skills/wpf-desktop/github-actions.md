@@ -54,6 +54,14 @@ release job 依赖计划结果并检出该 SHA。将模板的 TAG 改为计划�
 
 需要起草或审阅正文时，使用可用的 `release-notes` 技能并交付可粘贴的 Markdown。用户明确要求更新 GitHub Release 时，按目标 tag 写入并回读确认。CI 模板继续生成更新记录和下载说明。
 
+## 选择发布模式和运行时
+
+- 直接下载优先提供自包含安装器或完整 ZIP。框架依赖版较小，需匹配目标 TFM 和架构的 Windows Desktop Runtime。两种模式显式设置 `SelfContained`；单文件也按 RID 构建。自包含版收到运行时安全补丁后要重新构建和发布。[.NET 发布模式](https://learn.microsoft.com/dotnet/core/deploying/) · [单文件部署](https://learn.microsoft.com/dotnet/core/deploying/single-file/overview)
+- WPF 发布保持 `PublishTrimmed` 和 `PublishAot` 关闭。需要缩小下载时优先量测框架依赖包与 ZIP，ReadyToRun 则分别量测发布体积、启动和目标 CPU 兼容性。[WPF 剪裁限制](https://learn.microsoft.com/dotnet/core/deploying/trimming/incompatibilities#wpf)
+- 面向 Microsoft Store 时，按渠道配置 MSIX 包身份、签名、提交和更新。不改变已有 GitHub 安装版的包身份或更新协议，除非需求包含发行迁移并已验收原地升级。[微软桌面分发指南](https://learn.microsoft.com/windows/apps/package-and-deploy/publish-first-app)
+- 模板默认目标 .NET 10。切到 .NET 11 时同步 TFM、`global.json`、工作流 `DOTNET_TARGET_MAJOR`，以及 `win-*-needs-dotnet11` profile 和对应 `publish-*-needs-dotnet11` 输出路径。独立运行打包脚本时传 `-RuntimeMajor 11`。在装有与未装对应 Desktop Runtime 的干净机器上分别验证精简包和自包含包，ARM64 另在目标设备启动。
+- Inno Setup 7 已正式发布，现有模板使用 6.x 的编译器发现流程。项目采用 7 时更新 CI 编译器安装和 `ISCC.exe` 路径。若设置 `SetupArchitecture=x64`，重新核对安装器 PE、安装模式、注册表视图、脚本调用的 DLL 位数及 ARM64 payload 选择，再跑旧版到新版的升级和卸载。[Inno Setup 7 变更](https://jrsoftware.org/files/is7-whatsnew.htm)
+
 ## SDK、权限与重跑
 
 SDK 来源及 `global.json` 配置见[项目起手](project-setup.md#sdk-固定globaljson-一处说了算)，CI 从实际构建目录确认版本。PR 使用 `contents: read`，release job 才获得 `contents: write`，签名 OIDC 按需使用 `id-token`。

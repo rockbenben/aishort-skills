@@ -1,6 +1,6 @@
 # WPF 项目起手：装什么、建什么、怎么发布
 
-这页负责组件选型、项目与发布配置。版本目标和升级流程见[依赖升级](upgrade-dependencies.md)，故障见 [pitfalls.md](pitfalls.md)，验证工具见 [dev-switches.md](dev-switches.md)，CI 与交付验收见 [github-actions.md](github-actions.md)。
+这页负责 WPF 组件、项目与发布配置。已有 WPF 应用或用户选择 WPF 时沿用 WPF。仅在用户还在挑选全新 Windows UI 框架时，把微软推荐的 WinUI 3 纳入比较，结合已有控件、团队经验与部署约束决定。[微软桌面框架说明](https://devblogs.microsoft.com/dotnet/announcing-dotnet-11/#windows-winui-windows-forms-and-wpf)
 
 ## 第一个项目装什么
 
@@ -8,7 +8,7 @@
 
 | 位置       | 选它                                          | 什么时候才该换                                                        |
 | ---------- | --------------------------------------------- | --------------------------------------------------------------------- |
-| 目标框架 | `net10.0-windows` | 适用于新建、整体升级或确需框架迁移；局部修复按[升级范围](upgrade-dependencies.md#对齐技能指定的大版本)执行，保留所需 Windows 最低版本。 |
+| 目标框架 | 新建默认 `net10.0-windows` LTS | 按[版本选择](upgrade-dependencies.md#对齐技能指定的大版本)采用或保留 `.NET 11` STS，核对最低 Windows 和 CPU 要求。以下代码示例以 LTS 为例。 |
 | SDK 版本 | global.json 记录完整 SDK 版本及 rollForward 策略 | 构建环境安装并验证目标稳定 SDK。项目需兼容较低开发 SDK 时，在 CI 单独安装目标补丁。 |
 | 依赖锁 | 示例使用精确 PackageReference；已有锁文件保留 | 单文件发布时验证 SDK 隐式依赖与锁文件是否一致，见下文「NuGet 锁文件与单文件发布」。 |
 | 开发环境   | VS 2026 Community 加「.NET 桌面开发」工作负载 | 手里已经有 Rider 就用 Rider。面向 net10.0 的 IDE 至少需要 VS 18.0，见下文的 SDK 对应表 |
@@ -34,6 +34,8 @@
 Visual Studio 安装“.NET 桌面开发”工作负载即可获得 SDK、XAML 设计器和调试工具。已有 Rider 或命令行工作流可以继续使用；VS Code 的 XAML 可视化能力与完整 IDE 不同。
 
 目标 net10.0 的 IDE/MSBuild 支持需按 [SDK 与 MSBuild/VS 对应表](https://learn.microsoft.com/dotnet/core/porting/versioning-sdk-msbuild-vs) 核对；仅安装 SDK 不代表旧 IDE 已支持该目标。
+
+.NET 11 GA SDK `11.0.100` 对应 Visual Studio 2026 18.12。更新 SDK 后保留项目实际使用的测试 runner，并核对测试发现数量和默认开启的 MSBuild server 对本地及 CI 行为的影响。C# 15、内置 Zstandard 和新增进程 API 按实际需要采用。变更持久化格式时验证旧版数据和跨版本读写。[.NET 11 下载与 IDE 对应](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) · [.NET 11 新特性](https://learn.microsoft.com/dotnet/core/whats-new/dotnet-11/overview)
 
 ### 托盘图标：看工程里有没有 WinForms
 

@@ -11,7 +11,8 @@ PR 在只读权限下运行锁文件安装、项目已有的 lint/typecheck/test
 | 栈 | 模板与发布方式 |
 | --- | --- |
 | Tauri | [release-tauri.yml](../templates/workflows/release-tauri.yml) 校验 tag、配置版本与依赖后，矩阵使用 tauri-apps/tauri-action，releaseDraft: true，暂存安装包、签名和 latest.json。verify 核对平台覆盖并附加 SHA256SUMS 后自动公开。 |
-| Electron | [release-electron.yml](../templates/workflows/release-electron.yml) 校验后按 OS 构建 artifacts，electron-builder --publish never；单一 publish 下载全部本轮 artifacts，在本地验证清单和 SHA-512、生成 SHA256SUMS，再调用 Release Action 直接发布。 |
+| Electron builder | [release-electron.yml](../templates/workflows/release-electron.yml) 校验后按 OS 构建 artifacts，electron-builder --publish never；单一 publish 下载全部本轮 artifacts，在本地验证清单和 SHA-512、生成 SHA256SUMS，再调用 Release Action 直接发布。 |
+| Electron Forge | 选择与安装用户匹配的 maker、publisher 和[更新协议](electron.md#选择打包和更新协议)。先核对每个架构的输出和签名，再对同一 release 的下载入口和已装客户端验收。 |
 | WPF | 按 `wpf-desktop` 的发布指南和 CI 模板执行。 |
 
 Tauri 官方 Action 合并同一个 latest.json，模板串行执行这些写入者。首个矩阵目标创建草稿，后续目标补齐资产；verify 检查全部目标、签名和摘要后自动公开。构建或校验失败时保留草稿，不向更新客户端暴露不完整版本。

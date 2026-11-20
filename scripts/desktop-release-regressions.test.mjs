@@ -99,7 +99,7 @@ test('WPF package step preserves external resources and runs the unpacked progra
     fs.copyFileSync(path.join(fixture, 'Xxx.exe'), path.join(root, 'Xxx-v1.2.3-setup.exe'));
     fs.writeFileSync(path.join(root, 'unrelated.zip'), 'not a release asset');
     fs.writeFileSync(path.join(root, 'package.ps1'), '$ErrorActionPreference = "Stop"\n' + packageStep.run.replace('-RequireSigning:', `-SmokeMarker '${markerName}' -RequireSigning:`));
-    const env = {TAG: 'v1.2.3', INSTALLER: path.join(root, 'Xxx-v1.2.3-setup.exe'), RUNNER_TEMP: path.join(root, 'runner'), GITHUB_OUTPUT: path.join(root, 'outputs'), SMOKE_LOG: path.join(root, 'smokes')};
+    const env = {...workflow.env, TAG: 'v1.2.3', INSTALLER: path.join(root, 'Xxx-v1.2.3-setup.exe'), RUNNER_TEMP: path.join(root, 'runner'), GITHUB_OUTPUT: path.join(root, 'outputs'), SMOKE_LOG: path.join(root, 'smokes')};
     fs.mkdirSync(env.RUNNER_TEMP);
     const packaged = run('pwsh', ['-NoProfile', '-File', 'package.ps1'], env);
     assert.equal(packaged.status, 0, packaged.error?.message || packaged.stdout + packaged.stderr);
@@ -152,6 +152,18 @@ test('WPF package step preserves external resources and runs the unpacked progra
     const installer = run('pwsh', ['-NoProfile', '-File', 'installer.ps1'], env);
     assert.notEqual(installer.status, 0);
     assert.match(installer.stdout + installer.stderr, /Expected installer script/);
+
+    // Reuse the compiled fixture to verify the alternate runtime's release naming and checksum contract.
+    const publishRoot = path.join(root, 'src/Xxx.App/bin/Release');
+    for (const arch of ['x64', 'arm64']) {
+      fs.renameSync(path.join(publishRoot, `publish-${arch}-needs-dotnet10`), path.join(publishRoot, `publish-${arch}-needs-dotnet11`));
+    }
+    const alternate = run('pwsh', ['-NoProfile', '-File', 'package.ps1'], {...env, DOTNET_TARGET_MAJOR: '11'});
+    assert.equal(alternate.status, 0, alternate.stdout + alternate.stderr);
+    const alternateChecksum = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
+    assert.match(alternateChecksum, /win-x64-needs-dotnet11\.zip/);
+    assert.match(alternateChecksum, /win-arm64-needs-dotnet11\.zip/);
+    assert.doesNotMatch(alternateChecksum, /needs-dotnet10/);
   } finally {
     fs.rmSync(marker, {force: true});
     fs.rmSync(root, {recursive: true, force: true});

@@ -140,6 +140,7 @@ jobs:
           tagName: ${{ env.TAG }}
           releaseName: ${{ env.TAG }}
           releaseDraft: true
+          uploadUpdaterJson: true
           prerelease: ${{ contains(env.TAG, '-') }}
           generateReleaseNotes: true
           releaseBody: |

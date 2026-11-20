@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read                   # 全局只读；要写的 job 自己提权，PR 触发的 job 永远拿不到写权限
 
+env:
+  DOTNET_TARGET_MAJOR: '10'        # 发布运行时。SDK 版本由 global.json 选择。
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref_type != 'tag' }}   # 分支上新推送取消旧运行；发版运行永不被中途取消
@@ -24,11 +27,11 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json   # SDK 版本唯一来源；别再并排写 dotnet-version
-      - name: Verify the .NET 10 build SDK
+      - name: Verify the stable build SDK
         shell: pwsh
         run: |
           $sdk = dotnet --version
-          if ($LASTEXITCODE -or $sdk -notmatch '^10\.0\.\d+$') { throw "Expected stable .NET 10 SDK, got $sdk" }
+          if ($LASTEXITCODE -or $sdk -notmatch '^(\d+)\.0\.\d+$' -or [int]$Matches[1] -lt [int]$env:DOTNET_TARGET_MAJOR) { throw "Expected a stable SDK for .NET $env:DOTNET_TARGET_MAJOR or newer, got $sdk" }
           Write-Host "Build SDK: $sdk"
       - name: Test
         run: dotnet test --project tests/Xxx.Core.Tests -c Release --minimum-expected-tests 1
@@ -66,11 +69,11 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-      - name: Verify the .NET 10 build SDK
+      - name: Verify the stable build SDK
         shell: pwsh
         run: |
           $sdk = dotnet --version
-          if ($LASTEXITCODE -or $sdk -notmatch '^10\.0\.\d+$') { throw "Expected stable .NET 10 SDK, got $sdk" }
+          if ($LASTEXITCODE -or $sdk -notmatch '^(\d+)\.0\.\d+$' -or [int]$Matches[1] -lt [int]$env:DOTNET_TARGET_MAJOR) { throw "Expected a stable SDK for .NET $env:DOTNET_TARGET_MAJOR or newer, got $sdk" }
           Write-Host "Build SDK: $sdk"
       - name: Check tag
         shell: pwsh
@@ -80,10 +83,11 @@ jobs:
         shell: pwsh
         run: |
           $v = $env:TAG.Substring(1)
-          foreach ($p in 'win-x64', 'win-x64-needs-dotnet10', 'win-arm64', 'win-arm64-needs-dotnet10') {
+          $major = [int]$env:DOTNET_TARGET_MAJOR
+          foreach ($p in 'win-x64', "win-x64-needs-dotnet$major", 'win-arm64', "win-arm64-needs-dotnet$major") {
             $tfm = dotnet msbuild src/Xxx.App/Xxx.App.csproj -p:Configuration=Release -p:PublishProfile=$p -getProperty:TargetFramework
-            if ($LASTEXITCODE -or $tfm -notmatch '^net10\.0-windows(?:\d+(?:\.\d+)*)?$') {
-              throw "Profile $p must target .NET 10 Windows. Evaluated TFM: $tfm"
+            if ($LASTEXITCODE -or $tfm -notmatch "^net$major\.0-windows(?:\d+(?:\.\d+)*)?$") {
+              throw "Profile $p must target .NET $major Windows. Evaluated TFM: $tfm"
             }
             dotnet publish src/Xxx.App -c Release -p:PublishProfile=$p -p:Version=$v --nologo
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -104,9 +108,9 @@ jobs:
           certificate-profile-name: ${{ vars.ARTIFACT_SIGNING_PROFILE }}
           files: |
             ${{ github.workspace }}\src\Xxx.App\bin\Release\publish-x64\Xxx.exe
-            ${{ github.workspace }}\src\Xxx.App\bin\Release\publish-x64-needs-dotnet10\Xxx.exe
+            ${{ github.workspace }}\src\Xxx.App\bin\Release\publish-x64-needs-dotnet${{ env.DOTNET_TARGET_MAJOR }}\Xxx.exe
             ${{ github.workspace }}\src\Xxx.App\bin\Release\publish-arm64\Xxx.exe
-            ${{ github.workspace }}\src\Xxx.App\bin\Release\publish-arm64-needs-dotnet10\Xxx.exe
+            ${{ github.workspace }}\src\Xxx.App\bin\Release\publish-arm64-needs-dotnet${{ env.DOTNET_TARGET_MAJOR }}\Xxx.exe
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
@@ -152,7 +156,7 @@ jobs:
           INSTALLER: ${{ steps.installer.outputs.asset }}
           REQUIRE_SIGNING: ${{ vars.AZURE_CLIENT_ID != '' }}
         run: |
-          ./tools/package-release.ps1 -AppName Xxx -Tag $env:TAG -PublishRoot src/Xxx.App/bin/Release -Installer $env:INSTALLER -RequireSigning:($env:REQUIRE_SIGNING -eq 'true')
+          ./tools/package-release.ps1 -AppName Xxx -Tag $env:TAG -PublishRoot src/Xxx.App/bin/Release -Installer $env:INSTALLER -RuntimeMajor $env:DOTNET_TARGET_MAJOR -RequireSigning:($env:REQUIRE_SIGNING -eq 'true')
           # Add -RequiredFiles for external resources/native DLLs; configure app-specific
           # -SmokeEnvironment switches to disable shell hooks and redirect custom data paths.
       - name: Publish release
@@ -169,7 +173,7 @@ jobs:
             - `…-setup.exe` — Installer, when included in this edition; no admin rights required, desktop shortcut & clean uninstallation. / 提供安装包的版本可选它，支持快捷方式与卸载。
             - `…-win-x64.zip` — Portable edition with .NET runtime included; unzip and run. / 自包含便携版（含运行环境），解压即用，拿不准就选它。
             - `…-win-arm64.zip` — Same portable edition for Windows on Arm (Snapdragon / Surface Pro). / 同上，ARM 版 Windows 便携版。
-            - `…-win-{x64,arm64}-needs-dotnet10.zip` — Compact edition (needs .NET 10 Desktop Runtime). / 框架依赖精简版，需已装 .NET 10 桌面运行时。
+            - `…-win-{x64,arm64}-needs-dotnet${{ env.DOTNET_TARGET_MAJOR }}.zip` — Compact edition (needs .NET ${{ env.DOTNET_TARGET_MAJOR }} Desktop Runtime). / 框架依赖精简版，需已装 .NET ${{ env.DOTNET_TARGET_MAJOR }} 桌面运行时。
 
             Verify / 校验：`sha256sum -c SHA256SUMS.txt`
             Signing / 签名：${{ steps.package.outputs.signing }}

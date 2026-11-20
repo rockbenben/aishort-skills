@@ -42,14 +42,14 @@
 ## 框架选择（新应用）
 
 - **Tauri**：默认首选 Tauri 2，JS／Rust 兼容组合统一按[Tauri 配套规则](tauri.md#版本配套)选择。
-- **Electron**：需要 Chromium 一致渲染、Node 生态或现有 Electron 代码时选用。打包用 **electron-builder + electron-updater**：它是三平台（含 Linux AppImage）都有自动更新的主流方案。Electron 官方默认推荐 Forge；已用 Forge 的项目继续用 Forge，不为风格迁移。
+- **Electron**：需要 Chromium 一致渲染或 Node 生态时选用。新应用优先评估官方 Forge；需要 NSIS 或 AppImage 应用内更新时评估 `electron-builder` 和 `electron-updater`。已有发行链沿用[当前打包和更新协议](electron.md#选择打包和更新协议)。
 - Electron 使用[技能目标表](version-targets.json)指定的 major，安装该线最新稳定版。上游支持窗口用来核查该目标能否继续获得补丁。
 - Electron、builder、updater 的版本独立。从实际使用的包源核对稳定通道，遇到 GitHub 标签领先时，确认目标包已发布且属于稳定线再安装。
 
 ## 版本与发布
 
 - CI 定版按[发布流程](release-flow.md#版本与重跑)从已发布稳定版和提交推导版本；手动模式用稳定 tag 标记发布提交。发版提交先改 package.json（Tauri 的 `tauri.conf.json` `version` 指向 `"../package.json"`），再打 tag；release workflow 断言一致，不一致即失败。
-- 发布流采用校验和测试 → 构建/打包 → 直接公开。Tauri 使用官方 Action，Electron/WPF 使用 softprops 的 draft: false；审批、草稿、provenance 与额外证据按项目明确要求添加。
+- 发布流先测试再打包。Tauri 官方 Action 暂存草稿，验证后自动公开。builder 和 WPF 模板由单一发布 job 上传通过验证的资产。其他发布渠道沿用自身的交付门禁。
 - 需要手动运行按钮时，将 workflow 放在默认分支；tag 运行的是**被打 tag 的提交里的 workflow 文件**，不要求源码只能来自默认分支。手动重建已有 tag 时选择该 tag ref，确保事件提交、验证提交和打包输入一致。
 - 发布必须依赖所发提交的测试结果；模板使用 `needs: validate`，已有 reusable workflow 或外部门禁需核对实际依赖。
 - immutable releases 按仓库已有配置及发布 Action 的实际支持适配。

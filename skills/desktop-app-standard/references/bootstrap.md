@@ -5,7 +5,7 @@
 
 ## 1. 选框架（见 house-style.md）
 
-默认选 Tauri 2。需要 Chromium 一致性或 Node 原生生态时选 Electron + electron-builder，组件大版本见[技能目标表](version-targets.json)。
+默认选 Tauri 2。需要 Chromium 一致性或 Node 原生生态时选 Electron，按[包型与更新协议](electron.md#选择打包和更新协议)选择 Forge 或 builder，组件大版本见[技能目标表](version-targets.json)。
 
 ## 2. 脚手架（npm）
 
@@ -25,7 +25,7 @@ Electron 新项目需要可执行入口：在 package.json 指定主进程文件
 
 脚手架生成后，按[依赖升级](upgrade-dependencies.md)逐项更新应用、前端和打包工具，核对并保留锁文件。Electron 原生模块按目标版本使用配套的 rebuild 工具。
 
-`create-electron-app` 生成的是 Electron Forge 项目；要按 house style 用 electron-builder，就不要用它，或在第一天迁移。
+选择 Forge 时使用官方 `create-electron-app`，配置实际 maker 和 publisher，再用打包后的应用验收更新。上面的 npm 示例用于明确选择 builder 的项目。[Electron 打包教程](https://www.electronjs.org/docs/latest/tutorial/tutorial-packaging)
 
 ## 3. 安全默认
 

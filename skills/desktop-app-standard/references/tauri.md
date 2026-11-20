@@ -13,6 +13,13 @@
 
 ## 安全与体验
 
+### 从较早的 Tauri 2 升到 2.12
+
+- Tauri 2.12 起停止官方 Windows 7 支持，Rust 最低版本升到 1.90。升级前验收最旧承诺的 Windows 版本；同步更新 `rust-toolchain.toml`、CI 与缓存，取应用所有 crate 的实际最低要求。Tauri 的 MSRV 通常随 `stable - 3` 政策在 minor 或 major 更新。[Tauri 2.12 公告](https://v2.tauri.app/blog/tauri-2.12/)
+- 需要定位或通知等浏览器权限时，可用 `WebviewWindowBuilder::on_permission_request` 按权限类型和窗口控制，测试目标 WebView 上允许、拒绝和默认处理。Rust command 和插件仍按 capability 授权。[权限回调](https://v2.tauri.app/blog/tauri-2.12/#permission-request-handler)
+- 支持异步释放的 JS `Resource` 可用 `await using` 关闭句柄。先按最低 WebView 验证输出语法和 `Symbol.asyncDispose`，必要时保留 `try/finally` 中显式 `close()`。[Resource 变更](https://v2.tauri.app/blog/tauri-2.12/#explicit-resource-management-for-resource)
+- 从 2.12 线移除仅用于透明或全屏的 `macOSPrivateAPI` 前，先核对 JavaScript API 与 Rust 的已选小版本，测试实际应用包，并保留其他功能所需配置。[API 变更记录](https://v2.tauri.app/release/%40tauri-apps/api/all-versions/)
+
 - 按窗口/webview 最小化 capabilities、命令权限、路径/URL scope；检查 shell/opener/fs/http 等插件。
 - 在 Rust command 边界校验输入、路径规范化和权限；不把“前端是本地文件”当作可信输入保证。
 - 不通过 wildcard capability、关闭 CSP 或直接开放任意 shell 绕过集成问题。
@@ -22,6 +29,10 @@
 ## 自动更新
 
 Tauri updater 的更新签名不能关闭；更新公钥、私钥与 OS 代码签名是不同信任层。`bundle.createUpdaterArtifacts` 控制产物生成；在使用官方 action 时还需核验它实际收集和上传的文件。[Tauri 更新器](https://v2.tauri.app/plugin/updater/)
+
+新 v2 项目设置 `createUpdaterArtifacts: true`。仍有 v1 用户时，按所用打包器和 Action 验证 `v1Compatible` 过渡包及已安装客户端的 feed 和签名。`tauri-action` v1 使用 `uploadUpdaterJson`，明确支持稳定 Tauri 2；在新旧 Windows 安装格式并存时核对 `os-arch-installer` 键和客户端选择，使用这些键需 updater 插件 2.10+。用已发版客户端实际下载测试 Action 生成的 GitHub 资产 URL。[Action 发布记录](https://github.com/tauri-apps/tauri-action/releases)
+
+Windows 安装器默认可联网获取 WebView2。面向离线部署时选择 `offlineInstaller` 并在干净目标机验收。应用依赖较新的 WebView2 功能时设置 `minimumWebview2Version`，测试安装和升级两条路径。[Windows 安装指南](https://v2.tauri.app/distribute/windows-installer/)
 
 - 在 app 初始化 updater 插件，核验 capability、endpoint HTTPS、pubkey 内容和更新 UI。
 - 静态 JSON 核验 `version`、`platforms[os-arch].url`、`signature`；signature 是 `.sig` 内容，不是链接。检查所有已列平台，不只本机平台。

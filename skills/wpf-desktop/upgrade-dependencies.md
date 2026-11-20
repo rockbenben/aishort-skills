@@ -12,21 +12,22 @@
 
 ## 对齐技能指定的大版本
 
-以下 SDK、TFM 和 CI 步骤适用于新建、整体升级或确需迁移框架的任务，包括建议依赖升级的配套迁移。目标为 `net10.0-windows` 和 **10.0.x** 稳定 SDK。已采用本技能 Inno Setup 方案的仓库，每次任务也核对并升级到 **6.x** 最新兼容稳定版。
+以下 SDK、TFM 和 CI 步骤适用于新建、整体升级或确需迁移框架的任务。新 WPF 项目默认使用 `net10.0-windows` LTS。已采用受支持的 .NET 11、用户指定 .NET 11，或确需其 WPF 修复且目标设备已验证时使用 `net11.0-windows` STS。两条线都跟进服务补丁。截至 2026-11-21，微软为两条线列出的支持截止日同为 2028-11-14；.NET 8 和 9 已结束支持。[.NET 11 正式公告](https://devblogs.microsoft.com/dotnet/announcing-dotnet-11/) · [.NET 支持策略](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core)
 
-从实际构建目录运行 `dotnet --version` 并检查生效的 global.json。只查询 10.0 通道，分别记录构建 SDK 和随应用发布的运行时补丁。
+从实际构建目录运行 `dotnet --version` 并检查生效的 `global.json`。按选定的 SDK 和运行时分别查询通道。安装新版 SDK 不会替应用改 TFM；如果使用 .NET 11 SDK 构建 .NET 10 应用，仍需独立验证目标运行时和构建产物。
 
 ```powershell
-$release = Invoke-RestMethod 'https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json'
+$channel = '10.0' # 选用 .NET 11 时改为 11.0
+$release = Invoke-RestMethod "https://builds.dotnet.microsoft.com/dotnet/release-metadata/$channel/releases.json"
 $sdk = $release.'latest-sdk'
-if ($sdk -notmatch '^10\.0\.\d+$') { throw "无法从 .NET 10 通道确认稳定 SDK" }
+if ($sdk -notmatch ('^' + [regex]::Escape($channel) + '\.\d+$')) { throw "无法从 $channel 通道确认稳定 SDK" }
 $release | Select-Object 'latest-sdk','latest-runtime','support-phase','eol-date'
 ```
 
-1. 把 WPF 应用从旧 TFM 迁到 `net10.0-windows`，保留明确需要的 Windows 平台版本后缀。同步修改拥有 TFM 的共享属性、应用测试、发布 profile、CI 的 SDK 来源、安装包运行时检查与下载提示。纯逻辑库按消费关系使用 `net10.0` 或保留对外承诺的附加 TFM。旧 .NET Framework 工程要迁移项目格式及不兼容 API。
-2. 在构建环境安装查得的 SDK，将 global.json 的版本与 rollForward 对齐到 10.0 范围（示例用 `latestFeature`、`allowPrerelease: false`）。从实际构建目录再次核验 `dotnet --version`。如保留较低的 10.0 开发 SDK 下限，在 CI 安装并验证选定补丁。发布物使用的运行时版本还要从还原或发布结果核对。[.NET SDK 选择规则](https://learn.microsoft.com/dotnet/core/tools/global-json)
-3. 仓库已经使用更高大版本时，将回迁方向写清楚，在目标 10.0 工具链验证代码。厂商 SDK、API 或平台承诺确实阻断迁移时，列出具体依赖、报错和未达标目标，继续独立可完成的升级。只有构建和运行均能验证时才报告已对齐。
-4. 检查项目使用的 Actions 和本地工具。保留各 Action 的 pin 形式，按技能指定的目标或未指定时的兼容稳定版更新。同步更新已有 .NET 工具清单并运行 `dotnet tool restore`。
+1. 同步应用 TFM、共享属性、测试、发布 profile、安装包运行时检查与下载提示，保留所需 Windows 平台后缀。纯逻辑库按消费关系选择 TFM，保留对外承诺的附加目标。旧 .NET Framework 工程另核对项目格式和 API 兼容性。
+2. 在 `global.json` 固定稳定 SDK 和有意选择的 roll-forward，例如 `latestFeature` 和 `allowPrerelease: false`。在实际构建目录验证 `dotnet --version`，从还原或发布结果另外核对运行时补丁。[SDK 选择规则](https://learn.microsoft.com/dotnet/core/tools/global-json)
+3. 迁至 .NET 11 时核对目标 Windows 版本和 CPU 要求，尤其是使用 ReadyToRun 的最低规格设备。实测 Fluent 背景、DWM 窗口路径和弱事件；加载混合模式组件时检查自包含包中 `ijwhost.dll` 的可用性并实际启动组件。[.NET 11 硬件要求](https://learn.microsoft.com/dotnet/core/compatibility/jit/11/minimum-hardware-requirements) · [WPF 改动](https://learn.microsoft.com/dotnet/desktop/wpf/whats-new/net110)
+4. 检查应用实际使用的 Actions、本地工具和安装器，沿用兼容的稳定线。已有 Inno Setup 6 方案时核对该线的服务更新。遇到厂商 SDK 或设备约束时，记录具体证据并继续独立可完成的升级。
 
 ## 更新 NuGet 包
 

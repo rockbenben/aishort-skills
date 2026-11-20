@@ -32,6 +32,20 @@ Yarn PnP 等不使用 `node_modules` 的项目沿用包管理器的本地 bin �
 
 `audit.mjs` 从 `releases.electronjs.org/releases.json` 计算当前受支持的 3 个 major：已落出 = P0，处于最旧一条 = P1（下一个 major 发布即落出）。只升到最新 minor 才有补丁。
 
+在 Electron 45 升级验收中，用已打包应用覆盖 sandbox preload 的失效路径、WebRTC 屏幕共享的允许与拒绝，以及原生模块加载。涉及 ASAR 资源时测普通读取和原生进程依赖真实路径的场景；Electron 45 改善了 ASAR 读取，原生文件仍按实际需求解包。主进程使用 Electron 所带的 Node；安装依赖使用 CI 配置的 Node，两者分别核验。[Electron 45 发布说明](https://www.electronjs.org/blog/electron-45-0) · [Breaking changes](https://www.electronjs.org/docs/latest/breaking-changes)
+
+## 选择打包和更新协议
+
+新应用优先评估 Electron 官方推荐的 Forge。已有发行链沿用原包型、应用标识、签名和客户端更新协议；只有产品需求需要迁移时才变更。[Forge 分发指南](https://www.electronjs.org/docs/latest/tutorial/forge-overview)
+
+| 路径 | 发布与升级验收 |
+| --- | --- |
+| Forge 或原生 `autoUpdater` | Windows 按安装包选 Squirrel.Windows 或 MSIX。Squirrel 核对 `RELEASES`、`.nupkg`、首次启动事件与快捷方式标识；MSIX 核对包身份、签名和对应 MSIX/JSON feed。macOS 使用签名 ZIP 和对应 feed。内置 updater 支持断点续传和可选 delta 时，实测续传所需 HTTP 头和完整 ZIP 回退。Linux 由发行渠道的包管理器处理更新。 |
+| electron-builder + `electron-updater` | 适用于已有 builder 链，或需要 NSIS、AppImage 自更新。使用 [本技能的 builder 发布模板](../templates/workflows/release-electron.yml)，检查 `app-update.yml` 与发布侧 `latest*.yml` 的 provider、channel 和资产一致。稳定线使用 builder 26 / updater 6 的兼容版本，采用新版协议前核实正式发布状态和旧客户端过渡。 |
+| 应用商店或企业渠道 | 按渠道的包身份、签名、上架和更新机制验收。检查同一安装实例的更新责任是否清晰。 |
+
+[Electron 内置 updater](https://www.electronjs.org/docs/latest/api/auto-updater) · [electron-builder 26 更新格式](https://www.electron.build/v26/docs/features/auto-update/)
+
 ## Windows 图标排查与验收
 
 - **先核对正在运行的安装版。** 记录安装来源、运行进程的 EXE 路径和构建摘要。同版本覆盖后也要核对摘要，版本号不足以区分产物。分别检查界面资源、托盘和窗口的运行时图标、已安装 EXE 的嵌入图标、快捷方式和任务栏分组、安装向导图标。开发进程可能因单实例锁接管启动，先核对进程路径再判断修复是否生效。
