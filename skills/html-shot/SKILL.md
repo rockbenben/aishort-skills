@@ -25,6 +25,7 @@ metadata:
       - package.json
       - package-lock.json
       - template.example.html
+      - split.example.html
       - icon.example.html
       - references/cli.md
       - references/icons.md
@@ -48,7 +49,7 @@ Render trusted HTML/SVG/URLs into PNG/JPEG/WebP or build favicon/app-icon sets u
 | --- | --- | --- |
 | Single PNG/JPEG/WebP (card, badge, screenshot, SVG raster) | `{SKILL_DIR}/render.mjs` | [cli.md](references/cli.md) |
 | Favicon / PWA / Next / Electron / Tauri icon set (from HTML/SVG or local raster) | `{SKILL_DIR}/icons.mjs` | [icons.md](references/icons.md) |
-| Starting a new 1280×640 GitHub card or 1024px square icon mark | Copy `template.example.html` or `icon.example.html`, edit the copy | [templates.md](references/templates.md) |
+| Starting a new 1280×640 GitHub card or 1024px square icon mark | Copy `template.example.html` (headline card), `split.example.html` (headline + zoomed visual/terminal), or `icon.example.html` | [templates.md](references/templates.md) |
 | Untrusted/external resources, font determinism, or capture limits | Review isolation & bounds first | [security.md](references/security.md#limits-and-errors) |
 
 Ask only when a missing choice materially affects output; otherwise default to PNG, `--dpr 1`, body capture (`--selector` for one component, `--full` for scrollable page), and the design's CSS size (for GitHub social previews: **1280×640**, **< 1 MB**). For local raster icons, verify [source requirements](references/icons.md#source-requirements) before running.
@@ -80,7 +81,7 @@ Requires **Node ≥ 20.9** on Windows, macOS, or glibc Linux (Alpine/musl unsupp
      ```bash
      node "{SKILL_DIR}/inspect.mjs" output.png
      ```
-   - For GitHub social previews, confirm `1280×640` and `bytes < 1000000`. If oversized, test `--palette` on flat artwork (inspect gradients/type carefully; avoid on photos) or export JPEG with `--quality`, then re-inspect.
+   - For GitHub social previews, confirm `1280×640` and `bytes < 1000000`, and verify legibility when scaled down to ~360px feed thumbnail width (avoid `<16px` text inside cards). If oversized, test `--palette` on flat artwork (inspect gradients/type carefully; avoid on photos) or export JPEG with `--quality`, then re-inspect.
 4. **Deliver:** Fix defects and re-render until clean; report final pixel dimensions and any platform/font limitations (never claim cross-OS pixel identity).
 
 ## Self-Test Reference (Skill Maintenance Only)

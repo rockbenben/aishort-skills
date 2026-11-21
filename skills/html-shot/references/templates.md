@@ -1,17 +1,19 @@
 # Starter templates
 
-Two starter files ship with this skill. Copy one into your own working directory, edit
-the copy, and render that. Both use system fonts only, so they render with no font
+Three starter files ship with this skill. Copy one into your own working directory, edit
+the copy, and render that. All use system fonts only, so they render with no font
 directory to set up.
 
 | File | Use it for | Default size |
 | --- | --- | --- |
-| `template.example.html` | A GitHub repository social preview | 1280×640 |
+| `template.example.html` | Full-width headline social preview | 1280×640 |
+| `split.example.html` | Split social preview: headline + zoomed output/UI proof | 1280×640 |
 | `icon.example.html` | A transparent app icon, favicon master or badge | square, 1024 master |
 
 ```bash
-cp "$SKILL_DIR/template.example.html" preview.html     # a card
-cp "$SKILL_DIR/icon.example.html" icon.html        # a transparent mark
+cp "$SKILL_DIR/template.example.html" preview.html     # headline-only card
+cp "$SKILL_DIR/split.example.html"    preview.html     # headline + zoomed proof
+cp "$SKILL_DIR/icon.example.html"     icon.html        # transparent single mark
 ```
 
 `$SKILL_DIR` is this skill's own directory — wherever your agent installed it.
@@ -48,6 +50,18 @@ family, it decides which one the browser falls back to, and 骨 / 直 / 今 are 
 differently for zh-CN, zh-TW, ja and ko. Leaving it off makes the output depend on the
 locale of whatever machine renders the card.
 
+## Card layouts & thumbnail readability
+
+Social previews appear in X, WeChat, Discord, Slack, and GitHub feeds at **320–500px wide** — viewers decide in under a second. Treat the starter HTML files as **layout skeletons, not a fixed visual skin** (always pick palette, typography, and accent per project so multiple repos do not look templated):
+
+1. **Full-width headline + recognition pills (`template.example.html`)** — best for directories, intel aggregators, docs, and rule/prompt collections where big numbers and familiar brand names hook readers instantly.
+2. **Split headline + zoomed macro preview (`split.example.html`)** — best for GUI apps, extensions, CLIs, and games where showing real output removes doubt. Crop and magnify the key artifact rather than shrinking a full-screen screenshot into unreadable grey lines.
+3. **Before → After comparison** — strong on X / Reddit for formatters, compressors, dedupers, and cleanup tools where visual contrast explains the product without prose.
+
+Thumbnail-safe type floor on a `1280×640` canvas:
+- Headline `≥ 64px` (bold, tight leading), value hook `≥ 32px`, supporting pills/code/footer `≥ 18px`.
+- Avoid `< 16px` UI micro-chrome (tiny window URL bars, multi-row micro tables); inspect a 360px-wide downscaled preview before shipping and remove anything unreadable at that scale.
+
 ## The icon template
 
 `icon.example.html` is a transparent square mark. Every size in it is in `vmin`, not
@@ -55,8 +69,9 @@ pixels: an icon has no one size. `icons.mjs` renders the master at 1024, you may
 512 or 180 elsewhere, and a body pinned to `width:320px` would draw a 320 px mark in the
 corner of whatever larger frame it is given — the shape would not fill the icon. `100vmin`
 makes `body` a square that fills the frame it is handed, and vmin-based type and radii
-scale with it. Sizes are given as a share of the icon: `41.25vmin` means "41.25% of the
-icon's side".
+scale with it. Sizes are given as a share of the icon: `52vmin` means "52% of the
+icon's side". Keep 16/32px favicon marks to one bold symbol or glyph — omit tiny text
+sub-labels that collapse into unreadable pixels.
 
 It feeds both entry points:
 
@@ -98,4 +113,5 @@ One thing transparency does **not** survive: apple-touch-icon. iOS composites al
 black, so that one file must be flattened — `icons.mjs` does it for you, onto `--bg`.
 
 The shape in the template is a generic rounded mark, not a guaranteed match for any OS
-icon mask. For Apple delivery, prefer purpose-made full-bleed square artwork.
+icon mask. For Apple delivery, set `border-radius: 0` on a dedicated full-bleed copy so
+the OS mask does not leave a secondary rounded seam.
