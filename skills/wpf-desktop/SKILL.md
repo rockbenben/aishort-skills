@@ -8,7 +8,7 @@ description: >-
   audits (use desktop-app-standard --dotnet) or Tauri/Electron/non-WPF apps.
 
 metadata:
-  version: "1.3.40"
+  version: "1.3.41"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
@@ -30,46 +30,33 @@ metadata:
       - templates/test-startup.ps1.txt
 ---
 
-# WPF Desktop Apps
+# WPF 桌面应用
 
-Inspect the WPF project's effective SDK, target framework, and user-visible behavior first.
+先确定本次要交付的行为、项目已有入口，以及用户对平台、组件和操作范围的约束。
 
-## Guardrails & Baseline
-
-- **.NET 10 LTS baseline:** Target `net10.0-windows` with a current stable 10.0.x build SDK and published runtime; adopt compatible stable libraries/APIs as needed ([upgrade-dependencies.md](upgrade-dependencies.md#对齐技能指定的大版本)).
-- **Constraints & read-only boundary:** User platform, component, and read-only constraints take precedence. **Read-only assessments never run restore, build, tests, startup registration, or publication that could mutate project or OS state** — inspect files/feeds/existing logs and report findings plus proposed checks. For standalone static SDK/TFM/CI checks when available, invoke `desktop-app-standard`'s `audit.mjs <repo> --dotnet`.
-- **Recommended dependencies:** In all writable tasks (including focused bug fixes), check and upgrade adopted recommended dependencies per [upgrade-dependencies.md](upgrade-dependencies.md#已采用的建议依赖必须升级).
-
-## 1. Choose Scope & Entry
-
-| Request scope | Required actions |
+| 任务 | 从哪里开始 |
 | --- | --- |
-| **General maintenance** (or skill + repo only) | Review SDK, NuGet packages, logon startup ([startup.md](startup.md)), window/tray lifecycle, DPI, publish profiles, and delivery CI ([github-actions.md](github-actions.md)). Confirm gaps via existing smoke checks or targeted probes, then fix demonstrated issues with verifiable evidence. |
-| **New app / whole upgrade** | Align [.NET target](upgrade-dependencies.md#对齐技能指定的大版本), configure structure/components/publish profiles via [project-setup.md](project-setup.md), decide logon-startup posture via [startup.md](startup.md), and adopt delivery workflows via [github-actions.md](github-actions.md). |
-| **Feature or focused fault** | Follow the affected code path and companion changes, check adopted recommended dependencies, and use the diagnostic map below for symptom-specific checks. |
-| **Read-only assessment / plan** | Inspect project files, existing artifacts, and configured feeds; preserve working tree and deliver evidence-backed findings and proposed checks. |
+| 通用维护或只给出仓库 | 核对实际生效的 SDK、依赖、登录自启需求、窗口与托盘生命周期、DPI、发布配置和 CI。用现有测试或针对性复现确认差距，再修复。 |
+| 新建或整体升级 | 对齐 `net10.0-windows` LTS、稳定 10.0.x SDK 与兼容运行时，选定组件、自启方式和分发包。见[项目与发布配置](project-setup.md)、[依赖升级](upgrade-dependencies.md)和[发布工作流](github-actions.md)。 |
+| 专项功能或故障 | 从用户实际操作追到受影响的代码与可观察的结果。沿用项目的交互、保存入口和测试宿主。 |
+| 只读评估 | 使用仓库文件、已有产物、日志和包源，报告发现与待验证项。只读范围排除还原、构建、测试、注册自启和发布。纯 SDK／TFM 静态审计可用 `desktop-app-standard` 的 `audit.mjs <repo> --dotnet`。 |
 
-## 2. Diagnostic & Reference Map
+可写任务还需按[依赖升级规则](upgrade-dependencies.md#已采用的建议依赖必须升级)检查项目已采用的建议依赖，处理必要的配套变更。
 
-| Symptom or task | Guide |
+## 按问题查阅
+
+| 遇到的问题 | 对应指南 |
 | --- | --- |
-| White flash, slow startup, focus, multi-monitor placement, clipped controls, RTL text, shell icons, hotkeys, stale lists, blocking filters, config recovery, update cache | [pitfalls.md](pitfalls.md) (search by symptom heading, e.g. 「副屏上窗口位置算错」「德语界面上控件被挤没」「后台扫描完成了，筛选列表仍然卡顿」) |
-| Lazy-loaded XAML smoke checks, WPF test hosts, layout screenshots, phase timing, intermittent activation, translation coverage, manual consent/drag-drop/recovery | [dev-switches.md](dev-switches.md) |
-| Settings load, UI hydration, or saving one preference overwrites another | [Settings regression checks](dev-switches.md#设置回归回填与保存) |
-| Settings freeze while Windows login startup is being queried | [Nonblocking startup queries and regression checks](startup.md#异步回读的隔离回归) |
-| Ordinary vs elevated logon startup, account/path rejection, single-file task paths, stale startup settings | [startup.md](startup.md#按阶段排查失败) |
-| Adopting or modifying [ElevatedStartup.cs](templates/ElevatedStartup.cs) | [startup-template.md](startup-template.md) |
-| Elevated helper missing confirmation, RunAs wrong data dir, retry scope mismatch | [pitfalls.md](pitfalls.md)「提权重试进程在跑，却没有可操作的确认框」+ [dev-switches.md](dev-switches.md)「人工交互验收」 |
-| Component selection, `global.json`, MTP/VSTest, publish profiles, Inno Setup, EXE PE icon | [project-setup.md](project-setup.md) |
-| GitHub Actions CI, Azure Artifact Signing, packaging script, winget, in-app update | [github-actions.md](github-actions.md) |
+| 保存一项设置覆盖另一项，或异步回填覆盖编辑 | [设置回填与保存](dev-switches.md#设置回归回填与保存) |
+| 登录自启阻塞界面、草稿丢失、误写启动项 | [设置页与状态回读](startup.md#设置页与状态回读) |
+| 登录自启的权限、路径、注册、回滚或部署 | [自启部署与排查](startup.md)。采用或修改注册模板时再读[模板接入与隔离测试](startup-template.md)。 |
+| 窗口、焦点、托盘、DPI、多语言布局、Shell 集成、配置或更新缓存异常 | [按症状排查](pitfalls.md) |
+| XAML 冒烟、STA 测试、截图、启动计时或间歇性故障复现 | [开发与验证工具](dev-switches.md) |
+| 项目结构、SDK、依赖、发布配置或安装器 | [项目配置](project-setup.md)和[依赖升级](upgrade-dependencies.md) |
+| CI、签名、打包、winget、应用内更新或卸载 | [发布与产物验证](github-actions.md) |
 
-## 3. Verify & Report
+## 验证与结束
 
-Apply only checks valid for the selected scope (skip state-changing commands in read-only mode):
+用能观察到用户结果的现有测试验证本次改动，核对[实际执行用例数](dev-switches.md#测试运行与结果判定)。窗口或 XAML 有改动时，在 Windows 打开受影响的界面或运行对应 smoke。自启按[验证层级](startup.md#验证结果)说明证据，交付包按[产物验证](github-actions.md#产物验证)核对实际发行形态。
 
-- **Build & tests:** Restore/build with the effective SDK, verify actual executed case count via [test-result checks](dev-switches.md#测试运行与结果判定), and run the [smoke harness](dev-switches.md#--smokeci-里防-xaml-错误带到发版) when available; exercise affected windows and tray close/reopen on Windows.
-- **Layout / DPI:** Verify on affected monitors/scales using [layout acceptance checks](dev-switches.md#截图的盲区) (screenshots alone do not prove reachability).
-- **Startup / intermittent faults:** Measure via [timing probe](dev-switches.md#分段计时探针定位启动耗时) or [repeated trials](dev-switches.md#间歇性问题跑-n-轮记比分) with comparable conditions.
-- **Logon startup:** Report applicability, changes, and evidence tier from [自启验收](startup.md#验证结果); template edits must also run [isolated tests](startup-template.md#隔离验证).
-- **Delivery & upgrades:** Follow [产物验证](github-actions.md#产物验证) and include the [upgrade verification record](upgrade-dependencies.md#验证与交付记录).
-- **Report:** State what was checked, found, changed, and verified — explicitly separating local checks, hosted CI runs, and real Windows/ARM64/device execution, and flagging unverified items.
+当前实现符合约定，且已有测试能在该行为出错时失败，就可以结束核对。只有出现可复现的缺陷或现有测试观察不到的结果时，才修改实现或补回归。控件名、测试数据和等待哪个回调由项目测试维护。新增经验会改变其他 WPF 项目的实现选择或验收结论时，再更新本技能。

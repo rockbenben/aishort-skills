@@ -207,7 +207,7 @@ VSTest 示例：
 dotnet test tests/Xxx.Core.Tests -c Release --logger "trx;LogFileName=results.trx"
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 [xml]$result = Get-Content tests/Xxx.Core.Tests/TestResults/results.trx
-if ([int]$result.TestRun.ResultSummary.Counters.total -lt 1) { throw 'No tests discovered' }
+if ([int]$result.TestRun.ResultSummary.Counters.executed -lt 1) { throw 'No tests executed' }
 ```
 
 检查运行是否完整结束及错误／跳过原因；宿主初始化失败可能使部分测试未执行，即使失败数为零也不能判绿。需要前台的真实发键测试抢不到前台时记为跳过；窗口构造或离屏截图不替代接收端验证。
