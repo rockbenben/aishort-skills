@@ -8,7 +8,7 @@ description: >-
   audits (use desktop-app-standard --dotnet) or Tauri/Electron/non-WPF apps.
 
 metadata:
-  version: "1.3.35"
+  version: "1.3.36"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
