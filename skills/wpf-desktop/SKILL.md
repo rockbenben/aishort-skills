@@ -8,7 +8,7 @@ description: >-
   audits (use desktop-app-standard --dotnet) or Tauri/Electron/non-WPF apps.
 
 metadata:
-  version: "1.3.32"
+  version: "1.3.33"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
@@ -56,6 +56,7 @@ Inspect the WPF project's effective SDK, target framework, and user-visible beha
 | White flash, slow startup, focus, multi-monitor placement, clipped controls, RTL text, shell icons, hotkeys, stale lists, blocking filters, config recovery, update cache | [pitfalls.md](pitfalls.md) (search by symptom heading, e.g. 「副屏上窗口位置算错」「德语界面上控件被挤没」「后台扫描完成了，筛选列表仍然卡顿」) |
 | Lazy-loaded XAML smoke checks, WPF test hosts, layout screenshots, phase timing, intermittent activation, translation coverage, manual consent/drag-drop/recovery | [dev-switches.md](dev-switches.md) |
 | Settings load, UI hydration, or saving one preference overwrites another | [Settings regression checks](dev-switches.md#设置回归回填与保存) |
+| Settings freeze while Windows login startup is being queried | [Nonblocking startup queries and regression checks](startup.md#异步回读的隔离回归) |
 | Ordinary vs elevated logon startup, account/path rejection, single-file task paths, stale startup settings | [startup.md](startup.md#按阶段排查失败) |
 | Adopting or modifying [ElevatedStartup.cs](templates/ElevatedStartup.cs) | [startup-template.md](startup-template.md) |
 | Elevated helper missing confirmation, RunAs wrong data dir, retry scope mismatch | [pitfalls.md](pitfalls.md)「提权重试进程在跑，却没有可操作的确认框」+ [dev-switches.md](dev-switches.md)「人工交互验收」 |
