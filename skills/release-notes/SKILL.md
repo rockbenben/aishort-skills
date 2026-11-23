@@ -5,9 +5,9 @@ description: >-
   existing drafts. 起草或审阅 GitHub 发布说明 / 版本更新说明。Do NOT use for creating
   git tags, running build/release CI, code review, or writing marketing announcements.
 metadata:
-  version: "1.5.3"
+  version: "1.5.4"
   author: rockbenben
-  dated: "2026-11-21"
+  dated: "2026-11-24"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/release-notes
 ---
@@ -31,9 +31,10 @@ metadata:
 
 - **优先级排序**：兼容门槛、破坏性变更与迁移动作置于最前；新增功能写清用途、入口与重要默认值；修复写清原有症状与触发条件。
 - **高信噪比裁剪**：合并重复条目，略过对使用者无影响的内部重构与实现细节；小版本用几条短句即可，变化多时按功能或用户任务分组。
-- **语言与版式**：参考项目近期 Release 风格：
+- **语言与版式**：优先遵循用户本次指定的语言和版式。可参考项目近期 Release 选择语言和组织内容。
   - 单语正文直接从内容开始。
-  - 中英双语先英文后中文并保持两版事实一致：默认英文直接正文、中文用 `## 中文`；需双标题对齐时英文加同级 `## English`，正文较长可在开头放跳转到中文节的锚点链接。
+  - 多语正文包含英文时，先写完整的英文版，再写其他语言版本，即使以往版本采用其他顺序。各语言版本的事实保持一致。
+  - 默认省略 `English`、`中文` 等语言标题。需要分隔时可用 Markdown 分隔线或各语言对应的内容标题。
 
 ### 3. 补齐产物指引与交付
 
