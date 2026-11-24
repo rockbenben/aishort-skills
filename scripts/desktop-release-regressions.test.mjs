@@ -12,20 +12,30 @@ const workflow = yaml.load(fs.readFileSync('skills/wpf-desktop/templates/ci.yml'
 test('default desktop workflows publish automatically through gated release jobs', () => {
   const tauri = yaml.load(fs.readFileSync('skills/desktop-app-standard/templates/workflows/release-tauri.yml', 'utf8'));
   const electron = yaml.load(fs.readFileSync('skills/desktop-app-standard/templates/workflows/release-electron.yml', 'utf8'));
-  for (const config of [electron, workflow]) {
-    for (const job of Object.values(config.jobs)) {
-      assert.equal(job.environment, undefined);
-      assert.ok(!job.steps.some(step => step.with?.draft === true || step.with?.releaseDraft === true));
-    }
+  for (const [config, publisher] of [[tauri, tauri.jobs.verify], [electron, electron.jobs.publish]]) {
+    assert.equal(config.on.workflow_dispatch, null);
+    assert.equal(config.env.TAG, '${{ github.ref_name }}');
+    assert.equal(config.jobs.validate.steps[0].if, "github.ref_type != 'tag'");
+    assert.equal(config.jobs.validate.steps[1].with.ref, '${{ github.sha }}');
+    assert.equal(config.jobs.build.steps[0].with.ref, '${{ needs.validate.outputs.commit }}');
+    assert.equal(config.jobs.build.needs, 'validate');
+    assert.deepEqual(publisher.needs, ['validate', 'build']);
+    assert.deepEqual(publisher.concurrency, { group: 'desktop-release-publication', queue: 'max' });
+    assert.equal(config.jobs.validate.steps.some(step => step.run?.endsWith('release-state.mjs guard')), true);
+    assert.match(publisher.steps.at(-1).run, /release-state\.mjs publish/);
+    assert.equal(publisher.environment, undefined);
   }
-  assert.equal(tauri.jobs.build.needs, 'validate');
-  assert.equal(tauri.jobs.build.steps.find(step => step.uses?.startsWith('tauri-apps/tauri-action')).with.releaseDraft, true);
-  assert.deepEqual(tauri.jobs.verify.needs, ['validate', 'build']);
-  assert.match(tauri.jobs.verify.steps.at(-1).run, /gh release edit.*--draft=false/);
-  assert.ok(tauri.jobs.verify.steps.findIndex(step => step.run?.includes('verify-draft')) < tauri.jobs.verify.steps.length - 1);
-  assert.match(tauri.jobs.validate.steps.find(step => step.name?.startsWith('Refuse')).run, /!r.draft/);
-  assert.deepEqual(electron.jobs.publish.needs, ['validate', 'build']);
-  assert.equal(electron.jobs.publish.steps.at(-1).with.draft, false);
+  const build = tauri.jobs.build.steps;
+  const action = build.findIndex(step => step.id === 'tauri');
+  assert.match(build[action - 1].run, /release-state\.mjs guard/);
+  assert.equal(build[action].with.releaseDraft, true);
+  assert.equal(build[action + 1].env.PACKAGED_VERSION, '${{ steps.tauri.outputs.appVersion }}');
+  assert.equal(tauri.jobs.verify.env.RELEASE_ID, '${{ needs.build.outputs.release_id }}');
+  const publish = electron.jobs.publish.steps;
+  const stage = publish.findIndex(step => step.id === 'stage');
+  assert.match(publish[stage - 1].run, /release-state\.mjs guard/);
+  assert.equal(publish[stage].with.draft, true);
+  assert.equal(publish[stage + 1].env.RELEASE_ID, '${{ steps.stage.outputs.id }}');
   assert.equal(workflow.jobs.release.needs, 'test');
   assert.equal(workflow.jobs.release.steps.at(-1).with.draft, false);
 });
@@ -38,16 +48,6 @@ test('Tauri default workflow delegates complete feed and digest verification', (
   assert.equal(tauri.jobs.verify.env.PLATFORMS.split(' ').length, 6);
 });
 
-test('Electron stable release validates tags before building', () => {
-  const electron = yaml.load(fs.readFileSync('skills/desktop-app-standard/templates/workflows/release-electron.yml', 'utf8'));
-  const guard = electron.jobs.validate.steps.find(step => step.id === 'version').run.split('\n')[0];
-  const bash = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : 'bash';
-  for (const tag of ['v1.2.3', 'v01.2.3', 'v1.2.3-beta.1', 'main']) {
-    const result = spawnSync(bash, ['-c', guard], {encoding: 'utf8', env: {...process.env, TAG: tag}});
-    assert.equal(result.status === 0, tag === 'v1.2.3', result.error?.message || result.stderr);
-  }
-});
-
 test('desktop release jobs install with the tag version even when the source version is stale', () => {
   const bash = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : 'bash';
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-release-version-'));
@@ -55,6 +55,8 @@ test('desktop release jobs install with the tag version even when the source ver
   const write = (file, value) => fs.writeFileSync(path.join(root, file), JSON.stringify(value));
   try {
     fs.mkdirSync(path.join(root, 'src-tauri'));
+    fs.mkdirSync(path.join(root, '.github/scripts'), {recursive: true});
+    fs.copyFileSync('skills/desktop-app-standard/scripts/release-version.mjs', path.join(root, '.github/scripts/release-version.mjs'));
     const stale = { name: 'desktop-fixture', version: '1.2.2' };
     for (const stack of ['electron', 'tauri']) {
       const { jobs } = yaml.load(fs.readFileSync(`skills/desktop-app-standard/templates/workflows/release-${stack}.yml`, 'utf8'));
@@ -71,6 +73,8 @@ test('desktop release jobs install with the tag version even when the source ver
         write('package.json', { ...stale, scripts: { version: 'exit 42' } });
         write('package-lock.json', { ...stale, lockfileVersion: 3, packages: { '': stale } });
         write('src-tauri/tauri.conf.json', { version: configVersion, productName: 'Desktop fixture' });
+        write('src-tauri/tauri.windows.conf.json', {version: stale.version, bundle: {targets: ['nsis']}});
+        write('src-tauri/tauri.linux.conf.json', {productName: 'Linux'});
         const run = spawnSync(bash, ['-ec', `${step.run}\nnpm ci --ignore-scripts --no-audit --no-fund --offline`], {
           cwd: root, encoding: 'utf8', env: { ...process.env, APP_VERSION: version },
         });
@@ -81,6 +85,8 @@ test('desktop release jobs install with the tag version even when the source ver
         assert.equal(lock.version, version);
         assert.equal(lock.packages[''].version, version);
         if (stack === 'tauri') {
+          assert.deepEqual(read('src-tauri/tauri.windows.conf.json'), {version, bundle: {targets: ['nsis']}});
+          assert.deepEqual(read('src-tauri/tauri.linux.conf.json'), {productName: 'Linux'});
           assert.deepEqual(read('src-tauri/tauri.conf.json'), {
             version: configVersion === '../package.json' ? configVersion : version,
             productName: 'Desktop fixture',

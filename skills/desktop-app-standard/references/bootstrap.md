@@ -52,6 +52,7 @@ Electron 新项目需要可执行入口：在 package.json 指定主进程文件
 |---|---|
 | [references/version-targets.json](version-targets.json) | `.github/desktop-version-targets.json`，与工作流一起纳入版本控制 |
 | templates/workflows/ci.yml | `.github/workflows/ci.yml` |
+| scripts/release-version.mjs 和 scripts/release-state.mjs | 两个脚本均复制到 `.github/scripts/`，随发布模板提交 |
 | templates/workflows/release-tauri.yml 或 release-electron.yml | `.github/workflows/release.yml` |
 | templates/desktop-policy.example.json | 仅需记录偏离时创建 `.desktop-policy.json` |
 

@@ -11,13 +11,13 @@
 - 注释会被剥离：`# gh release create collides` 这类说明文字不会被当成步骤。
 - `bash-script-on-windows-runner` 按 job 核对 Windows runner、Bash 语法与 shell 声明；同文件其他 job 的 `shell: bash` 无法覆盖当前 job。矩阵与条件步骤仍需人工确认实际执行路径。
 - `tauri-linux-deps` 只在**同一个 job** 内既有 Ubuntu runner、又有 Tauri 构建步骤时才报；Ubuntu 上只跑 `cargo audit` 的 security job 不再误报。`runs-on: ${{ matrix.os }}` 的矩阵 job 仍需人工读 job。
-- `tagname-from-ref-unasserted` 与 `version-single-source` 共用 `versionAsserted` 的标记检测。它识别 `npm version … --no-git-tag-version`、`ref_type`、`GITHUB_REF_NAME#v`、`version mismatch` 等线索。仍需核对测试和打包 job 是否拿到 tag 版本。`tagname-from-ref-unasserted` 只在**出现 `tagName` 的那个 job 内**找标记。`version-single-source` 是文件级判断。
+- `tagname-from-ref-unasserted` 在读取 ref 的打包 job 核对打包前的版本注入或比较，也识别依赖链上的清单版本断言。`version-single-source` 按可识别的打包 job 核对本地注入或所依赖 job 的一致性断言。只检查 ref 类型、截取版本，或仅在另一 runner 写文件，都会留下未验证的版本。动态脚本和 reusable workflow 仍须人工核对。
 
 | 严重度 | ID | 现象 | 修复 |
 |---|---|---|---|
 | P0 | `rust-cache-workspace` | rust-cache 的 `… -> …` 缓存了整个源码树而不只是 target；恢复时会用旧快照覆盖新 checkout。 | 改为 `./src-tauri -> target`（按实际 Cargo 工作区）。 |
 | P0 | `artifact-action-retired` | `…` 已退役，job 会以配置错误立即失败，看起来像工作流 bug。 | 升级到当前 major 并核验 v4+ 的同名产物不可覆盖语义。 |
-| P0 | `draft-never-published` | release 以草稿创建，但本工作流中没有发布草稿的步骤。updater 读的是 `releases/latest`，它忽略草稿：构建成功、没人收到更新。 | Electron/WPF 校验后直接发布；Tauri 暂存草稿时须配置校验后的自动公开步骤，人工发布仅在项目明确要求时采用。 |
+| P0 | `draft-never-published` | release 以草稿创建，但本工作流中没有发布草稿的步骤。updater 读的是 `releases/latest`，它忽略草稿：构建成功、没人收到更新。 | Tauri/Electron 模板校验后自动公开草稿，WPF 校验后直接发布，人工发布仅在项目明确要求时采用。 |
 | P0 | `release-permissions` | 工作流创建/上传 release，但没有授予 `contents: write`；默认 token 只读，发布步骤会失败并可能留下半成品草稿。 | 仅在 stage/publish job 授予 `contents: write`，其余 job 保持 `contents: read`。 |
 | P0 | `tagname-from-ref-unasserted` | `tagName` 取自 `github.ref_name`，而安装包文件名和内嵌版本来自配置；两者不一致时，名为 v3.0.1 的 release 可能装着 3.0.0。`workflow_dispatch` 时 ref_name 还是分支名。 | 构建前把 tag 注入版本或断言 tag == manifest 版本，并限定 `github.ref_type == tag`。 |
 | P0 | `cache-lockfile-mismatch` | setup-node 配了 `cache: npm/yarn/pnpm`，仓库里却没有对应锁文件；job 会因找不到 cache-dependency-path 失败。 | 改为实际包管理器，或提交对应锁文件。 |
@@ -36,7 +36,7 @@
 | P1 | `electron-mac-multiarch-split` | macOS x64 与 arm64 在不同 job 分别打包，会各自生成同名 `latest-mac.yml` 并互相覆盖，一种架构的用户收不到正确更新。 | 同一 job 中 `--mac --x64 --arm64`（或 universal），生成包含双架构的单一清单。 |
 | P1 | `macos-not-notarized` | 发布 macOS 产物但没有签名/公证配置。站外下载的未公证 App 会被 Gatekeeper 拦截（用户需手动“仍要打开”）；Electron 在 macOS 的自动更新要求应用已签名。 | 首选 Developer ID 签名 + 公证；暂时没有 Apple 凭据时，Tauri 配置 ad-hoc 签名并在 release 说明写明打开方式，Electron 关闭 macOS 自动更新或标注为手动更新。 |
 | P1 | `windows-unsigned` | 公开分发的 Windows 产物未签名：首次运行显示“未知发布者”，SmartScreen 告警；winget 渠道不会消除该告警。 | 按 house style，公开分发后默认签名（优先 Azure Artifact Signing）；未签名期间在 release 说明中提前告知。 |
-| P1 | `release-trigger-missing` | 工作流会创建 release，却没有 tag 触发器，release 步骤可能永远不运行，或在分支推送时意外发布。 | 使用 `on.push.tags: [v*]`（或 app 专属前缀），并在 job 中断言 ref_type == tag。 |
+| P1 | `release-trigger-missing` | 工作流会创建 release，却没有 tag 触发器，release 步骤可能永远不运行，或在分支推送时意外发布。 | 默认使用 tag 入口。主分支自动定版按实际发布 job 的 needs 链核对测试、版本计划与分支限制。 |
 | P1 | `release-without-test-gate` | tag 触发的发布没有在同一工作流中运行测试，也没有 `needs:` 测试 job；只在 main 上跑 CI 时，tag 可能发布从未通过 CI 的提交。 | 在发布工作流内加入 validate/test job，build 与 publish `needs:` 它（红树不发布）。 |
 | P1 | `version-single-source` | tag 触发发布却没把 tag 注入版本或断言一致，release 名、安装包文件名、内嵌版本可能各说各话；`tagName: v__VERSION__` 是其中一种：推送的 tag 与配置不一致时，release 会挂在另一个版本号下，推送的 tag 没有 release。 | 在每个测试和构建 job 中注入 tag 版本，并同步实际生效的配置。最终验证安装包和更新清单版本。 |
 | P1 | `node-version-vs-engines` | CI 固定 Node N，而 package.json engines 要求更高版本。 | CI 不能低于 `engines` 下限；`engines` 按工具链约束计算，`.nvmrc` 不参与。 |
@@ -52,7 +52,7 @@
 | P2 | `updater-json-prefer-nsis` | 同时产出 MSI 与 NSIS 时，tauri-action 默认让 latest.json 指向 MSI（历史原因）。 | house style 以 NSIS 为 Windows 正式安装包：设置 `updaterJsonPreferNsis: true`，或只打 NSIS。 |
 | P2 | `gh-release-create-retry` | `gh release create` 在 release 已存在时直接失败，重跑失败的发布需要手动清理。 | 先 `gh release view` 判断存在，再 create 或 `gh release upload --clobber`；或以草稿为重试锚点。 |
 | P2 | `electron-publish-never` | 打包步骤未显式 `--publish never`；electron-builder 可能在 CI 中自行尝试发布，并在构建完成后失败或与统一发布步骤竞争。 | 矩阵打包统一 `--publish never`，由单一 publish job 上传。 |
-| P2 | `make-latest-explicit` | 发布草稿时未显式设置 latest，也未断言 `releases/latest` 指向本 tag。依赖 latest 的 updater 端点可能仍指向旧版本。 | `-f make_latest=true`，随后 `gh api repos/$REPO/releases/latest --jq .tag_name` 必须等于 tag。 |
+| P2 | `make-latest-explicit` | 发布草稿时未显式设置 latest，也未核对 `releases/latest` 指向预期稳定版。依赖 latest 的 updater 端点可能仍指向旧版本。 | 在公开步骤比较当前稳定版，显式设置 make_latest 并回读；仅首个或更高稳定版提升为 Latest。 |
 
 另有 audit.mjs 直接给出的非 workflow 发现：
 
