@@ -11,7 +11,7 @@
 - 注释会被剥离：`# gh release create collides` 这类说明文字不会被当成步骤。
 - `bash-script-on-windows-runner` 按 job 核对 Windows runner、Bash 语法与 shell 声明；同文件其他 job 的 `shell: bash` 无法覆盖当前 job。矩阵与条件步骤仍需人工确认实际执行路径。
 - `tauri-linux-deps` 只在**同一个 job** 内既有 Ubuntu runner、又有 Tauri 构建步骤时才报；Ubuntu 上只跑 `cargo audit` 的 security job 不再误报。`runs-on: ${{ matrix.os }}` 的矩阵 job 仍需人工读 job。
-- `tagname-from-ref-unasserted` 与 `version-single-source` 共用 `versionAsserted` 的标记检测；它不是 YAML 解析器。显式写了断言也要包含可识别标记（如 `ref_type`、`GITHUB_REF_NAME#v`、`npm pkg set version`、`version mismatch`），否则仍会被报。建议在 release job 第一步用 `version mismatch:` 报错，并把 job 限定 `github.ref_type == 'tag'`；标记只是让启发式看见，不替代断言。`tagname-from-ref-unasserted` 只在**出现 `tagName` 的那个 job 内**找标记（别的 job 写了 `ref_type` 不算）；`version-single-source` 是文件级判断。
+- `tagname-from-ref-unasserted` 与 `version-single-source` 共用 `versionAsserted` 的标记检测。它识别 `npm version … --no-git-tag-version`、`ref_type`、`GITHUB_REF_NAME#v`、`version mismatch` 等线索。仍需核对测试和打包 job 是否拿到 tag 版本。`tagname-from-ref-unasserted` 只在**出现 `tagName` 的那个 job 内**找标记。`version-single-source` 是文件级判断。
 
 | 严重度 | ID | 现象 | 修复 |
 |---|---|---|---|
@@ -38,7 +38,7 @@
 | P1 | `windows-unsigned` | 公开分发的 Windows 产物未签名：首次运行显示“未知发布者”，SmartScreen 告警；winget 渠道不会消除该告警。 | 按 house style，公开分发后默认签名（优先 Azure Artifact Signing）；未签名期间在 release 说明中提前告知。 |
 | P1 | `release-trigger-missing` | 工作流会创建 release，却没有 tag 触发器，release 步骤可能永远不运行，或在分支推送时意外发布。 | 使用 `on.push.tags: [v*]`（或 app 专属前缀），并在 job 中断言 ref_type == tag。 |
 | P1 | `release-without-test-gate` | tag 触发的发布没有在同一工作流中运行测试，也没有 `needs:` 测试 job；只在 main 上跑 CI 时，tag 可能发布从未通过 CI 的提交。 | 在发布工作流内加入 validate/test job，build 与 publish `needs:` 它（红树不发布）。 |
-| P1 | `version-single-source` | tag 触发发布却没把 tag 注入版本或断言一致，release 名、安装包文件名、内嵌版本可能各说各话；`tagName: v__VERSION__` 是其中一种：推送的 tag 与配置不一致时，release 会挂在另一个版本号下，推送的 tag 没有 release。 | house style：tag 是唯一版本源。构建前注入（如 `npm pkg set version=${GITHUB_REF_NAME#v}` 并同步 tauri.conf/Cargo）或断言一致，不一致即失败。 |
+| P1 | `version-single-source` | tag 触发发布却没把 tag 注入版本或断言一致，release 名、安装包文件名、内嵌版本可能各说各话；`tagName: v__VERSION__` 是其中一种：推送的 tag 与配置不一致时，release 会挂在另一个版本号下，推送的 tag 没有 release。 | 在每个测试和构建 job 中注入 tag 版本，并同步实际生效的配置。最终验证安装包和更新清单版本。 |
 | P1 | `node-version-vs-engines` | CI 固定 Node N，而 package.json engines 要求更高版本。 | CI 不能低于 `engines` 下限；`engines` 按工具链约束计算，`.nvmrc` 不参与。 |
 | P1 | `matrix-artifact-name-collision` | 矩阵 job 上传同名 artifact `<name>`；v4+ 不允许同名覆盖，后到的平台会失败或丢失。 | 名称包含 `${{ matrix.platform }}-${{ matrix.arch }}`，聚合时用 pattern + merge-multiple。 |
 | P1 | `get-childitem-include-glob` | `Get-ChildItem <path> -Include …` 在路径不带通配符且无 -Recurse 时返回 0 个文件，计数检查会误判产物缺失。 | 改为 `Get-ChildItem <path>\* -Include …`。 |

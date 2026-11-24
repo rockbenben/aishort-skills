@@ -26,9 +26,8 @@ jobs:
         name: Tag is the single version source
         shell: bash
         run: |
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$TAG must be stable vX.Y.Z; configure channel manifests before enabling prereleases"; exit 1; }
-          v="${TAG#v}"; pkg=$(node -p "require('./package.json').version")
-          [ "$pkg" = "$v" ] || { echo "::error::version mismatch: package.json $pkg != tag $v"; exit 1; }
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || { echo "::error::$TAG must be stable vX.Y.Z; configure channel manifests before enabling prereleases"; exit 1; }
+          v="${TAG#v}"
           commit=$(git rev-parse HEAD)
           event_commit=$(git rev-parse --verify "$GITHUB_SHA^{commit}") || { echo "::error::Dispatch this workflow on the target tag ref"; exit 1; }
           [[ "$commit" == "$event_commit" ]] || { echo "::error::Tag and workflow event point to different commits"; exit 1; }
@@ -36,6 +35,11 @@ jobs:
           echo "version=$v" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v7
         with: { node-version: 26, cache: npm }
+      - name: Apply the release version
+        shell: bash
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: npm version "$APP_VERSION" --no-git-tag-version --ignore-scripts --allow-same-version
       - run: npm ci                     # Yarn 1: yarn install --frozen-lockfile · Yarn 4: corepack enable + yarn install --immutable
       # Copy delivery-checks.mjs to .github/scripts; select the actual effective builder config.
       - run: node .github/scripts/delivery-checks.mjs --installer electron-builder.yml
@@ -72,6 +76,11 @@ jobs:
         with: { ref: '${{ needs.validate.outputs.commit }}' }
       - uses: actions/setup-node@v7
         with: { node-version: 26, cache: npm }
+      - name: Apply the release version
+        shell: bash
+        env:
+          APP_VERSION: ${{ needs.validate.outputs.version }}
+        run: npm version "$APP_VERSION" --no-git-tag-version --ignore-scripts --allow-same-version
       - run: npm ci
       - run: node node_modules/electron/install.js
       - run: npm run build               # renderer/main bundling

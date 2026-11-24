@@ -42,9 +42,54 @@ test('Electron stable release validates tags before building', () => {
   const electron = yaml.load(fs.readFileSync('skills/desktop-app-standard/templates/workflows/release-electron.yml', 'utf8'));
   const guard = electron.jobs.validate.steps.find(step => step.id === 'version').run.split('\n')[0];
   const bash = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : 'bash';
-  for (const tag of ['v1.2.3', 'v1.2.3-beta.1', 'main']) {
+  for (const tag of ['v1.2.3', 'v01.2.3', 'v1.2.3-beta.1', 'main']) {
     const result = spawnSync(bash, ['-c', guard], {encoding: 'utf8', env: {...process.env, TAG: tag}});
     assert.equal(result.status === 0, tag === 'v1.2.3', result.error?.message || result.stderr);
+  }
+});
+
+test('desktop release jobs install with the tag version even when the source version is stale', () => {
+  const bash = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : 'bash';
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-release-version-'));
+  const read = file => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
+  const write = (file, value) => fs.writeFileSync(path.join(root, file), JSON.stringify(value));
+  try {
+    fs.mkdirSync(path.join(root, 'src-tauri'));
+    const stale = { name: 'desktop-fixture', version: '1.2.2' };
+    for (const stack of ['electron', 'tauri']) {
+      const { jobs } = yaml.load(fs.readFileSync(`skills/desktop-app-standard/templates/workflows/release-${stack}.yml`, 'utf8'));
+      for (const jobName of ['validate', 'build']) {
+        const { steps } = jobs[jobName];
+        const index = steps.findIndex(step => step.name === 'Apply the release version');
+        assert.ok(index > steps.findIndex(step => step.uses?.startsWith('actions/setup-node@')));
+        assert.equal(steps[index + 1].run, 'npm ci');
+        const step = steps[index];
+        assert.equal(step.env.APP_VERSION, jobName === 'validate'
+          ? '${{ steps.version.outputs.version }}' : '${{ needs.validate.outputs.version }}');
+        const version = stack === 'tauri' ? '1.2.3-beta.1' : '1.2.3';
+        const configVersion = jobName === 'validate' ? '../package.json' : stale.version;
+        write('package.json', { ...stale, scripts: { version: 'exit 42' } });
+        write('package-lock.json', { ...stale, lockfileVersion: 3, packages: { '': stale } });
+        write('src-tauri/tauri.conf.json', { version: configVersion, productName: 'Desktop fixture' });
+        const run = spawnSync(bash, ['-ec', `${step.run}\nnpm ci --ignore-scripts --no-audit --no-fund --offline`], {
+          cwd: root, encoding: 'utf8', env: { ...process.env, APP_VERSION: version },
+        });
+        assert.equal(run.status, 0, run.error?.message || run.stderr);
+        assert.equal(read('package.json').name, stale.name);
+        assert.equal(read('package.json').version, version);
+        const lock = read('package-lock.json');
+        assert.equal(lock.version, version);
+        assert.equal(lock.packages[''].version, version);
+        if (stack === 'tauri') {
+          assert.deepEqual(read('src-tauri/tauri.conf.json'), {
+            version: configVersion === '../package.json' ? configVersion : version,
+            productName: 'Desktop fixture',
+          });
+        }
+      }
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
 

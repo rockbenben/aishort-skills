@@ -221,7 +221,7 @@ export const TRAPS = [
       const m = find(/^\s*tags:/m, t); return { index: m.index, detail: 'tag 触发的发布没有在同一工作流中运行测试，也没有 `needs:` 测试 job；只在 main 上跑 CI 时，tag 可能发布从未通过 CI 的提交。', fix: '在发布工作流内加入 validate/test job，build 与 publish `needs:` 它（红树不发布）。' }; } },
   { id: 'version-single-source', severity: 'P1', applies: c => c.isTauri || c.hasElectron,
     test: (t, c) => { const m = find(/^\s*tags:/m, t); if (!m || !RELEASE_CREATORS.test(t) || c.versionAsserted(t)) return null;
-      return { index: m.index, detail: /v__VERSION__/.test(t) ? '`tagName: v__VERSION__` 用应用版本命名 release；推送的 tag 与配置不一致时，release 会挂在另一个版本号下，推送的 tag 没有 release。' : 'tag 触发发布，但没有把 tag 注入版本或断言二者一致；release 名、安装包文件名、内嵌版本可能各说各话。', fix: 'house style：tag 是唯一版本源。构建前注入（如 `npm pkg set version=${GITHUB_REF_NAME#v}` 并同步 tauri.conf/Cargo）或断言一致，不一致即失败。' }; } },
+      return { index: m.index, detail: /v__VERSION__/.test(t) ? '`tagName: v__VERSION__` 用应用版本命名 release；推送的 tag 与配置不一致时，release 会挂在另一个版本号下，推送的 tag 没有 release。' : 'tag 触发发布，但没有把 tag 注入版本或断言二者一致；release 名、安装包文件名、内嵌版本可能各说各话。', fix: '在每个测试和构建 job 中注入 tag 版本，并同步实际生效的配置。最终验证安装包和更新清单版本。' }; } },
   { id: 'node-version-vs-engines', severity: 'P1', applies: c => !!c.enginesNode,
     test: (t, c) => { const m = find(/node-version:\s*['"]?(\d+)/, t); if (!m) return null; const need = Number((/(\d+)/.exec(c.enginesNode) ?? [])[1]);
       if (!need || Number(m.match[1]) >= need) return null;
@@ -300,6 +300,6 @@ export function defaultContext(over = {}) {
   return { isTauri: false, hasElectron: false, hasElectronUpdater: false, usesTauriUpdater: false, tauriCreateUpdaterArtifacts: null,
     tauriBothWindowsBundles: false, electronMajor: null, lockfiles: {}, packageManager: null, yarnFlavor: null, enginesNode: null,
     platforms: ['windows', 'macos', 'linux'],
-    versionAsserted: t => /npm pkg set version|yarn version|update-version|set-version|ref_type|GITHUB_REF_NAME#v|ref_name\s*#v|-replace\s+'\^v'|version mismatch|!= *"\$\{?(VERSION|version)/i.test(t),
+    versionAsserted: t => /npm pkg set version|npm version [^\r\n]+--no-git-tag-version|yarn version|update-version|set-version|ref_type|GITHUB_REF_NAME#v|ref_name\s*#v|-replace\s+'\^v'|version mismatch|!= *"\$\{?(VERSION|version)/i.test(t),
     ...over };
 }

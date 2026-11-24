@@ -43,8 +43,8 @@ Electron 新项目需要可执行入口：在 package.json 指定主进程文件
 
 ## 5. 版本单一来源
 
-- 打包时将最终版本写入应用 package.json；Tauri `tauri.conf.json` 写 `"version": "../package.json"`。
-- CI 定版时按[版本与重跑](release-flow.md#版本与重跑)接入主分支测试、版本注入和发布。手动 tag 模式：`npm pkg set version=x.y.z`（与包管理器无关，只改 package.json）→ 提交 → `git tag vX.Y.Z` → 推送 tag。
+- 手动发版给通过测试的提交打 `vX.Y.Z` 并推送。模板会在 runner 上将 tag 版本写入 npm 清单。Tauri 新项目将 `tauri.conf.json` 的 `version` 设为 `"../package.json"`。
+- CI 定版时按[版本与重跑](release-flow.md#版本与重跑)接入主分支测试、版本注入和发布。
 
 ## 6. 复制 CI 文件
 
