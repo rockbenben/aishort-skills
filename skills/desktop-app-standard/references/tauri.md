@@ -38,7 +38,7 @@
 
 Tauri updater 的更新签名不能关闭；更新公钥、私钥与 OS 代码签名是不同信任层。`bundle.createUpdaterArtifacts` 控制产物生成；在使用官方 action 时还需核验它实际收集和上传的文件。[Tauri 更新器](https://v2.tauri.app/plugin/updater/)
 
-新 v2 项目设置 `createUpdaterArtifacts: true`。仍有 v1 用户时，按所用打包器和 Action 验证 `v1Compatible` 过渡包及已安装客户端的 feed 和签名。`tauri-action` v1 使用 `uploadUpdaterJson`，明确支持稳定 Tauri 2；在新旧 Windows 安装格式并存时核对 `os-arch-installer` 键和客户端选择，使用这些键需 updater 插件 2.10+。用已发版客户端实际下载测试 Action 生成的 GitHub 资产 URL。[Action 发布记录](https://github.com/tauri-apps/tauri-action/releases)
+v2 项目启用在线更新时设置 `createUpdaterArtifacts: true`。仍有 v1 用户时，按所用打包器和 Action 验证 `v1Compatible` 过渡包及已安装客户端的 feed 和签名。`tauri-action` v1 使用 `uploadUpdaterJson`，明确支持稳定 Tauri 2。在新旧 Windows 安装格式并存时核对 `os-arch-installer` 键和客户端选择，使用这些键需 updater 插件 2.10+。用已发版客户端实际下载测试 Action 生成的 GitHub 资产 URL。[Action 发布记录](https://github.com/tauri-apps/tauri-action/releases)
 
 Windows 安装器默认可联网获取 WebView2。面向离线部署时选择 `offlineInstaller` 并在干净目标机验收。应用依赖较新的 WebView2 功能时设置 `minimumWebview2Version`，测试安装和升级两条路径。[Windows 安装指南](https://v2.tauri.app/distribute/windows-installer/)
 
@@ -47,7 +47,7 @@ Windows 安装器默认可联网获取 WebView2。面向离线部署时选择 `o
 - 安装包、updater payload 与 updater `.sig` 分清。Windows 常复用 NSIS/MSI，macOS updater 常为 `.app.tar.gz`，Linux 常为 AppImage；按目标版本官方文档确认。
 - 动态服务可返回 204 表示无更新；不要把 204 判成失败。自定义平台/渠道以应用配置为准，不强制名为 latest.json。
 - 不自行轮换或覆盖更新密钥；评估旧安装版信任的公钥和桥接升级方案。
-- 旧用户必须能验证新产物；生成 N+1 并从实际安装的 N 做下载、验证、安装、重启和数据保留测试。
+- 旧用户的信任链按 [发布验收](release-flow.md#下载说明与发布验收) 从实际安装版核实。
 - Windows 安装更新可能导致应用退出；先处理未保存数据，不盲目自动重启。
 
 ## 多平台构建（house style）
@@ -55,11 +55,11 @@ Windows 安装器默认可联网获取 WebView2。面向离线部署时选择 `o
 - 6 个目标：`x86_64/aarch64-pc-windows-msvc`、`aarch64/x86_64-apple-darwin`、`x86_64/aarch64-unknown-linux-gnu`。macOS 交叉架构要在 rust-toolchain 安装对应 target；Windows ARM64 可在 x64 runner 交叉编译（NSIS），首次需实测。
 - Linux 依赖按官方 prerequisites：`libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev`；AppImage 另需 `patchelf`，打开外链等场景按需 `xdg-utils`。缺包时编译失败或 AppImage 打包失败。
 - rust-cache `workspaces: './src-tauri -> target'`，不要把整个源码树当缓存。
-- tauri-action 按 tag 创建或复用唯一 Release，默认 `releaseDraft: true` 暂存，完整验证后自动公开；`updaterJsonPreferNsis: true`；不设 `tauriScript`（按锁文件自动选 `npm run tauri`/`npm exec tauri`，npm 的 `--` 由 action 自己补）。串行合并共享的 latest.json，全部平台完成后校验覆盖、签名与摘要，再自动公开。
+- `tauri-action` 保留锁文件自动选择命令的行为，由 Action 为 npm 处理 `--`。模板的草稿、feed 汇总与门禁见 [发布入口](release-flow.md#发布入口)。
 - updater endpoint 指向 `releases/latest/download/latest.json`；publish 后按平台 key 全量校验。
 
 ## 插件变更
 
 `audit.mjs` 在线模式读取 `tauri-apps/plugins-workspace` 分支 `v2` 的 `plugins/<name>/CHANGELOG.md`，截取 `(已解析版, 最新版]` 的段落并分类（breaking / security / feature）。Rust crate 与 JS 包版本不一致是 P0（运行时才失败，通常表现为缺命令）。
 
-官方 GitHub pipeline 用于核对参数；草稿用作内部暂存，由 verify job 校验后自动公开。[Tauri GitHub Actions 指南](https://v2.tauri.app/distribute/pipelines/github)
+Action 参数按所用版本核对。[Tauri GitHub Actions 指南](https://v2.tauri.app/distribute/pipelines/github)

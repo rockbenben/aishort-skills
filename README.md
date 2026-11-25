@@ -99,11 +99,7 @@ clawhub install nextjs-to-electron
 
 ### [desktop-app-standard](skills/desktop-app-standard/) — build or upgrade a Tauri/Electron app to our house style, and audit .NET runtime/SDK
 
-**Building:** the skill ships that house style as ten short sections plus workflow templates. It covers six targets (Windows/macOS/Linux × x64/arm64), npm with a lockfile, Actions using major tags or the project pin policy, existing dependency-management tools, the git tag as the version source, tests and packaging followed by direct publication, an updater, signing before checksums and upload, and winget manifests maintained in `winget-manifests`.
-
-A repository-wide review checks versions, security settings, performance, packaging and updates, then addresses demonstrated issues. New apps and whole-project upgrades follow the skill’s [declared major versions](skills/desktop-app-standard/references/version-targets.json). Focused fixes also upgrade adopted recommended dependencies below target; other changes stay within task scope. Read-only assessments report gaps and evidence.
-
-Findings that match the house style come back as `notice` rather than as P0/P1/P2, and a decision you have already made goes into `.desktop-policy.json` as a `deviation` with a reason and a revisit condition — after which that finding counts as accepted instead of nagging you every week.
+Scaffold a new app, upgrade dependencies, investigate packaging and updates, or run a read-only assessment. The skill includes templates for Tauri and Electron builder across Windows, macOS, and Linux, plus guidance for existing release channels. [Task guide](skills/desktop-app-standard/SKILL.md#任务入口) · [Release workflows](skills/desktop-app-standard/references/release-flow.md#发布入口)
 
 The .NET runtime/SDK lifecycle is **automated** with `audit.mjs --dotnet`: it reads the target frameworks and `global.json`, checks support phase/EOL against the official release metadata, and reports whether the SDK pin's `rollForward` policy can reach the latest. The WPF build/release implementation (XAML, DPI, tray, single-file publish) stays in `wpf-desktop`.
 
@@ -111,8 +107,7 @@ The .NET runtime/SDK lifecycle is **automated** with `audit.mjs --dotnet`: it re
 clawhub install desktop-app-standard
 ```
 
-- **Needs:** Node.js 22+ (the scripts' own floor; desktop projects should build on the current Active LTS line), network access to the GitHub API (`GITHUB_TOKEN` optional — it only raises the rate limit), and the .NET release-metadata endpoint for `--dotnet` (or `--offline` for local facts only).
-- **Reference:** [`SKILL.md`](skills/desktop-app-standard/SKILL.md) · [`references/house-style.md`](skills/desktop-app-standard/references/house-style.md) (the landscape + our stance) · [`references/release-flow.md`](skills/desktop-app-standard/references/release-flow.md) · [`references/adopt-checklist.md`](skills/desktop-app-standard/references/adopt-checklist.md)
+- Node.js 22+ for the audit CLI. Online mode uses package sources and upstream APIs. Use `--offline` to collect local evidence. [CLI examples](skills/desktop-app-standard/README.md#直接运行)
 
 ### [release-notes](skills/release-notes/) — GitHub release notes
 

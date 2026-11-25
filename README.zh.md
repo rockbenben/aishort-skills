@@ -99,11 +99,7 @@ clawhub install nextjs-to-electron
 
 ### [desktop-app-standard](skills/desktop-app-standard/) —— 按 house style 建与升 Tauri/Electron 桌面应用，并审计 .NET 运行时/SDK
 
-**建**：这套 house style 以十个短章节和 workflow 模板交付，覆盖六个目标（Windows/macOS/Linux × x64/arm64）、npm 和锁文件、Action 大版本或项目指定的 pin 策略、沿用既有依赖管理工具、git tag 作为版本源、测试和打包后直接公开、内置 updater、计算摘要和上传前完成签名，以及由 winget-manifests 统一维护 winget 清单。
-
-只给项目时，全面检查版本、安全配置、性能、打包和更新链路，并修复可验证的问题。新建或整体升级按技能的[目标大版本表](skills/desktop-app-standard/references/version-targets.json)更新依赖及锁文件。局部修复也升级已采用且低于目标的建议依赖，其余改动限于任务所需。只读评估交付发现与证据。
-
-符合 house style 的发现按 `notice` 报，不计入 P0/P1/P2；已经做过的取舍写进 `.desktop-policy.json` 的 `deviations`（带 reason 与 revisitWhen），此后那条发现按"已接受"处理，不再每周来烦你。
+支持新建骨架、升级依赖、排查打包与更新链路，以及只读评估。提供 Windows、macOS 和 Linux 的 Tauri 与 Electron builder 模板，也可按项目现有渠道适配。[任务指南](skills/desktop-app-standard/SKILL.md#任务入口) · [发布流程](skills/desktop-app-standard/references/release-flow.md#发布入口)
 
 .NET 运行时/SDK 生命周期现在由 `audit.mjs --dotnet` **自动审计**：读取 TargetFramework 与 `global.json`，按官方 release metadata 检查支持阶段/EOL，并判断 SDK pin 的 `rollForward` 能否到最新。WPF 的构建/发布实现（XAML、DPI、托盘、单文件发布）仍在 `wpf-desktop`。
 
@@ -111,8 +107,7 @@ clawhub install nextjs-to-electron
 clawhub install desktop-app-standard
 ```
 
-- **需要**：Node.js 22+（脚本自身的下限；桌面项目按当前 Active LTS 那条线构建）、能访问 GitHub API（`GITHUB_TOKEN` 可选，只是提高限流）；`--dotnet` 还需要 .NET release-metadata 端点（或用 `--offline` 只取本地事实）。
-- **参考**：[`SKILL.md`](skills/desktop-app-standard/SKILL.md) · [`references/house-style.md`](skills/desktop-app-standard/references/house-style.md)（全貌 + 我们的立场）· [`references/release-flow.md`](skills/desktop-app-standard/references/release-flow.md) · [`references/adopt-checklist.md`](skills/desktop-app-standard/references/adopt-checklist.md)
+- 审计脚本需要 Node.js 22+。在线模式访问包源与上游 API，`--offline` 只采集本地证据。[命令示例](skills/desktop-app-standard/README.md#直接运行)
 
 ### [release-notes](skills/release-notes/) — 撰写 GitHub 发布说明
 

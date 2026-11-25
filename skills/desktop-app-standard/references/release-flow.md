@@ -8,7 +8,7 @@
 
 按[PR 模板](../templates/workflows/ci.yml)配置 Tauri/Electron 的工作目录、锁文件安装、项目检查和桌面运行验证，覆盖支持平台。Tauri Linux 先安装系统库，Rust 使用 locked 安装和测试。需要启动 Electron 的测试显式安装该项目的 Electron 运行时。WPF 的 Windows 构建和窗口 smoke 遵循 `wpf-desktop` 的发布指南。
 
-## 三栈发布入口
+## 发布入口
 
 | 栈 | 模板与发布方式 |
 | --- | --- |
@@ -17,12 +17,15 @@
 | Electron Forge | 选择与安装用户匹配的 maker、publisher 和[更新协议](electron.md#选择打包和更新协议)。先核对每个架构的输出和签名，再对同一 release 的下载入口和已装客户端验收。 |
 | WPF | 按 `wpf-desktop` 的发布指南和 CI 模板执行。 |
 
-Tauri 官方 Action 合并同一个 latest.json，模板串行执行这些写入者。首个矩阵目标创建草稿，后续目标补齐资产；verify 检查全部目标、签名和摘要后自动公开。构建或校验失败时保留草稿，不向更新客户端暴露不完整版本。执行已获授权的发布时，按 tag 和提交跟踪 workflow。汇报草稿进度时说明草稿暂存资产，门禁通过后自动公开。回读公开 Release 并核验匿名下载后，再报告发布完成。
+项目明确采用人工发布时，在 workflow 的 `env` 声明 `DESKTOP_RELEASE_MODE: manual`，保留草稿的资产验证，由授权人员确认后公开。审计用该声明识别人工发布意图。草稿作为中间状态时，报告当前门禁和后续公开方式。构建或校验失败时保留草稿，按 [版本与重跑](#版本与重跑) 处理。
+
+Tauri 矩阵串行写入共享的 `latest.json`。优化时先量各目标和总耗时。并行方案用独立 artifacts、单一汇总 job 生成 feed，并覆盖缺架构、错误签名和部分重跑。默认 `verify-draft` 校验发布资产与 feed。额外的逐平台构建证据按仓库需要接入。
 
 ## 版本与重跑
 
 默认由维护者给已验证的提交打 `vX.Y.Z` 并推送。手动重跑可用 `gh workflow run release.yml --ref v1.2.3` 选择已有 tag。测试 job 检出事件 SHA，输出版本和提交；每个构建 job 检出同一提交。两者在安装依赖前调用同一个 [release-version.mjs](../scripts/release-version.mjs)，用 npm 同步 package.json 与锁文件，改动仅存在于 runner。
 
+- **工作流与门禁** 将 `workflow_dispatch` 入口放在默认分支，并确认待发布的 tag 提交包含所需 workflow。发布依赖该提交的测试结果，采用模板时检查 `needs: validate`，沿用外部门禁或 reusable workflow 时追到实际被执行的流程。
 - **Tauri** 使用基础 JSON 配置和 Windows、macOS、Linux 的平台 JSON 配置。新项目引用 `../package.json`；已有固定版本随 tag 注入，未声明版本的平台继续继承。JSON5、TOML、自定义路径或附加 CLI 配置需按实际入口适配脚本。各矩阵目标核对 Action 返回的应用版本。
 - **预发布** 接受 Tauri 的严格 SemVer 后缀，如 `v1.2.3-beta.1`。模板排除 `+build`。Windows x64 生成 MSI 时，检查合并后 WiX 版本的数值范围。带字母的 beta 可选择 NSIS，或配置符合升级顺序的数字 WiX 版本。Electron 模板仅接受稳定版；启用预发布须同步适配更新通道与清单。
 - **重跑与 Latest** 使用 [release-state.mjs](../scripts/release-state.mjs)。写入前检查远端 tag 的提交与公开状态；中断的草稿可重试，公开后的修复另发新版本。发布尚未公开且日志显示 runner 或测试出现偶发失败时，待原运行结束后用 `gh run rerun <run-id> --failed` 重跑失败作业及其依赖方，继续跟踪同一个 tag。重复失败则按日志排查原因。公开步骤按仓库共用的并发组排队，在组内重新读取当前 Latest 并按版本的三个数字比较。首个稳定版及更高稳定版提升为 Latest，维护线补发与预发布保留原指向。公开后回读验证。其他能改 Latest 的工作流应加入同组。[GitHub Actions 发布队列](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency)
@@ -32,9 +35,9 @@ Tauri 官方 Action 合并同一个 latest.json，模板串行执行这些写入
 
 ## 自动更新与签名
 
-Tauri 的 createUpdaterArtifacts 和更新私钥配套，公钥可入库；Windows 默认 updaterJsonPreferNsis: true，macOS 需要 .app.tar.gz，Linux 使用适用的 AppImage 更新载体，保留对应 .sig。首发后从 N 安装版实测到 N+1。
+Tauri 启用在线更新时按 [更新器配置](tauri.md#自动更新) 核对产物、清单和签名。Windows 模板使用 `updaterJsonPreferNsis: true`。
 
-Electron 每 OS 在同一 job 打所需架构，避免 latest-mac.yml 被覆盖；含原生模块时按目标架构构建或 rebuild。Windows 使用 NSIS，macOS 同时保留 dmg 和更新 zip，Linux 按项目 target 分发。手动上传时让最终资产名与 manifest 的 URL 一致，上传 manifest 引用的文件与 blockmap，并比对 SHA-512。模板处理空格转短横线；特殊 artifactName 按实际 builder 规则适配。
+Electron 按 [所用更新协议](electron.md#选择打包和更新协议) 核对包型和清单。使用 builder 模板时，同一 OS 按模板汇总架构，确保最终上传名称与 manifest 的 URL 一致，上传全部引用文件与 blockmap，并比对 SHA-512。模板处理空格转短横线，特殊 `artifactName` 按实际 builder 规则适配。
 
 macOS 更新需要应用签名及适用的公证；Windows 可用 Azure Artifact Signing。未签名版本在说明里标出状态。私钥只注入可信发布构建。代码签名、updater 签名和校验和各自按项目配置核验。
 
@@ -50,15 +53,15 @@ macOS 更新需要应用签名及适用的公证；Windows 可用 Azure Artifact
 
 需要起草或审阅正文时，使用可用的 `release-notes` 技能并交付可粘贴的 Markdown。用户明确要求更新 GitHub Release 时，按目标 tag 写入并回读确认。CI 模板继续生成更新记录和下载说明。
 
-公开后检查 tag、安装包与 feed 可下载，manifest 对应本版本且引用真实文件，并实测 N→N+1 的下载、验签、重启和数据保留。本地 YAML 检查、托管 runner 构建和设备验收分别记录。多应用共用发布仓时由一个协调 workflow 汇总各应用文件，使用独立名称和版本映射。
-
-winget 沿用已有唯一提交路径。由本仓负责提交时，放在发布验证成功后的 job；GITHUB_TOKEN 创建的 release 不会触发另一个 on: release 工作流，可直接使用 needs 或 workflow_dispatch。
+按目标 tag 和源码提交跟踪 workflow。公开后回读 Release，确认所选安装包和 feed 可匿名下载，核对版本、真实文件、签名与摘要。应用内更新从 N 安装版实测到 N+1，核对下载、验签、重启与数据保留。按 [报告指南](report-and-baseline.md#按任务交付) 记录托管运行与设备验收。多个应用共用发布仓时，由一个协调 workflow 汇总各应用文件，使用带应用前缀的 tag（如 `appA-v1.2.3`）及独立资产名称，从 tag 推导应用和版本。
 
 ## 适配既有分发
 
-新建与整体维护按 house-style 的推荐矩阵实施。明确的平台限制按用户当前要求处理；现有发布物较少作为待补齐差距。artifact 中转与直接 Release 上传根据项目实际配额和已有工具选择，直接上传时应记录上传期间各平台逐步补齐的行为。
+按 [平台与产物](house-style.md#平台与产物) 和分发渠道确认应覆盖的目标。按配额与现有工具选择 artifact 中转或直接上传，逐平台上传时记录资产逐步补齐的过程。
 
 ## winget 与直接发布的衔接
+
+按 [winget 提交路径](house-style.md#winget) 选择唯一提交方。由发布仓负责时，在发布验证后的 job 仅对稳定版运行 winget-releaser（Komac）。用 `WINGET_TOKEN` 保存具备 `public_repo`、`workflow` 的 classic PAT，先做权限预检，首个版本手工提交。用 `needs` 或 `workflow_dispatch` 衔接，`GITHUB_TOKEN` 创建的 Release 不会触发另一个 `on: release` 工作流。
 
 中央 registry 复查包括 PackageIdentifier、源仓库公开可访问、包型、CPU 架构、安装范围、ARP 的 DisplayName/Publisher/ProductCode，以及实际下载 URL 和 SHA256。NSIS 多架构共享一个安装器时为每个支持架构生成条目；已登记 portable ZIP 的应用保留既有升级类型，迁移到安装器前验证旧版升级。
 

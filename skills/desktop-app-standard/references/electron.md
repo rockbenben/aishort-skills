@@ -41,7 +41,7 @@ Yarn PnP 等不使用 `node_modules` 的项目沿用包管理器的本地 bin �
 | 路径 | 发布与升级验收 |
 | --- | --- |
 | Forge 或原生 `autoUpdater` | Windows 按安装包选 Squirrel.Windows 或 MSIX。Squirrel 核对 `RELEASES`、`.nupkg`、首次启动事件与快捷方式标识；MSIX 核对包身份、签名和对应 MSIX/JSON feed。macOS 使用签名 ZIP 和对应 feed。内置 updater 支持断点续传和可选 delta 时，实测续传所需 HTTP 头和完整 ZIP 回退。Linux 由发行渠道的包管理器处理更新。 |
-| electron-builder + `electron-updater` | 适用于已有 builder 链，或需要 NSIS、AppImage 自更新。使用 [本技能的 builder 发布模板](../templates/workflows/release-electron.yml)，检查 `app-update.yml` 与发布侧 `latest*.yml` 的 provider、channel 和资产一致。稳定线使用 builder 26 / updater 6 的兼容版本，采用新版协议前核实正式发布状态和旧客户端过渡。 |
+| electron-builder + `electron-updater` | 适用于已有 builder 链，或需要 NSIS、AppImage 自更新。使用 [builder 发布模板](../templates/workflows/release-electron.yml)，按 [目标表](version-targets.json) 选兼容稳定版。检查 `app-update.yml` 与发布侧 `latest*.yml` 的 provider、channel 和资产一致。采用新版协议前核实正式发布状态和旧客户端过渡。 |
 | 应用商店或企业渠道 | 按渠道的包身份、签名、上架和更新机制验收。检查同一安装实例的更新责任是否清晰。 |
 
 [Electron 内置 updater](https://www.electronjs.org/docs/latest/api/auto-updater) · [electron-builder 26 更新格式](https://www.electron.build/v26/docs/features/auto-update/)
@@ -62,7 +62,7 @@ Yarn PnP 等不使用 `node_modules` 的项目沿用包管理器的本地 bin �
 
 - Windows 常见 `latest.yml`、macOS `latest-mac.yml`、Linux `latest-linux.yml`；beta 等使用对应 channel。provider 可能有其他布局，不能只 grep 一个文件名断定没有更新。
 - 上传 manifest 指向的全部真实产物和所需 blockmap；核验 `files[].url`/散列/大小、架构、版本和权限。不同架构不要互相覆盖同名清单。
-- 用户授权替换已公开的同版本资产时，先校验并保留旧资产以便回退。暂存新安装包、对应 blockmap 和更新清单，更新覆盖所有附件的 `SHA256SUMS`，校验后一并切换正式文件名，发布后回读下载与摘要。记录重建所用的源码 SHA。等版本通常不会触发更新，说明已安装用户需重新下载并覆盖安装。
+- 模板处理已公开版本时按 [版本与重跑](release-flow.md#版本与重跑) 发新版本。项目明确允许手工替换已公开资产、仓库允许修改资产且用户已授权时，先校验并保留旧资产以供回退。暂存新安装包、blockmap、更新清单及覆盖全部附件的 `SHA256SUMS`，校验后一并切换正式文件名。回读下载和摘要，记录重建的源码 SHA。同版本通常不会触发更新，应告知已安装用户重新下载并覆盖安装。
 - macOS 打包/更新通常需要 dmg+zip，不是“只有 dmg 即更新完整”。
 - Windows portable exe/zip 不能直接套用 NSIS 安装更新链；要么明确不支持自更新，要么验证实际便携更新实现。
 - 核对 electron-builder 与 electron-updater 各自的 npm dist-tags、版本和 release notes，使用已经发布到源的稳定版本。
