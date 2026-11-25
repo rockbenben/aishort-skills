@@ -17,7 +17,7 @@
 | Electron Forge | 选择与安装用户匹配的 maker、publisher 和[更新协议](electron.md#选择打包和更新协议)。先核对每个架构的输出和签名，再对同一 release 的下载入口和已装客户端验收。 |
 | WPF | 按 `wpf-desktop` 的发布指南和 CI 模板执行。 |
 
-Tauri 官方 Action 合并同一个 latest.json，模板串行执行这些写入者。首个矩阵目标创建草稿，后续目标补齐资产；verify 检查全部目标、签名和摘要后自动公开。构建或校验失败时保留草稿，不向更新客户端暴露不完整版本。
+Tauri 官方 Action 合并同一个 latest.json，模板串行执行这些写入者。首个矩阵目标创建草稿，后续目标补齐资产；verify 检查全部目标、签名和摘要后自动公开。构建或校验失败时保留草稿，不向更新客户端暴露不完整版本。执行已获授权的发布时，按 tag 和提交跟踪 workflow。汇报草稿进度时说明草稿暂存资产，门禁通过后自动公开。回读公开 Release 并核验匿名下载后，再报告发布完成。
 
 ## 版本与重跑
 
@@ -25,7 +25,7 @@ Tauri 官方 Action 合并同一个 latest.json，模板串行执行这些写入
 
 - **Tauri** 使用基础 JSON 配置和 Windows、macOS、Linux 的平台 JSON 配置。新项目引用 `../package.json`；已有固定版本随 tag 注入，未声明版本的平台继续继承。JSON5、TOML、自定义路径或附加 CLI 配置需按实际入口适配脚本。各矩阵目标核对 Action 返回的应用版本。
 - **预发布** 接受 Tauri 的严格 SemVer 后缀，如 `v1.2.3-beta.1`。模板排除 `+build`。Windows x64 生成 MSI 时，检查合并后 WiX 版本的数值范围。带字母的 beta 可选择 NSIS，或配置符合升级顺序的数字 WiX 版本。Electron 模板仅接受稳定版；启用预发布须同步适配更新通道与清单。
-- **重跑与 Latest** 使用 [release-state.mjs](../scripts/release-state.mjs)。写入前检查远端 tag 的提交与公开状态；中断的草稿可重试，公开后的修复另发新版本。公开步骤按仓库共用的并发组排队，在组内重新读取当前 Latest 并按版本的三个数字比较。首个稳定版及更高稳定版提升为 Latest，维护线补发与预发布保留原指向。公开后回读验证。其他能改 Latest 的工作流应加入同组。[GitHub Actions 发布队列](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency)
+- **重跑与 Latest** 使用 [release-state.mjs](../scripts/release-state.mjs)。写入前检查远端 tag 的提交与公开状态；中断的草稿可重试，公开后的修复另发新版本。发布尚未公开且日志显示 runner 或测试出现偶发失败时，待原运行结束后用 `gh run rerun <run-id> --failed` 重跑失败作业及其依赖方，继续跟踪同一个 tag。重复失败则按日志排查原因。公开步骤按仓库共用的并发组排队，在组内重新读取当前 Latest 并按版本的三个数字比较。首个稳定版及更高稳定版提升为 Latest，维护线补发与预发布保留原指向。公开后回读验证。其他能改 Latest 的工作流应加入同组。[GitHub Actions 发布队列](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency)
 - **可选的主分支定版** 将 tag 入口替换为可信主分支测试成功后的版本计划。可用 Release Please 维护版本 PR 和变更记录；确定唯一创建并公开 Release 的步骤。自行计算版本时，从最近公开稳定版到已测试 SHA 分析 Conventional Commits，取最高升级级别，纯维护提交跳过。将候选版本和 SHA 传给各 job，创建 tag 后复核远端提交并按相同草稿策略发布。WPF 继续按其模板从 tag 注入 publish。
 
 - 仓库已开启 immutable releases 时按 GitHub 的资产不可变限制及所用 Action 的支持情况适配。审批、provenance、SBOM、严格构建证据等按用户或仓库要求添加。

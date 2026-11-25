@@ -8,7 +8,7 @@ description: >-
   nextjs-to-electron) or implementing/fixing WPF apps (use wpf-desktop).
 
 metadata:
-  version: "0.9.32"
+  version: "0.9.33"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"
