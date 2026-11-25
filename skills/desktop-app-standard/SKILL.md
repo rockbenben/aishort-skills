@@ -8,7 +8,7 @@ description: >-
   nextjs-to-electron) or implementing/fixing WPF apps (use wpf-desktop).
 
 metadata:
-  version: "0.9.31"
+  version: "0.9.32"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"
@@ -66,7 +66,7 @@ metadata:
 | --- | --- |
 | 通用维护 / 仅给仓库 | 运行在线审计；按 [Tauri](references/tauri.md) 或 [Electron](references/electron.md) 核查框架配对、安全、启动资源、打包与更新链，对照 [CI 模板](templates/workflows/ci.yml) 补齐测试与门禁；落实范围内可验证的修复，其余说明阻碍与复查条件。 |
 | 新建骨架 / 整体升级 | 新项目按 [bootstrap.md](references/bootstrap.md) 生成骨架并确认分发渠道与目标平台；升级按 [upgrade-dependencies.md](references/upgrade-dependencies.md) 覆盖框架、前端、构建、测试与 CI，并用包管理器补查审计未覆盖的依赖。 |
-| 局部功能或故障 | 沿故障路径及建议依赖配套迁移实施，其余改动限于任务所需；Windows Electron 安装版图标异常按 [Windows 图标排查与验收](references/electron.md#windows-图标排查与验收) 核对实际安装产物与任务栏。 |
+| 局部功能或故障 | 沿故障路径及建议依赖配套迁移实施，其余改动限于任务所需；Windows 安装版图标异常按框架走 [Tauri 图标验收](references/tauri.md#windows-应用图标与任务栏) 或 [Electron 图标验收](references/electron.md#windows-图标排查与验收)。 |
 | 只读巡检 / 评估 / 计划 | 从仓库文件、已有产物与上游版本采集证据，仅交付差距、影响与验证方案。 |
 | CI / 发布 / 清单 / winget 排查 | 运行 `--ci-only`，按 [ci-traps.md](references/ci-traps.md) 逐 job 核实，按 [release-flow.md](references/release-flow.md) 检查实际送达与重跑策略。 |
 | .NET SDK / TFM / CI 审计 | 运行 `--dotnet`，结合实际 SDK 与生效的 MSBuild 属性核实静态线索。 |
