@@ -1,9 +1,9 @@
 ---
 name: desktop-app-style
 description: >-
-  Design or review Electron, Tauri and WPF desktop UI. 桌面应用样式设计与改造，适用于一体化标题栏、主题滚动条、对比度、文字排版、表单控件、列表与表格、拖拽、卡片与面板、加载与操作反馈、导航、应用菜单、工具提示、就地帮助、图标、动效、自适应布局、工具栏布局和键盘交互。
+  Design or review Electron, Tauri and WPF desktop UI. 桌面应用样式设计与改造，适用于一体化标题栏、主题滚动条、对比度、文字排版、表单控件、列表与表格、搜索、拖拽、卡片与面板、加载与操作反馈、导航、应用菜单、提示与帮助、图标、动效、自适应布局、工具栏布局和键盘交互。
 metadata:
-  version: "0.1.14"
+  version: "0.1.15"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-style
 ---
@@ -56,6 +56,13 @@ metadata:
 - **选中状态跟随条目。** 整行选中用持续可辨的样式，与悬停及当前焦点区分。支持批量操作时，给每行提供可见的选择控件，在操作区显示已选数量。按条目身份保留选择，排序后仍选中同一条记录。筛选后若保留不可见的选中项，明确显示这些项是否计入批量操作范围。[Carbon 表格选择](https://www.carbondesignsystem.com/building-blocks/core/components/data-table/guidelines)
 - **排序列与方向始终可见。** 把排序操作放在可排序的列标题内，让键盘也能触发。用箭头标示当前排序方向，普通列标题保留静态样式。Web 表格把 `aria-sort` 放在当前排序列的表头。数字和日期按原始值排序，让显示格式可以独立调整。[WAI 可排序表格](https://www.w3.org/WAI/ARIA/apg/patterns/table/examples/sortable-table/)
 - **筛选条件留在结果附近。** 把筛选入口放在列表或表格的工具栏，面板收起后仍显示已生效的条件，支持逐项移除和清除全部。快速更新可即时生效，多条件组合或查询耗时较长时可用“应用筛选”，让编辑中的条件与当前结果对应的条件可区分。[Carbon 筛选](https://www.carbondesignsystem.com/building-blocks/core/patterns/filtering)
+
+## 搜索与命中高亮
+
+- **让搜索范围一眼可见。** 把搜索框放在对应内容区附近，用“搜索当前项目”或“在文档中查找”说明范围。放大镜放在输入起始侧。占位文字消失后，仍可从标签或相邻范围名称确认搜索对象。Web 渲染可用 `type="search"` 保留输入语义。[Carbon 搜索框](https://www.carbondesignsystem.com/building-blocks/core/components/search/guidelines)
+- **建议列表贴着搜索框。** 显示少量有关建议，区分当前高亮项和已经确认的查询。支持方向键浏览、回车确认，按 Esc 收起建议并保留已输入的内容。异步建议只显示与当前查询匹配的响应。使用输入法选词时，让回车先确认候选字词。[Windows 搜索建议](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/auto-suggest-box) · [WAI 组合框模式](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/)
+- **只标记命中的文字片段。** 用一致的高亮样式标出标题或摘要中的命中词，保持文字行高。文档内查找时区分当前命中和其他命中，可在搜索框旁显示“第 2 处，共 8 处”。新查询的结果到达后替换旧标记，支持的 WebView 可用 CSS Custom Highlight API 按文本范围绘制。[CSS 文本范围高亮](https://www.w3.org/TR/css-highlight-api-1/)
+- **清除入口紧邻查询。** 有输入时，在搜索框末端显示一个可点击且可用键盘触发的“清除搜索”按钮。控件已有清除按钮时沿用它。清除后关闭建议、移除旧高亮，回到输入框以便继续搜索。[Carbon 清除搜索](https://www.carbondesignsystem.com/building-blocks/core/components/search/guidelines#anatomy)
 
 ## 内容拖拽与列表重排
 
@@ -139,6 +146,7 @@ metadata:
 | 文字排版 | 使用应用或宿主支持的文字放大方式，以较大字号和最长的受支持译文检查标题、表单标签和多行说明。确认文字可读、控件无裁切或重叠、各组归属清楚。Web 渲染界面若支持覆盖文字间距，可按 WCAG 1.4.12 复测。[文字间距](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html) |
 | 表单与控件 | 首次打开时可见标签和填写要求。尝试提交空值或非法值，确认能在相应字段旁找到修改方法。修正后重试，验证进行中能阻止重复提交，失败后可继续修改或重试。有条件禁用的控件还需验证恢复条件满足后可操作。 |
 | 列表与表格 | 在窄窗口和较大文字下检查行内容与选择控件。选中几项，用键盘切换升降序，确认方向正确且选择仍指向同一记录。应用并清除筛选，检查条件显示和批量操作范围。 |
+| 搜索与命中高亮 | 连续输入两组不同关键词，核对建议与高亮对应当前查询。用键盘选择和关闭建议，再用输入法确认候选词，确认不会提前提交。用清除按钮验证查询和高亮可以一并清除，并可立即重新输入。 |
 | 内容拖拽与列表重排 | 把一项拖到列表首尾及两项之间，确认松手后的位置与插入线一致。分别在不可接收区松手和中途取消，确认顺序未变且预览与标记消失。再用移动命令复现同样的顺序变化。 |
 | 加载、空状态与成功提示 | 模拟慢加载，确认提示出现在受影响的区域。分别打开首次使用的空列表和筛选无结果的列表，按各自提示完成下一步。触发一次复制或导出，确认完成后可看到结果，必要信息在浮动提示消失后仍可找到。 |
 | 导航与当前位置 | 从侧栏和搜索结果分别进入同一详情，确认导航标记与内容标题一致。缩窄窗口后仍能打开侧栏并从面包屑返回父级。切换标签页时，活动标记跟随显示的面板或文档。 |
