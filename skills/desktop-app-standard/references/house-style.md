@@ -73,7 +73,6 @@ GitHub 发布默认由维护者打 tag，工作流在同一提交上先验证再
 - 登录自启默认关闭。关闭到托盘由产品需求决定。遥测默认关闭，开启需声明并获同意。
 - Electron：`contextIsolation`、`sandbox`、禁用 `nodeIntegration`、严格 CSP、窄 IPC。Tauri：最小 capabilities，Rust command 边界校验输入。
 - 常驻托盘应用创建拖放或剪贴板临时文件时，按实际保留期清理应用拥有的过期文件。运行期间也要触发清理，跳过仍在使用的文件。
-- 主题默认值、窄窗口下的工具栏取舍与键盘验收见 [desktop-app-style](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-style/SKILL.md)。
 
 ## 何时重新评估
 

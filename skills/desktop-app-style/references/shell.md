@@ -4,19 +4,16 @@
 
 新建或重做主窗口时，优先把窗口标题、当前文档或常用工具放进同一条应用顶栏，省去重复的系统标题行。给平台窗口按钮和一段连续的拖动空白各自留出空间。可最大化的窗口提供可见的最大化和还原入口，并让图标和可访问名称跟随窗口状态。简单对话框可沿用与主题协调的系统标题栏。
 
-| 框架 | 怎样实现一体化标题栏 |
-| --- | --- |
-| Electron | 在 `BrowserWindow` 使用 `titleBarStyle: 'hidden'`。macOS 保留系统按钮，Windows/Linux 可用 `titleBarOverlay` 保留窗口控件。用 `env(titlebar-area-x)`、`env(titlebar-area-width)` 和 `env(titlebar-area-height)` 约束网页顶栏，给不提供这些值的平台留出各自的按钮空间。空白区用 `app-region: drag`，按钮、输入框和可选择文本用 `app-region: no-drag`。[Electron 自定义标题栏](https://www.electronjs.org/docs/latest/tutorial/custom-title-bar) |
-| Tauri 2 | 按目标系统选窗口装饰。macOS 可把内容延伸到原生标题栏；采用 `decorations: false` 的窗口需提供相应窗口控件。在实际接受拖动的空白元素上设 `data-tauri-drag-region`，该属性只作用于标记的元素。交互控件独立放置。按钮调用当前窗口 API，按用到的命令为对应窗口配置 capability。[Tauri 窗口定制](https://v2.tauri.app/learn/window-customization/) |
-| WPF | 用 `WindowChrome` 划分拖动区、缩放边缘和交互控件。自绘按钮接入已有窗口命令，保留关闭到托盘等产品约定。XAML 命中测试示例见 [wpf-desktop 窗口排障](https://github.com/rockbenben/aishort-skills/blob/main/skills/wpf-desktop/pitfalls.md#windowchrome-自定义标题栏上的按钮点不动命中测试被吃掉)。 |
+- Electron 和 Tauri 的标题栏实现查本机 `desktop-app-standard` 对应框架指南。[Electron 标题栏](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-standard/references/electron.md#自定义标题栏) · [Tauri 标题栏](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-standard/references/tauri.md#自定义标题栏)
+- WPF 的标题栏实现查本机 `wpf-desktop` 的窗口排障。[WPF 标题栏](https://github.com/rockbenben/aishort-skills/blob/main/skills/wpf-desktop/pitfalls.md#windowchrome-自定义标题栏上的按钮点不动命中测试被吃掉)
 
-改造已有窗口时，沿用窗口尺寸和位置的保存恢复逻辑。自定义顶栏或系统按钮背景取色时，按[主题指南](appearance.md#主题与滚动条)接入现有主题，并在窗口打开时验证主题切换。顶栏内的搜索行为见[搜索与命中高亮](content.md#搜索与命中高亮)。
+改造已有窗口时，沿用窗口尺寸和位置的保存恢复逻辑，让自绘按钮保留原有窗口命令和关闭到托盘等产品行为。自定义顶栏或系统按钮背景取色时，按[主题指南](appearance.md#主题与滚动条)接入现有主题，并在窗口打开时验证主题切换。顶栏内的搜索行为见[搜索与命中高亮](content.md#搜索与命中高亮)。
 
 ## 窗口缩放与内容重排
 
 - **按实际内容区判断宽度。** 窗口整体按客户区排列，组件内部按所在容器排列。优先把多出的空间留给正文或编辑区。以重排后仍能完成主要任务的范围确定最小窗口尺寸，在较大缩放和最小工作区复测。
-- **分别确定各栏的最小宽度。** 用每栏必须显示的内容和操作估算下限，考虑较长译文和文字放大。并排所需宽度是各栏下限加分隔条与布局间隔。拖动分隔条时约束两侧，宽度不足时在压到下限前切换布局。若项目会记住用户拖出的比例，恢复并排时按当前可用宽度重新约束。[WPF 分栏拖动](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/controls/how-to-resize-columns-with-a-gridsplitter)
-- **给分隔条留出可操作的宽度。** 在更宽的命中区域中央绘制细线，提供缩放光标、可见焦点和方向键调整。鼠标与键盘共用栏宽下限。WPF 可给 `GridSplitter` 单独留一列，用透明底命中。需要同时约束两侧时，可用两个星号宽度列，各自设置 `MinWidth`。[WPF GridSplitter](https://learn.microsoft.com/dotnet/api/system.windows.controls.gridsplitter) · [WAI 窗口分隔条](https://www.w3.org/WAI/ARIA/apg/patterns/windowsplitter/)
+- **分别确定各栏的最小宽度。** 用每栏必须显示的内容和操作估算下限，考虑较长译文和文字放大。并排所需宽度是各栏下限加分隔条与布局间隔。拖动分隔条时约束两侧，宽度不足时在压到下限前切换布局。若项目会记住用户拖出的比例，恢复并排时按当前可用宽度重新约束。
+- **给分隔条留出可操作的宽度。** 在更宽的命中区域中央绘制细线，提供缩放光标、可见焦点和方向键调整。鼠标与键盘共用栏宽下限。[WAI 窗口分隔条](https://www.w3.org/WAI/ARIA/apg/patterns/windowsplitter/) · [WPF 分栏实现](https://github.com/rockbenben/aishort-skills/blob/main/skills/wpf-desktop/project-setup.md#滚动控件与分栏)
 - **窄窗口沿任务顺序重排。** 把并列的表单或信息区改为上下排列，例如将预览放在编辑区之后。保留已输入内容和当前选择，核对视觉、键盘和辅助技术的阅读顺序。普通内容按宽度换行，确实需要二维关系的表格或画布保留自身布局。[内容重排](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) · [阅读顺序](https://www.w3.org/WAI/WCAG22/Understanding/meaningful-sequence.html)
 
 ## 导航与当前位置

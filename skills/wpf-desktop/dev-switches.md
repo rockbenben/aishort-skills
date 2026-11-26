@@ -108,7 +108,7 @@ void Shot(string name, Func<Window> make, Action<Window>? tweak = null)
 
 ### 截图的盲区
 
-布局与 DPI 验收使用产品支持的最小工作区、混合缩放副屏、长译文与 RTL、深浅主题，并构造受影响的条件性字段状态；切换显示器或窗口形态后复验。
+按本机 `desktop-app-style` 选择改动对应的窗口验收场景。WPF 的 DPI 与布局检查还要覆盖受影响的混合缩放副屏、RTL 和条件性字段。切换显示器或窗口形态后复验。
 
 - harness 设置 `w.MaxHeight` 会掩盖应用缺少运行时封顶的问题。另走正常开窗路径，覆盖显示器探测成功与失败。
 - `RenderTargetBitmap` / `PrintWindow` 能画出屏外内容；PNG 完整不证明可点击。将主按钮的屏幕 rect 与所在显示器的 `rcWork` 比较，确认标题栏和操作区可达。

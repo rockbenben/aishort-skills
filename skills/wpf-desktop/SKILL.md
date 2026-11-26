@@ -8,7 +8,7 @@ description: >-
   audits (use desktop-app-standard --dotnet) or Tauri/Electron/non-WPF apps.
 
 metadata:
-  version: "1.3.42"
+  version: "1.3.43"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
@@ -36,7 +36,7 @@ metadata:
 
 | 任务 | 从哪里开始 |
 | --- | --- |
-| 界面样式设计或评审 | 标题栏、主题滚动条和窄窗口布局用 [desktop-app-style](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-style/SKILL.md)。实现时按[界面主题与控件库](project-setup.md#界面主题与控件库)配置 XAML 资源，顶栏按钮无法点击时查[窗口命中测试](pitfalls.md#windowchrome-自定义标题栏上的按钮点不动命中测试被吃掉)。 |
+| 界面设计、修改或评审 | 在本机 `desktop-app-style` 选择样式与交互验收项。实现查[主题资源](project-setup.md#界面主题与控件库)、[滚动与分栏](project-setup.md#滚动控件与分栏)或[标题栏命中测试](pitfalls.md#windowchrome-自定义标题栏上的按钮点不动命中测试被吃掉)。[共享桌面样式指南](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-style/SKILL.md) |
 | 通用维护或只给出仓库 | 核对实际生效的 SDK、依赖、登录自启需求、窗口与托盘生命周期、DPI、发布配置和 CI。用现有测试或针对性复现确认差距，再修复。 |
 | 新建或整体升级 | 对齐 `net10.0-windows` LTS、稳定 10.0.x SDK 与兼容运行时，选定组件、自启方式和分发包。见[项目与发布配置](project-setup.md)、[依赖升级](upgrade-dependencies.md)和[发布工作流](github-actions.md)。 |
 | 专项功能或故障 | 从用户实际操作追到受影响的代码与可观察的结果。沿用项目的交互、保存入口和测试宿主。 |
@@ -58,6 +58,6 @@ metadata:
 
 ## 验证与结束
 
-用能观察到用户结果的现有测试验证本次改动，核对[实际执行用例数](dev-switches.md#测试运行与结果判定)。窗口或 XAML 有改动时，在 Windows 打开受影响的界面或运行对应 smoke。自启按[验证层级](startup.md#验证结果)说明证据，交付包按[产物验证](github-actions.md#产物验证)核对实际发行形态。
+用能观察到用户结果的现有测试验证本次改动，核对[实际执行用例数](dev-switches.md#测试运行与结果判定)。有对应 smoke 时用它检查 XAML 加载与资源。涉及样式或交互时，在实际 Windows 窗口操作并按任务入口的共享验收项判断结果。自启按[验证层级](startup.md#验证结果)说明证据，交付包按[产物验证](github-actions.md#产物验证)核对实际发行形态。
 
 当前实现符合约定，且已有测试能在该行为出错时失败，就可以结束核对。只有出现可复现的缺陷或现有测试观察不到的结果时，才修改实现或补回归。控件名、测试数据和等待哪个回调由项目测试维护。新增经验会改变其他 WPF 项目的实现选择或验收结论时，再更新本技能。

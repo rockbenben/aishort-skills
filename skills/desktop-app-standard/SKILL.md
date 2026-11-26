@@ -6,7 +6,7 @@ description: >-
   SDK/TFM audits. Tauri/Electron 桌面应用维护、升级、打包发布与审计，或 .NET SDK/TFM 静态审计。
 
 metadata:
-  version: "0.9.35"
+  version: "0.9.36"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"
@@ -52,7 +52,7 @@ metadata:
 
 Next.js 静态导出首次接入桌面壳用 `nextjs-to-tauri` 或 `nextjs-to-electron`。WPF 实现、排障与发布用 `wpf-desktop`。
 
-设计或评审标题栏、主题滚动条和工具栏布局时，使用 [desktop-app-style](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-style/SKILL.md)。新建或维护应用同时涉及界面时，按该技能验收改动的窗口。
+设计、修改或评审桌面界面时，使用已安装的 `desktop-app-style` 选择验收项。窗口接线查本技能的框架指南，样式和交互在实际 Electron 或 Tauri 窗口中验收。[共享桌面样式指南](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-style/SKILL.md)
 
 只读任务使用静态证据，禁止改动项目文件或执行会改变项目状态的安装、构建和测试。推送 tag、触发会公开 Release 的工作流、手动公开 Release、配置 secrets 和提交 winget 均按用户明确授权执行。
 

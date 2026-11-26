@@ -78,7 +78,12 @@ public partial class MainViewModel : ObservableObject
 
 先检查项目已有主题。新项目可试 WPF 自带 Fluent 的 `ThemeMode`，再用 `Theme.xaml` 补语义画刷与未覆盖样式；需要运行时切换的资源使用 `DynamicResource`，`StaticResource` 不会随资源字典替换重新求值。[WPF 资源](https://learn.microsoft.com/dotnet/desktop/wpf/systems/xaml-resources-overview)
 
-按所需控件、导航、可访问性与维护成本选择控件库。桌面配色、滚动条与布局见 [desktop-app-style](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-style/SKILL.md)。
+按所需控件、导航、可访问性与维护成本选择控件库。
+
+### 滚动控件与分栏
+
+- 复用当前主题的 `ScrollViewer` 和 `ScrollBar` 样式。改滚动条模板时保留 `PART_Track`、可拖动的 `Thumb`、横纵方向与分页命令，高对比度下使用系统画刷。长列表沿用控件内部的滚动容器以保留虚拟化。[WPF ScrollBar](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/controls/scrollbar)
+- 在两栏间给 `GridSplitter` 单独留一列。自定义样式时可用透明背景覆盖命中区。两侧都要限制时可用两个星号宽度列，各自设 `MinWidth`。[WPF 调整列宽](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/controls/how-to-resize-columns-with-a-gridsplitter)
 
 ### 按边界组织工程与测试
 

@@ -26,7 +26,12 @@
 - 对新原生能力检查插件初始化、JS 绑定、capability 三者；只升级包而不授权或初始化会出现运行时失败。
 - 核验协议/深链、拖放、菜单/托盘、快捷键、多屏状态恢复和应用退出；基于使用场景选择新官方 API 替代手写实现。
 
-### Windows 应用图标与任务栏
+## 自定义标题栏
+
+- 按目标系统选择窗口装饰。macOS 可将内容延伸到原生标题栏。窗口使用 `decorations: false` 时提供对应控制按钮，调用 `getCurrentWindow()` 返回的窗口 API，并将所需命令授权限定到目标窗口的 capability。[Tauri 窗口定制](https://v2.tauri.app/learn/window-customization/)
+- 将 `data-tauri-drag-region` 加在实际接收鼠标事件的空白元素上。属性只对直接标记的元素生效。拖不动时核对顶栏子元素是否覆盖了命中区，以及窗口所需的拖动权限。[Tauri 拖动区域](https://v2.tauri.app/learn/window-customization/#html)
+
+## Windows 应用图标与任务栏
 
 按[实际安装版验收与标识对照](electron.md#windows-图标排查与验收)核对 Windows 通用项。Tauri 另查三处：
 

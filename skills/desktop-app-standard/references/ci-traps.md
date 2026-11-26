@@ -50,7 +50,7 @@
 | P1 | `release-event-github-token` | `on: release: published` 不会被 GITHUB_TOKEN 发布的 release 触发（GitHub 防递归规则）。由 CI 发布草稿时，这个工作流会静默不运行。 | 改为发布工作流中的后续 job（`needs: publish`），或由 publish job 用 `gh workflow run`（workflow_dispatch 不受该限制，需要 `actions: write`）；只有人工在网页发布时才可依赖 release 事件。 |
 | P2 | `platform-coverage` | 发布工作流未覆盖 house style 平台（列出缺失项）。 | 按 templates/ 中的多平台矩阵补齐；暂不发布的平台在 .desktop-policy.json 中写明原因与复查条件。 |
 | P2 | `updater-json-prefer-nsis` | 同时产出 MSI 与 NSIS 时，tauri-action 默认让 latest.json 指向 MSI（历史原因）。 | house style 以 NSIS 为 Windows 正式安装包：设置 `updaterJsonPreferNsis: true`，或只打 NSIS。 |
-| P2 | `gh-release-create-retry` | `gh release create` 在 release 已存在时直接失败，重跑失败的发布需要手动清理。 | 先 `gh release view` 判断存在，再 create 或 `gh release upload --clobber`；或以草稿为重试锚点。 |
+| P2 | `gh-release-create-retry` | `gh release create` 在同一 tag 的 Release 已存在时直接失败。 | 先核对 tag 指向的提交与 Release 是否公开，再按[版本与重跑](release-flow.md#版本与重跑)处理重复发布。 |
 | P2 | `electron-publish-never` | 打包步骤未显式 `--publish never`；electron-builder 可能在 CI 中自行尝试发布，并在构建完成后失败或与统一发布步骤竞争。 | 矩阵打包统一 `--publish never`，由单一 publish job 上传。 |
 | P2 | `make-latest-explicit` | 发布草稿时未显式设置 latest，也未核对 `releases/latest` 指向预期稳定版。依赖 latest 的 updater 端点可能仍指向旧版本。 | 在公开步骤比较当前稳定版，显式设置 make_latest 并回读；仅首个或更高稳定版提升为 Latest。 |
 
@@ -77,7 +77,7 @@ audit.mjs 在线模式还会按 Node 官方 release schedule 检查工具链 pin
 | 严重度 | ID | 含义 |
 |---|---|---|
 | P1 | `dotnet-version-two-sources` | `setup-dotnet` 同时配置 `global-json-file` 与 `dotnet-version`；两个版本源，升级时必有一处被忘掉。 |
-| P1 | `dotnet-version-shadows-global-json` | CI 用 `dotnet-version`，但仓库有 `global.json`；本地与 CI 用了两个版本源，CI 不读 `global.json`。 |
+| P1 | `dotnet-version-shadows-global-json` | `setup-dotnet` 按 `dotnet-version` 安装 SDK，随后运行的 CLI 仍从工作目录查找 `global.json`。单版本构建可用 `global-json-file` 对齐安装，另在实际构建目录核对 `dotnet --version`。[SDK 解析规则](https://learn.microsoft.com/en-us/dotnet/core/tools/global-json) |
 | P2 | `dotnet-setup-without-version` | `setup-dotnet` 既没有 `global-json-file` 也没有 `dotnet-version`；没有明确的 SDK 来源。 |
 | P2 | `dotnet-ci-setup-missing` | 仓库有 `global.json`，但工作流没有 `setup-dotnet`；CI 依赖 runner 恰好预装了 pin 的 SDK。 |
 

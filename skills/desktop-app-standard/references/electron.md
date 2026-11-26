@@ -46,6 +46,11 @@ Yarn PnP 等不使用 `node_modules` 的项目沿用包管理器的本地 bin �
 
 [Electron 内置 updater](https://www.electronjs.org/docs/latest/api/auto-updater) · [electron-builder 26 更新格式](https://www.electron.build/v26/docs/features/auto-update/)
 
+## 自定义标题栏
+
+- 用 `BrowserWindow` 的 `titleBarStyle: 'hidden'` 将标题栏空间交给应用。macOS 保留系统窗口按钮。Windows 和 Linux 可用 `titleBarOverlay` 保留系统控件。按渲染层的 `env(titlebar-area-x)`、`env(titlebar-area-width)` 和 `env(titlebar-area-height)` 留出按钮位置，并给未提供这些值的平台留出相应空间。[Electron 自定义标题栏](https://www.electronjs.org/docs/latest/tutorial/custom-title-bar)
+- 用 `app-region: drag` 标记实际可拖的空白区域，用 `app-region: no-drag` 让重叠的按钮、输入框和可选择文本恢复指针事件。拖不动时检查空白处实际命中的元素及其生效样式，包括铺满顶栏的容器。[Electron 拖动区域](https://www.electronjs.org/docs/latest/tutorial/custom-window-interactions)
+
 ## Windows 图标排查与验收
 
 - **先核对正在运行的安装版。** 记录安装来源、运行进程的 EXE 路径和构建摘要。同版本覆盖后也要核对摘要，版本号不足以区分产物。分别检查界面资源、托盘和窗口的运行时图标、已安装 EXE 的嵌入图标、快捷方式和任务栏分组、安装向导图标。开发进程可能因单实例锁接管启动，先核对进程路径再判断修复是否生效。
