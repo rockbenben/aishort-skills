@@ -4,7 +4,7 @@ description: >-
   Design, implement, or review Electron, Tauri, and WPF desktop UI.
   涵盖窗口样式、视觉与可访问性、响应式布局、桌面控件和交互验收。
 metadata:
-  version: "0.1.25"
+  version: "0.1.26"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-style
     files:
@@ -17,6 +17,8 @@ metadata:
 # 桌面应用样式
 
 从用户最常操作的窗口入手，确认目标系统、窗口类型、现有主题和控件库，以及用户要完成的任务。局部改造沿用项目现有样式资源和平台控件。评审时用可复现的操作描述问题，例如“缩窄设置窗口后，保存按钮被遮住”，并指出需要调整的容器或控件。
+
+有公开 GitHub 仓库的应用必须在界面中至少提供一处带 GitHub 图标的可点击入口，直接打开该项目的公开仓库主页。入口可放在「关于」、帮助菜单或设置页，纯图标入口须有可访问名称。验收时确认入口可找到，并检查点击后打开的是该项目的公开仓库。
 
 ## 按任务查阅
 
