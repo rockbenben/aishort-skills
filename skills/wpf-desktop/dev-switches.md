@@ -112,6 +112,8 @@ void Shot(string name, Func<Window> make, Action<Window>? tweak = null)
 
 - harness 设置 `w.MaxHeight` 会掩盖应用缺少运行时封顶的问题。另走正常开窗路径，覆盖显示器探测成功与失败。
 - `RenderTargetBitmap` / `PrintWindow` 能画出屏外内容；PNG 完整不证明可点击。将主按钮的屏幕 rect 与所在显示器的 `rcWork` 比较，确认标题栏和操作区可达。
+- 窄窗跨 DPI 复验用实际显示缩放，例如 100% 和受支持的 200%。每次记录窗口的 `ActualWidth` / `ActualHeight`、`VisualTreeHelper.GetDpi` 和该屏幕的 `rcWork`。排查原生命中或窗口边界时，可另用 `GetDpiForWindow` 核对 HWND 的 DPI。相同的外窗 DIP 尺寸也要逐档确认内容区实际布局。
+- 打开会占用空间的工具栏、查找替换或条件字段，测量正文或编辑区实际可见高度，再检查可见行数、滚动及关键按钮能否操作。报告每个已测缩放和窗口状态，注明未测项。
 - 源码扫描只是线索，需结合绑定、祖先约束与实际布局，不能只匹配辅助函数名或按截图数量判断覆盖。
 
 布局修法见 [小屏对话框](pitfalls.md#对话框在小屏上确定按钮跑到任务栏底下)和[长译文控件](pitfalls.md#德语界面上控件被挤没)。

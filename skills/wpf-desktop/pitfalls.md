@@ -502,6 +502,12 @@ Explorer 读取 EXE 的 Win32 PE 图标，XAML 窗口 Icon 不会补上该资源
 <Button WindowChrome.IsHitTestVisibleInChrome="True" Click="OnCloseClick" ... />
 ```
 
+## 系统贴靠与窗口尺寸
+
+- **最大化后留缝或贴靠后填不满。** 检查给可调整窗口设置的 `MaxWidth` / `MaxHeight` 和自定义 `WM_GETMINMAXINFO`。如果上限只用于首开或恢复时给工作区留边距，等依赖该上限的布局及位置恢复结束后，撤掉临时上限，让系统接管后续最大化和贴靠。按内容定高的对话框仍应保留工作区与滚动正文的上限，工作区探测失败时保留 XAML 兜底。复验时把 DWM 可见窗口边界与目标屏幕的工作区或贴靠分区统一成物理像素后比较。[WM_GETMINMAXINFO](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-getminmaxinfo)
+- **分区比窗口最小尺寸窄。** 用窄窗重排后仍能完成主要任务的范围校准 `MinWidth` / `MinHeight`，并在目标屏幕缩放下检查能否进入预期分区。[布局检查](dev-switches.md#截图的盲区)
+- **自绘最大化按钮悬停时没有贴靠布局。** 确认系统开启悬停入口后，优先检查能否沿用系统标题栏按钮。保留自绘时，检查最大化和还原按钮区域的 `WM_NCHITTEST` 是否返回 `HTMAXBUTTON`，并复验按钮外的标题栏拖动、按钮的单次点击和键盘操作。普通 WPF 控件的鼠标命中设置只覆盖客户区交互。[Windows 11 贴靠布局](https://learn.microsoft.com/zh-cn/windows/apps/desktop/modernize/ui/apply-snap-layout-menu)
+
 ## 提取文件原生图标卡死 UI 线程并泄漏 GDI 句柄
 
 症状：文件列表或暂存架需要展示每个文件的 Windows 原生图标（真实关联的 Word、Excel、VS Code、PDF 等）。使用 Win32 `SHGetFileInfo(filePath, ...)` 提取图标时，遇到深层网络路径、离线 U 盘、只读受限或大文件时，UI 线程出现明显顿挫甚至数秒无响应；运行数天后程序更可能由于 GDI 句柄耗尽崩溃。

@@ -8,7 +8,7 @@ description: >-
   audits (use desktop-app-standard --dotnet) or Tauri/Electron/non-WPF apps.
 
 metadata:
-  version: "1.3.43"
+  version: "1.3.44"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
@@ -51,7 +51,7 @@ metadata:
 | 保存一项设置覆盖另一项，或异步回填覆盖编辑 | [设置回填与保存](dev-switches.md#设置回归回填与保存) |
 | 登录自启阻塞界面、草稿丢失、误写启动项 | [设置页与状态回读](startup.md#设置页与状态回读) |
 | 登录自启的权限、路径、注册、回滚或部署 | [自启部署与排查](startup.md)。采用或修改注册模板时再读[模板接入与隔离测试](startup-template.md)。 |
-| 窗口、焦点、托盘、DPI、多语言布局、Shell 集成、配置或更新缓存异常 | [按症状排查](pitfalls.md) |
+| 窗口、焦点、托盘、DPI、多语言布局、Shell 集成、配置或更新缓存异常 | [按症状排查](pitfalls.md)。最大化和贴靠查[系统贴靠与窗口尺寸](pitfalls.md#系统贴靠与窗口尺寸)。 |
 | XAML 冒烟、STA 测试、截图、启动计时或间歇性故障复现 | [开发与验证工具](dev-switches.md) |
 | 项目结构、SDK、依赖、发布配置或安装器 | [项目配置](project-setup.md)和[依赖升级](upgrade-dependencies.md) |
 | CI、签名、打包、winget、应用内更新或卸载 | [发布与产物验证](github-actions.md) |
