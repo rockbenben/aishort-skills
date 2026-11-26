@@ -1,9 +1,9 @@
 ---
 name: desktop-app-style
 description: >-
-  Design or review Electron, Tauri and WPF desktop UI. 桌面应用样式设计与改造，适用于一体化标题栏、主题滚动条、对比度、文字排版、表单控件、列表与表格、卡片与面板、加载与操作反馈、导航、应用菜单、工具提示、就地帮助、图标、工具栏布局和键盘交互。
+  Design or review Electron, Tauri and WPF desktop UI. 桌面应用样式设计与改造，适用于一体化标题栏、主题滚动条、对比度、文字排版、表单控件、列表与表格、卡片与面板、加载与操作反馈、导航、应用菜单、工具提示、就地帮助、图标、动效、工具栏布局和键盘交互。
 metadata:
-  version: "0.1.11"
+  version: "0.1.12"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-style
 ---
@@ -98,6 +98,13 @@ metadata:
 - **阴影表达浮层关系。** 并排的固定面板保持同一层级，确实浮在内容上方的面板用柔和阴影交代前后关系。优先复用主题阴影。需要自绘时，可用贴近边缘的轻阴影配较宽的柔影，控制整体强度。宿主已绘制阴影的浮层沿用其效果。[Windows 表面层级](https://learn.microsoft.com/en-us/windows/apps/design/signature-experiences/layering)
 - **分隔线只标记实际边界。** 在同一面板中，用单线标出需要区分的区域，例如详情正文与底部操作区。相邻区块共用一条边界线。区块隐藏或折叠时，同步处理随之消失的分隔线。[Fluent 分隔线](https://fluent2.microsoft.design/components/web/react/core/divider/usage)
 
+## 过渡与面板动效
+
+- **按变化幅度选时长。** 先沿用组件或主题已有的时长。同类过渡保持一致。自定义的小幅渐变或短距离变化可从约 80–120 毫秒试起，常见面板开合可从 150–250 毫秒试起。按位移距离和操作频率调整，收起可以略快，避免高频操作反复等待。[Windows 时长与缓动](https://learn.microsoft.com/en-us/windows/apps/design/motion/timing-and-easing) · [Carbon 动效](https://www.carbondesignsystem.com/building-blocks/foundations/motion/overview)
+- **缓动配合运动方向。** 从边缘进入的浮动面板先快后慢，在目标位置平稳停止。离开视野时可用较短的加速曲线。始终在界面内可见的停靠面板改变宽度时，可用两端平缓的曲线，让相邻内容跟得上变化。日常开合优先沿用主题的常规缓动。[Fluent 缓动指南](https://fluent2.microsoft.design/motion#duration-and-easing)
+- **按面板是否占用布局选择动画属性。** 覆盖内容的浮动面板优先过渡位移与不透明度，例如 Web 的 `transform`、`opacity`。停靠面板或正文中的折叠区确实需要让出空间时，只过渡对应容器的宽度或高度，展开后回到由布局或内容决定的尺寸。将开合动画限制在相关区域，保留正文原有比例。
+- **允许中途反向。** 面板尚在展开时再次点击收起，应从当前画面接续到最新目标。取消过时的过渡，避免旧的结束回调把已经重新展开的面板隐藏。
+
 ## 布局与操作
 
 - **先给内容留空间。** 工具型主窗口可借鉴 VS Code，把辅助面板做成可收起区域。简单的单任务窗口直接呈现内容即可。同组控件共用对齐线和间距，强调色留给当前选择或主操作，让用户一眼找到工作位置。[VS Code 布局](https://code.visualstudio.com/docs/configure/custom-layout)
@@ -125,6 +132,7 @@ metadata:
 | 卡片与面板 | 在面板停靠、浮动或折叠的实际状态下查看外轮廓。确认相接边缘没有双线，隐藏区块后没有残留分隔线，贴边底色没有露出方角，浮层阴影没有被父容器截断。 |
 | 工具栏或对话框 | 用最长的受支持译文，在最小窗口和较大文字或显示缩放下完成一次主要任务。用 Tab 进入操作区，用键盘打开并关闭菜单或对话框，确认操作可触发、焦点可见且返回合理位置。 |
 | 模态确认 | 打开确认框，确认其所属窗口的背景内容无法操作。用取消按钮和平台关闭手势分别退出，确认原操作均未执行。 |
+| 面板过渡 | 在窄窗口与正常宽度下反复展开和收起，然后在过渡途中反向。确认面板停在最后一次操作要求的位置，文字不拉伸，相邻内容不反复跳动。 |
 | 动效 | 开启系统的减少动态效果设置，确认切换面板或关闭弹窗后，内容和焦点仍到达预期位置。 |
 
 交付时指出改动的窗口、实际验证过的宿主和操作。仅有设计稿、截图或静态代码时，标明仍需在桌面窗口验证的行为。
