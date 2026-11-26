@@ -4,7 +4,7 @@ description: >-
   Design, implement, or review Electron, Tauri, and WPF desktop UI.
   涵盖窗口样式、视觉与可访问性、响应式布局、桌面控件和交互验收。
 metadata:
-  version: "0.1.18"
+  version: "0.1.19"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-style
     files:
@@ -27,7 +27,7 @@ metadata:
 | 表单、选择控件、列表与表格、搜索、拖拽 | [表单、数据与内容操作](references/content.md) |
 | 加载、空状态、操作反馈、弹窗、提示与帮助、动效 | [反馈、浮层与动效](references/feedback.md) |
 
-Electron 和 Tauri 使用 Web 实现时，按目标宿主实际支持的 Chromium 或 WebView 能力选用增强样式，并保留基本操作。WPF 优先复用现有控件模板、命令和自动化语义。
+先读主要任务对应的参考，再沿链接查阅受影响的行为。例如把搜索框移进标题栏时，从窗口布局查拖动区域和系统按钮避让，再按需查搜索控件的交互。Electron 和 Tauri 使用 Web 实现时，按目标宿主实际支持的 Chromium 或 WebView 能力选用增强样式，并保留基本操作。WPF 优先复用现有控件模板、命令和自动化语义。
 
 ## 在实际窗口验收
 

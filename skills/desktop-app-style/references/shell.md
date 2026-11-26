@@ -6,14 +6,17 @@
 
 | 框架 | 怎样实现一体化标题栏 |
 | --- | --- |
-| Electron | 在 `BrowserWindow` 使用 `titleBarStyle: 'hidden'`。macOS 保留左上角系统按钮，Windows/Linux 可用 `titleBarOverlay` 保留窗口控件。按实际控件区域为内容留位。空白区使用 `app-region: drag`，其中的按钮、输入框和可选择文本使用 `app-region: no-drag`。[Electron 自定义标题栏](https://www.electronjs.org/docs/latest/tutorial/custom-title-bar) |
+| Electron | 在 `BrowserWindow` 使用 `titleBarStyle: 'hidden'`。macOS 保留系统按钮，Windows/Linux 可用 `titleBarOverlay` 保留窗口控件。用 `env(titlebar-area-x)`、`env(titlebar-area-width)` 和 `env(titlebar-area-height)` 约束网页顶栏，给不提供这些值的平台留出各自的按钮空间。空白区用 `app-region: drag`，按钮、输入框和可选择文本用 `app-region: no-drag`。[Electron 自定义标题栏](https://www.electronjs.org/docs/latest/tutorial/custom-title-bar) |
 | Tauri 2 | 按目标系统选窗口装饰。macOS 可把内容延伸到原生标题栏；采用 `decorations: false` 的窗口需提供相应窗口控件。在实际接受拖动的空白元素上设 `data-tauri-drag-region`，该属性只作用于标记的元素。交互控件独立放置。按钮调用当前窗口 API，按用到的命令为对应窗口配置 capability。[Tauri 窗口定制](https://v2.tauri.app/learn/window-customization/) |
 | WPF | 用 `WindowChrome` 划分拖动区、缩放边缘和交互控件。自绘按钮接入已有窗口命令，保留关闭到托盘等产品约定。XAML 命中测试示例见 [wpf-desktop 窗口排障](https://github.com/rockbenben/aishort-skills/blob/main/skills/wpf-desktop/pitfalls.md#windowchrome-自定义标题栏上的按钮点不动命中测试被吃掉)。 |
+
+改造已有窗口时，沿用窗口尺寸和位置的保存恢复逻辑。自定义顶栏或系统按钮背景取色时，按[主题指南](appearance.md#主题与滚动条)接入现有主题，并在窗口打开时验证主题切换。顶栏内的搜索行为见[搜索与命中高亮](content.md#搜索与命中高亮)。
 
 ## 窗口缩放与内容重排
 
 - **按实际内容区判断宽度。** 窗口整体的布局依据客户区可用尺寸，组件内部的布局依据组件所在容器。窗口拉宽或拖动分隔条后，把余量分给可伸展的正文或编辑区。窗口最小尺寸按重排后仍能完成主要任务的范围确定，并在支持的最小工作区和较大缩放下核对。[容器查询](https://web.dev/learn/css/container-queries)
 - **分别确定各栏的最小宽度。** 用每栏必须显示的内容和操作估算下限，考虑较长译文和文字放大。并排所需宽度是各栏下限加分隔条与布局间隔。拖动分隔条时约束两侧，宽度不足时在压到下限前切换布局。若项目会记住用户拖出的比例，恢复并排时按当前可用宽度重新约束。[WPF 分栏拖动](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/controls/how-to-resize-columns-with-a-gridsplitter)
+- **给分隔条留出可操作的宽度。** 在更宽的命中区域中央绘制细线，使用对应的缩放光标，并提供可见焦点和方向键调整。WPF 可给 `GridSplitter` 单独留一列，在透明可命中的模板底上画细线。WPF 和 Web 自绘控件都应让鼠标与键盘调整遵循相同的栏宽下限。[WPF GridSplitter](https://learn.microsoft.com/dotnet/api/system.windows.controls.gridsplitter) · [WAI 窗口分隔条](https://www.w3.org/WAI/ARIA/apg/patterns/windowsplitter/)
 - **窄窗口沿任务顺序重排。** 把并列的表单或信息区改为上下排列，例如将预览放在编辑区之后。保留已输入内容和当前选择，核对视觉、键盘和辅助技术的阅读顺序。普通内容按宽度换行，确实需要二维关系的表格或画布保留自身布局。[内容重排](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) · [阅读顺序](https://www.w3.org/WAI/WCAG22/Understanding/meaningful-sequence.html)
 - **用框架的常规布局能力实现。** Electron、Tauri 可用 CSS Grid 的弹性列和 `minmax()`，用 `@container` 切换内部排列，窄版可作为默认布局。WPF 用 `Grid` 的 `Auto` 和 `*` 分配空间，并排时在 `ColumnDefinition.MinWidth` 约束各栏，切换为上下排列时应用单栏约束。
 
@@ -55,10 +58,10 @@
 
 | 改动 | 操作与通过条件 |
 | --- | --- |
-| 标题栏 | 拖动空白处，再点击相邻按钮或在搜索框里选字；只有第一种操作移动窗口。对可缩放窗口测试边缘缩放、最大化与还原，并按目标平台检查系统菜单、Windows 贴靠或 macOS 全屏。 |
-| 窗口缩放与内容重排 | 将分隔条拖到两端，再来回缩放窗口经过布局切换点。检查各栏下限、输入与选择状态、阅读顺序。在较大文字或显示缩放下，用重排后的最小窗口完成一次主要任务。 |
+| 标题栏 | 拖动空白处、点击相邻按钮，再在搜索框里选字，确认各自可用。在最小窗口、较大显示缩放以及最大化和还原后，核对顶栏内容与系统按钮互不遮挡。按目标平台检查边缘缩放、系统菜单、Windows 贴靠或 macOS 全屏。 |
+| 窗口缩放与内容重排 | 从细线旁边抓住分隔条拖到两端，再用键盘调整，确认栏宽下限一致。来回缩放经过布局切换点，检查输入、选择和阅读顺序。在较大文字或显示缩放下，用重排后的最小窗口完成一次主要任务。 |
 | 导航与当前位置 | 从侧栏和搜索结果分别进入同一详情，确认导航标记与内容标题一致。缩窄窗口后仍能打开侧栏并从面包屑返回父级。切换标签页时，活动标记跟随显示的面板或文档。 |
 | 应用菜单与右键菜单 | 在未选中项上打开右键菜单，确认命令作用范围。支持多选时，也检查对选中集合的操作。靠近窗口或屏幕边缘试开菜单与子菜单，确认长标签和快捷键列都可读。用菜单与所示快捷键分别执行同一命令，检查结果一致。 |
 | 命令面板 | 分别用可见入口和快捷键打开面板。执行一个命令、取消另一个，重新打开后核对最近使用记录。切换文档或选中项后，检查执行前提示对应新的目标。浏览或取消确认时，原状态保持不变。 |
 | 状态栏 | 切换两个文档或视图，确认工作区状态与当前内容状态各自准确。用鼠标和键盘打开可点击状态项。缩到最窄支持窗口，确认关键状态读得完整，收纳的长值和操作仍能从状态详情找到。 |
-| 工具栏或对话框 | 用最长的受支持译文，在最小窗口和较大文字或显示缩放下完成一次主要任务。用 Tab 进入操作区，用键盘打开并关闭菜单或对话框，确认操作可触发、焦点可见且返回合理位置。 |
+| 工具栏 | 用最长的受支持译文，在最小窗口和较大文字或显示缩放下完成一次主要任务。用键盘触发常用命令和收纳菜单内的命令，确认关键操作可达。 |
