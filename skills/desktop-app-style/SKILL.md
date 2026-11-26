@@ -4,7 +4,7 @@ description: >-
   Design, implement, or review Electron, Tauri, and WPF desktop UI.
   涵盖窗口样式、视觉与可访问性、响应式布局、桌面控件和交互验收。
 metadata:
-  version: "0.1.20"
+  version: "0.1.21"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-style
     files:
@@ -27,7 +27,13 @@ metadata:
 | 表单、选择控件、列表与表格、搜索、拖拽 | [表单、数据与内容操作](references/content.md) |
 | 加载、空状态、操作反馈、弹窗、提示与帮助、动效 | [反馈、浮层与动效](references/feedback.md) |
 
-先读主要任务对应的参考，再沿链接查阅受影响的行为。例如把搜索框移进标题栏时，从窗口布局查拖动区域和系统按钮避让，再按需查搜索控件的交互。Electron 和 Tauri 使用 Web 实现时，按目标宿主实际支持的 Chromium 或 WebView 能力选用增强样式，并保留基本操作。WPF 优先复用现有控件模板、命令和自动化语义。
+先读主要任务对应的参考，再沿链接查阅受影响的行为。例如把搜索框移进标题栏时，从窗口布局查拖动区和系统按钮避让，再查搜索控件的交互。
+
+## 按宿主查实现
+
+- **Electron 和 Tauri 的 Web 渲染层。** 修改或评审 HTML、CSS、DOM 时，按当前任务在已安装的 `modern-web-guidance` 中用 `search` 和 `retrieve` 查对应指南，例如表单、弹窗、滚动条或响应式布局。根据项目最低支持的 Chromium 或 WebView 核对能力和回退，再在应用中验收。技能不可用时，查现有控件库或目标宿主的文档。
+- **桌面窗口与应用外壳。** 标题栏、窗口拖动、系统按钮、分栏和应用菜单直接查[窗口布局与导航](references/shell.md)。
+- **WPF 原生界面。** 从本技能的任务表选参考并直接验收。实现时沿用现有的 XAML 资源、控件模板、命令和自动化语义，框架细节查 `wpf-desktop`。
 
 ## 在实际窗口验收
 

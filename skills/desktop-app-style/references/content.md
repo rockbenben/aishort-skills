@@ -12,7 +12,7 @@
 ### 选择与数值控件
 
 - 多项可独立勾选时用复选框，少量互斥选项用单选按钮。选项较多且需要节省空间时用下拉选择，收起后仍显示当前值。“全选”控件在仅选中一部分时显示部分选中状态。
-- 开关适合切换后立即生效的二元设置。需要统一保存的设置可用复选框，在表单中保留提交步骤。Web 宿主若只需调整原生复选框或单选按钮的强调色，可先试 `accent-color`。[Windows 开关指南](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/toggles)
+- 开关适合切换后立即生效的二元设置。需要统一保存的设置可用复选框，在表单中保留提交步骤。[Windows 开关指南](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/toggles)
 - 滑块适合在范围内快速调整数值，附近显示当前值和单位。需要精确设置时提供可输入的数值，让它与滑块共用范围和步长。
 
 ## 列表与表格
@@ -20,15 +20,15 @@
 - **行密度按阅读任务调整。** 从现有列表或表格的常规密度开始。频繁扫描大量单行数据时，可提供紧凑档，通过减少行内留白增加可见行数，保留可读字号和控件的可点击区域。多行内容允许行高增长。同类列使用一致的对齐方式，可比较的数字右对齐。窄窗口优先保留识别条目的关键列，让收起的次要字段在详情中可查。[Carbon 表格行规格](https://www.carbondesignsystem.com/building-blocks/core/components/data-table/specifications)
 - **选中状态跟随条目。** 整行选中用持续可辨的样式，与悬停及当前焦点区分。优先沿用原生列表或表格的键盘选择。仅靠点击行实现选择时，在行内提供有名称的键盘入口，例如单选按钮，或允许再次激活以取消选择的切换按钮。让点击行、选择控件和键盘共用同一选中状态，行内其他命令独立触发。支持批量操作时，给每行提供选择控件，在操作区显示已选数量。[Carbon 表格选择](https://www.carbondesignsystem.com/building-blocks/core/components/data-table/guidelines)
 - **刷新时核对选择的作用范围。** 按稳定的条目标识保留选择。并排视图中可能出现同名条目时，也要区分来源或位置。对其他条目的操作触发刷新后，仍有效的选择应保留。若条目已移除或当前操作范围已变，则清除失效的选择。筛选后若保留不可见的选中项，明确显示它们是否计入操作范围。
-- **排序列与方向始终可见。** 把排序操作放在可排序的列标题内，让键盘也能触发。用箭头标示当前排序方向，普通列标题保留静态样式。Web 表格把 `aria-sort` 放在当前排序列的表头。数字和日期按原始值排序，让显示格式可以独立调整。[WAI 可排序表格](https://www.w3.org/WAI/ARIA/apg/patterns/table/examples/sortable-table/)
+- **排序列与方向始终可知。** 排序从列标题触发，兼顾鼠标和键盘。用标记显示方向，并让辅助技术能读出当前排序列和方向。数字和日期按原始值排序。[WAI 可排序表格](https://www.w3.org/WAI/ARIA/apg/patterns/table/examples/sortable-table/)
 - **筛选条件留在结果附近。** 把筛选入口放在列表或表格的工具栏，面板收起后仍显示已生效的条件，支持逐项移除和清除全部。快速更新可即时生效，多条件组合或查询耗时较长时可用“应用筛选”，让编辑中的条件与当前结果对应的条件可区分。[Carbon 筛选](https://www.carbondesignsystem.com/building-blocks/core/patterns/filtering)
 - **长表保留阅读上下文。** 数据跨越多个可视区时，可固定列标题，让用户滚动到中段仍知道每列含义。使用表格或数据网格已有的表头结构，并检查固定表头下方的焦点位置。使用虚拟化或分页时，验证键盘仍能到达视口外的记录。
 
 ## 搜索与命中高亮
 
-- **让搜索范围一眼可见。** 把搜索框放在对应内容区附近，用“搜索当前项目”或“在文档中查找”说明范围。放大镜放在输入起始侧。占位文字消失后，仍可从标签或相邻范围名称确认搜索对象。Web 渲染可用 `type="search"` 保留输入语义。[Carbon 搜索框](https://www.carbondesignsystem.com/building-blocks/core/components/search/guidelines)
+- **让搜索范围一眼可见。** 把搜索框放在对应内容区附近，用“搜索当前项目”或“在文档中查找”等持续可见的标签说明范围。[Carbon 搜索框](https://www.carbondesignsystem.com/building-blocks/core/components/search/guidelines)
 - **建议列表贴着搜索框。** 显示少量有关建议，区分当前高亮项和已经确认的查询。支持方向键浏览、回车确认，按 Esc 收起建议并保留已输入的内容。异步建议只显示与当前查询匹配的响应。使用输入法选词时，让回车先确认候选字词。[Windows 搜索建议](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/auto-suggest-box) · [WAI 组合框模式](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/)
-- **只标记命中的文字片段。** 用一致的高亮样式标出标题或摘要中的命中词，保持文字行高。文档内查找时区分当前命中和其他命中，可在搜索框旁显示“第 2 处，共 8 处”。新查询的结果到达后替换旧标记，支持的 WebView 可用 CSS Custom Highlight API 按文本范围绘制。[CSS 文本范围高亮](https://www.w3.org/TR/css-highlight-api-1/)
+- **只标记命中的文字片段。** 高亮时保持文字行高。文档内查找要区分当前命中和其他命中，可显示“第 2 处，共 8 处”。新结果到达后替换旧标记。
 - **清除入口紧邻查询。** 有输入时，在搜索框末端显示一个可点击且可用键盘触发的“清除搜索”按钮。控件已有清除按钮时沿用它。清除后关闭建议、移除旧高亮，回到输入框以便继续搜索。[Carbon 清除搜索](https://www.carbondesignsystem.com/building-blocks/core/components/search/guidelines#anatomy)
 
 ## 内容拖拽与列表重排
