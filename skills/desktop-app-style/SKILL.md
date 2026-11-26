@@ -4,7 +4,7 @@ description: >-
   Design, implement, or review Electron, Tauri, and WPF desktop UI.
   涵盖窗口样式、视觉与可访问性、响应式布局、桌面控件和交互验收。
 metadata:
-  version: "0.1.29"
+  version: "0.1.30"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-style
     files:
@@ -16,6 +16,8 @@ metadata:
 
 # 桌面应用样式
 
+本技能覆盖界面呈现、交互和验收。按应用已有功能和本次设计需求选用相关指南。
+
 从用户最常操作的窗口入手，确认目标系统、窗口类型、现有主题和控件库，以及用户要完成的任务。局部改造沿用项目现有样式资源和平台控件。评审时用可复现的操作描述问题，例如“缩窄设置窗口后，保存按钮被遮住”，并指出需要调整的容器或控件。
 
 有公开 GitHub 仓库的应用必须在界面中至少提供一处带 GitHub 图标的可点击入口，直接打开该项目的公开仓库主页。位置按现有布局决定，可只显示图标，并提供可访问名称。GitHub 仓库可以是唯一的支持入口。验收时确认入口可找到，并检查点击后打开的是该项目的公开仓库。
@@ -26,8 +28,8 @@ metadata:
 | --- | --- |
 | 系统主题、滚动条、对比度、排版、图标、卡片与面板 | [主题、排版与视觉样式](references/appearance.md) |
 | 标题栏、分栏与窗口缩放、导航、菜单、托盘、命令面板、工具栏与状态栏 | [窗口布局与导航](references/shell.md) |
-| 表单、选择控件、列表与表格、批量与文件操作、搜索、拖拽 | [表单、数据与内容操作](references/content.md) |
-| 加载、空状态、操作反馈、后台任务、恢复工作、弹窗、提示与帮助、动效 | [反馈、浮层与动效](references/feedback.md) |
+| 表单、选择控件、列表与表格、批量预览、搜索、拖拽 | [表单、数据与内容操作](references/content.md) |
+| 加载、空状态、操作反馈、弹窗、提示与帮助、动效 | [反馈、浮层与动效](references/feedback.md) |
 
 先读主要任务对应的参考，再沿链接查阅受影响的行为。例如把搜索框移进标题栏时，从窗口布局查拖动区和系统按钮避让，再查搜索控件的交互。
 
