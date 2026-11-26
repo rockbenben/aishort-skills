@@ -63,6 +63,10 @@ clawhub install html-shot
 - **Setup:** [English](skills/html-shot/README.md) · [中文](skills/html-shot/README.zh.md)
 - **Reference:** [`SKILL.md`](skills/html-shot/SKILL.md) · starters: [`template.example.html`](skills/html-shot/template.example.html) (1280×640 GitHub social preview) · [`icon.example.html`](skills/html-shot/icon.example.html) (transparent icon / mark)
 
+### [desktop-app-style](skills/desktop-app-style/SKILL.md) — desktop UI for Electron, Tauri, and WPF
+
+Design or review integrated title bars, themed scrollbars, and toolbars that fit narrow windows. Choose the implementation for the host framework and check dragging, resizing, keyboard focus, and access to primary actions in the running app.
+
 ### [wpf-desktop](skills/wpf-desktop/) — WPF desktop apps on .NET
 
 Review a WPF repository's SDK, packages, startup, windows, DPI, tray behavior and publish profiles, then fix verified issues. New apps and whole-project upgrades target **.NET 10**. Focused fixes check the affected path and also upgrade adopted recommended dependencies below their selected targets, including required companion changes. A read-only assessment reports findings and evidence.
@@ -122,6 +126,7 @@ skills/
 ├── md-web/                # Markdown → shareable web page (S3 + Docsify)
 ├── deepl-translate-node/  # Confidence-gated DeepL translation fallback
 ├── html-shot/             # HTML/SVG/URL → social preview, screenshot, favicon/app-icon set
+├── desktop-app-style/     # Window styling and interaction for Electron, Tauri, and WPF
 ├── wpf-desktop/           # WPF desktop apps on .NET — setup, pitfalls, dev switches, release CI
 ├── nextjs-to-tauri/       # Next.js 16 → Tauri 2 desktop app migration
 ├── nextjs-to-electron/    # Next.js → Electron desktop app (offline / no-WebView2)

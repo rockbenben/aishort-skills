@@ -15,6 +15,8 @@
 | “把 Next.js 16 App Router 静态导出迁移到 Tauri 2” | nextjs-to-tauri。 |
 | “给依赖运行时 SSR 的 Next.js 服务做桌面版” | 先评估服务端依赖和静态导出阻碍，再选实现路线。 |
 | “只读检查已有 Tauri/Electron 应用的依赖、打包和更新” | desktop-app-standard，保持只读范围。 |
+| “让 Electron 主窗口的搜索框融入标题栏，Tauri 版也要支持” | desktop-app-style，分别处理两个宿主的拖动区和窗口控件。 |
+| “看看 WPF 设置页的深色滚动条和窄窗口布局怎么改” | desktop-app-style，评审现有主题、滚动容器和主操作的可达性。 |
 | “只查 WPF 项目的 SDK/TFM 支持期” | desktop-app-standard --dotnet，静态审计。 |
 | “修复 WPF 多显示器 DPI 错位” | wpf-desktop，验证受影响窗口和依赖。 |
 | “导出这个 HTML 卡片为透明 PNG” | html-shot 的 render.mjs。 |

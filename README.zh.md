@@ -63,6 +63,10 @@ clawhub install html-shot
 - **文档**：[English](skills/html-shot/README.md) · [中文](skills/html-shot/README.zh.md)
 - **参考**：[`SKILL.md`](skills/html-shot/SKILL.md) · 起步模板：[`template.example.html`](skills/html-shot/template.example.html)（1280×640 GitHub 仓库社交预览图）· [`icon.example.html`](skills/html-shot/icon.example.html)（透明图标 / 主图）
 
+### [desktop-app-style](skills/desktop-app-style/SKILL.md) —— Electron、Tauri 与 WPF 桌面界面样式
+
+设计或改造一体化标题栏、主题滚动条和窄窗口工具栏。按框架选择实现方式，在实际窗口验证拖动、缩放、键盘焦点和长内容下的主操作。
+
 ### [wpf-desktop](skills/wpf-desktop/) —— .NET 上的 WPF 桌面应用
 
 只给 WPF 项目时，全面检查 SDK、NuGet、启动、窗口、DPI、托盘和发布配置，并修复可验证的问题。新建或整体升级对齐 **.NET 10**。局部修复检查受影响路径，同时升级已采用且低于目标的建议依赖及必要配套。只读评估交付发现与证据。
@@ -122,6 +126,7 @@ skills/
 ├── md-web/                # Markdown → 可分享的网页（S3 + Docsify）
 ├── deepl-translate-node/  # 只在拿不准时才用的 DeepL 兜底翻译
 ├── html-shot/             # HTML/SVG/URL → 社交预览图、截图、favicon/应用图标集
+├── desktop-app-style/     # Electron、Tauri 与 WPF 的窗口样式与交互
 ├── wpf-desktop/           # .NET 上的 WPF 桌面应用 —— 依赖、坑、调试开关、发版 CI
 ├── nextjs-to-tauri/       # Next.js 16 → Tauri 2 桌面应用迁移
 ├── nextjs-to-electron/    # Next.js → Electron 桌面应用（离线 / 无 WebView2）
