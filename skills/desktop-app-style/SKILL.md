@@ -4,7 +4,7 @@ description: >-
   Design, implement, or review Electron, Tauri, and WPF desktop UI.
   涵盖窗口样式、视觉与可访问性、响应式布局、桌面控件和交互验收。
 metadata:
-  version: "0.1.26"
+  version: "0.1.27"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-style
     files:
@@ -20,12 +20,14 @@ metadata:
 
 有公开 GitHub 仓库的应用必须在界面中至少提供一处带 GitHub 图标的可点击入口，直接打开该项目的公开仓库主页。入口可放在「关于」、帮助菜单或设置页，纯图标入口须有可访问名称。验收时确认入口可找到，并检查点击后打开的是该项目的公开仓库。
 
+没有独立支持站点时，GitHub 仓库可以是唯一的支持入口。把带 GitHub 图标的链接放在用户找帮助的位置，并用「在 GitHub 获取帮助」等标签说明用途。项目通过 GitHub Issues 接收反馈时，可另设「反馈问题」直达 Issues。
+
 ## 按任务查阅
 
 | 任务 | 指南 |
 | --- | --- |
 | 系统主题、滚动条、对比度、排版、图标、卡片与面板 | [主题、排版与视觉样式](references/appearance.md) |
-| 标题栏、分栏与窗口缩放、导航、菜单、命令面板、工具栏与状态栏 | [窗口布局与导航](references/shell.md) |
+| 标题栏、分栏与窗口缩放、导航、菜单、托盘、命令面板、工具栏与状态栏 | [窗口布局与导航](references/shell.md) |
 | 表单、选择控件、列表与表格、搜索、拖拽 | [表单、数据与内容操作](references/content.md) |
 | 加载、空状态、操作反馈、弹窗、提示与帮助、动效 | [反馈、浮层与动效](references/feedback.md) |
 
