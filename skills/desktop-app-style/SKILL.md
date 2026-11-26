@@ -4,7 +4,7 @@ description: >-
   Design, implement, or review Electron, Tauri, and WPF desktop UI.
   涵盖窗口样式、视觉与可访问性、响应式布局、桌面控件和交互验收。
 metadata:
-  version: "0.1.33"
+  version: "0.1.34"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-style
     files:
@@ -35,12 +35,11 @@ metadata:
 
 ## 按宿主查实现
 
-- **Electron 和 Tauri 的 Web 渲染层。** 修改或评审 HTML、CSS、DOM 时，按当前任务在已安装的 `modern-web-guidance` 中用 `search` 和 `retrieve` 查对应指南，例如表单、弹窗、滚动条或响应式布局。根据项目最低支持的 Chromium 或 WebView 核对能力和回退，再在应用中验收。技能不可用时，查现有控件库或目标宿主的文档。
-- **桌面窗口与应用外壳。** 标题栏、窗口拖动、分栏和应用菜单在[窗口布局与导航](references/shell.md)验收，并从对应章节查找宿主实现。
-- **WPF 原生界面。** 实现沿用现有的 XAML 资源、控件模板、命令和自动化语义，框架细节查 `wpf-desktop`。从本技能的任务表选参考，在实际窗口中验收。
+- **Electron 和 Tauri 的 Web 渲染层。** 修改或评审 HTML、CSS、DOM 时，按当前任务在已安装的 `modern-web-guidance` 中用 `search` 和 `retrieve` 查对应指南，例如表单、弹窗、滚动条或响应式布局。根据项目最低支持的 Chromium 或 WebView 核对能力和回退。技能不可用时，查现有控件库或目标宿主的文档。
+- **WPF 原生界面。** 实现沿用现有的 XAML 资源、控件模板、命令和自动化语义，框架细节查 `wpf-desktop`。
 
-## 在实际窗口验收
+## 验收
 
-- 选择相关参考里的验收场景，在目标桌面宿主完成一次实际任务。窗口缩放、长译文、较大字号和系统外观切换按改动范围组合验证。只读评审用已有证据判断，记录尚待实机验证的行为。
+- 实施时，按相关参考的验收场景在目标桌面宿主验证受影响的交互，并按改动范围检查窗口缩放、长译文、较大字号和系统外观切换。只读评审依据已有证据，标明待实机验证的行为。
 - 紧凑控件分别检查图形大小和可点击范围，给相邻控件留出各自的点击区域。支持触屏的应用按实际输入设备试用。[点击目标尺寸](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)
 - 检查键盘操作时焦点可见，尤其是固定栏和浮层附近。截图用于核对对齐、间距与颜色，交付时说明实际验证过的窗口、宿主和操作，以及待验证的行为。[焦点遮挡](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)
