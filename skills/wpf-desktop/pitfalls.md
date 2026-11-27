@@ -58,6 +58,11 @@ static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, in
 DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, out int cloaked, sizeof(int));
 ```
 
+## 托盘图标不见了，快捷键仍能唤出窗口
+
+1. **按可执行文件路径生成稳定的托盘 GUID。** Windows 会把托盘 GUID 绑定到注册它的 exe 路径。安装版、便携版和预览版共用写死的 GUID 时，换路径运行可能注册失败。使用 H.NotifyIcon 时，可保留 `TaskbarIcon` 默认按进程路径生成的 `Id`，同一路径重启仍可沿用通知区域设置。[微软文档](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-notifyicondataw#troubleshooting)
+2. **给 `--smoke` 的托盘图标独立 ID。** 自检绕过单实例检查后，仍可能和常驻实例使用同一个 exe。若自检确实要验证托盘注册，在创建图标前为它设置独立 ID，例如用 `TrayIcon.CreateUniqueGuidForProcessPath("smoke")`。从同一路径运行 `--smoke`，确认自检退出后常驻图标仍在且可操作。
+
 ## 第一次打开窗口要等一下，之后就很快
 
 分别测量首次布局和复用窗口的打开耗时。若控件模板、主题字典或可视树构造占主要成本，可在应用空闲时预布局；先确认它不会写配置、抢焦点或触发业务操作。
