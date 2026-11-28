@@ -9,6 +9,12 @@
 ## 常用提示词
 
 ```text
+用 $desktop-app-standard 对当前仓库做桌面整体验收。
+```
+
+这条入口自动识别 WPF、Electron 或 Tauri，并使用 `desktop-app-style` 做界面验收。输入时也可指定应用路径或附加“只读”“发现问题后修复”等要求。[桌面整体验收](SKILL.md#桌面整体验收)
+
+```text
 用 desktop-app-standard 检查并维护 /path/to/app。
 ```
 ```text

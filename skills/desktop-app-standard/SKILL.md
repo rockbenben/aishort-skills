@@ -2,11 +2,12 @@
 name: desktop-app-standard
 description: >-
   Scaffold new Tauri/Electron apps or maintain, upgrade, and audit existing ones, including
-  dependencies, packaging, updates, and release CI. Use --dotnet for static .NET
-  SDK/TFM audits. Tauri/Electron 桌面应用维护、升级、打包发布与审计，或 .NET SDK/TFM 静态审计。
+  dependencies, packaging, updates, and release CI. “桌面整体验收” reviews the application
+  and UI for WPF, Electron, or Tauri. Use --dotnet for static .NET SDK/TFM audits.
+  Tauri/Electron 桌面应用维护、升级、打包发布与审计，或 .NET SDK/TFM 静态审计。
 
 metadata:
-  version: "0.9.36"
+  version: "0.9.37"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"
@@ -62,6 +63,7 @@ Next.js 静态导出首次接入桌面壳用 `nextjs-to-tauri` 或 `nextjs-to-el
 
 | 任务 | 执行入口 |
 | --- | --- |
+| 桌面整体验收 | 自动识别应用框架，同时走[应用检查与界面验收](#桌面整体验收)。 |
 | 通用维护 / 仅给仓库 | 运行在线审计，按 [Tauri](references/tauri.md) 或 [Electron](references/electron.md) 指南核查版本、安全、启动、打包和更新，并对照 [PR 检查模板](templates/workflows/ci.yml) 修复有证据的差距。 |
 | 新建 / 整体升级 | 新项目走 [骨架搭建](references/bootstrap.md)，整体升级走 [依赖升级](references/upgrade-dependencies.md)，版本迁移时查 [升级采用清单](references/adopt-checklist.md)。 |
 | 局部功能或故障 | 验证受影响的用户路径。Windows 安装版图标异常查 [Tauri 图标](references/tauri.md#windows-应用图标与任务栏) 或 [Electron 图标](references/electron.md#windows-图标排查与验收)。 |
@@ -69,6 +71,15 @@ Next.js 静态导出首次接入桌面壳用 `nextjs-to-tauri` 或 `nextjs-to-el
 | CI / 发布 / 清单 / winget | 取证用 `--ci-only` 和 [CI 排查](references/ci-traps.md)。实施用 [模板适配步骤](references/bootstrap.md#适配已有应用的-workflow) 与 [发布流程](references/release-flow.md)。 |
 | .NET SDK / TFM / CI 审计 | 运行 `--dotnet`，按 [报告解读](references/report-and-baseline.md#事实与推断) 判断 SDK pin、TFM 和 CI 证据。 |
 | 性能评估 / 优化 | 按 [性能测量约定](references/verification-performance.md#性能测量约定) 在同一环境建立基线并复测。 |
+
+## 桌面整体验收
+
+用户说“桌面整体验收”时，从指定路径或当前仓库进入，按下列步骤完成应用检查和界面验收。“全面检查”等泛指按用户给出的范围走任务表。
+
+1. 从实际应用入口识别框架。用应用 `.csproj` 的 `UseWPF` 确认 WPF，用 Tauri 配置和配套的 Cargo 清单确认 Tauri，用 Electron 依赖和主进程入口确认 Electron。多应用仓库按实际应用分别判断，区分共享前端与各自的桌面宿主。
+2. 检查对应应用。Electron 和 Tauri 运行[审计脚本](#审计与证据)，结合对应框架指南和[验证矩阵](references/verification-performance.md#最小验证矩阵)核对依赖、构建、运行、打包和更新。WPF 加载本机 `wpf-desktop` 并按其通用维护及验证入口核对 SDK、依赖、XAML、窗口生命周期和发布。可用 `--dotnet` 补充 SDK／TFM 静态证据。
+3. 三种框架都要加载本机 `desktop-app-style`，按任务表和实际窗口选取样式与交互验收项。Electron 和 Tauri 的 Web 渲染层按该技能查 `modern-web-guidance`，WPF 在实际 Windows 窗口按共享判据验收。[共享桌面样式指南](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-style/SKILL.md)
+4. 默认运行仓库现有的本地检查，在可隔离配置与数据时启动应用，并报告问题、证据和待验项。明确要求只读时以静态审计和已有运行证据为准。收到修复要求时再修改源码或依赖。对无法执行的步骤说明具体原因。
 
 ## 审计与证据
 
