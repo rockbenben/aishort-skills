@@ -93,6 +93,8 @@ node render.mjs template.example.html card.png
 
 到仓库的 **Settings → Social preview** 上传 `card.png`，文件需小于 1 MB。[GitHub 文档](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/customizing-your-repositorys-social-media-preview)
 
+分栏卡、前后对比卡、透明徽章和应用图标见[起始模板](references/templates.md)。
+
 ## 常用参数
 
 | 参数 | 作用 |

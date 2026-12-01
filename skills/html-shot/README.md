@@ -97,6 +97,8 @@ node render.mjs template.example.html card.png
 
 Upload `card.png` in the repository’s **Settings → Social preview**. Keep the file under 1 MB. [GitHub Docs](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/customizing-your-repositorys-social-media-preview)
 
+For a split preview, a before-and-after card, a transparent badge or an app icon, see the [starter templates](references/templates.md).
+
 ## Usage
 
 | Flag | What it does |

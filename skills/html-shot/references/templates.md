@@ -1,32 +1,35 @@
 # Starter templates
 
-Three starter files ship with this skill. Copy one into your own working directory, edit
-the copy, and render that. All use system fonts only, so they render with no font
-directory to set up.
+Copy a template into your working directory, edit it and render the copy. Each
+template includes its own styles and uses system fonts.
 
 | File | Use it for | Default size |
 | --- | --- | --- |
 | `template.example.html` | Headline-led social preview with a short description | 1280×640 |
 | `split.example.html` | Two-column social preview with a large CLI result or UI crop | 1280×640 |
-| `icon.example.html` | A transparent app icon, favicon master or badge | square, 1024 master |
+| `comparison.example.html` | Before-and-after social preview with equal panels | 1280×640 |
+| `badge.example.html` | Text badge with transparent space around it | 480×112 |
+| `icon.example.html` | Transparent app icon or favicon master | 1024×1024 master |
 
 ```bash
-cp "$SKILL_DIR/template.example.html" preview.html     # headline-only card
-cp "$SKILL_DIR/split.example.html"    preview.html     # headline + zoomed proof
-cp "$SKILL_DIR/icon.example.html"     icon.html        # transparent single mark
+cp "$SKILL_DIR/template.example.html"   preview.html     # headline card
+cp "$SKILL_DIR/split.example.html"      preview.html     # headline + result
+cp "$SKILL_DIR/comparison.example.html" comparison.html  # before and after
+cp "$SKILL_DIR/badge.example.html"      badge.html       # transparent badge
+cp "$SKILL_DIR/icon.example.html"       icon.html        # transparent icon
 ```
 
 `$SKILL_DIR` is this skill's own directory — wherever your agent installed it.
 
-Upload the result (PNG, JPG or GIF under 1 MB) in the repository’s **Settings →
+Upload a social preview (PNG, JPG or GIF under 1 MB) in the repository’s **Settings →
 Social preview**. Keep the project name and headline legible at thumbnail size.
 [GitHub Docs](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/customizing-your-repositorys-social-media-preview)
 
 For other platforms, set the CSS size to the requested dimensions and adjust the layout to fit.
 
-## The card template
+## Social card templates
 
-Both card templates set `--card-width: 1280px` and `--card-height: 640px`. The latter
+The three card templates set `--card-width: 1280px` and `--card-height: 640px`. The latter
 is a minimum height, so longer copy can increase the output height. Trim or reflow
 the copy if the target platform requires exactly 1280×640.
 
@@ -59,12 +62,27 @@ a layout based on what readers need to see.
 
 - **Headline (`template.example.html`)**. Lead with the main claim when a short sentence can explain the project. Give the supporting line and optional repository URL their own space.
 - **Split (`split.example.html`)**. Pair the headline with one legible result. For a CLI, show the command and its key output. For an app, crop to the relevant UI.
-- **Before and after**. Show the same region at the same scale on both sides when the product visibly transforms it.
+- **Before and after (`comparison.example.html`)**. Show the same content at the same scale in each panel. Use a text label for each state so the meaning survives a palette change. If you add screenshots, crop both to the same region and give them descriptive alt text.
 
 On a `1280×640` canvas, use at least `64px` for the headline and `32px` for the
 main supporting message. Scale the rendered PNG to **360px wide** and check whether
 the project name, headline and key result are legible. Remove fine detail that
 disappears at that size.
+
+## The badge template
+
+Edit the format label and message in `badge.example.html`. The colored pill sits
+on a transparent 480×112 canvas. Adjust `--badge-width` and `--badge-height` for
+another target size. For longer messages, widen the canvas or let the text wrap.
+
+```bash
+node "$SKILL_DIR/render.mjs" badge.html badge.png --transparent
+node "$SKILL_DIR/inspect.mjs" badge.png
+```
+
+Use PNG or WebP to retain transparent pixels. Check that the inspector reports
+`"opaque":false`. When embedding the rendered badge, give the image alt text
+that conveys its label and message.
 
 ## The icon template
 

@@ -7,7 +7,7 @@ description: >-
   转图片 / SVG 转 PNG / favicon / 应用图标。Do NOT use for photo retouching, AI
   image generation, authenticated browser interaction, or desktop app packaging.
 metadata:
-  version: "1.2.15"
+  version: "1.2.16"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/html-shot
     emoji: "📸"
@@ -26,6 +26,8 @@ metadata:
       - package-lock.json
       - template.example.html
       - split.example.html
+      - comparison.example.html
+      - badge.example.html
       - icon.example.html
       - references/cli.md
       - references/icons.md
@@ -49,7 +51,8 @@ Render trusted HTML/SVG/URLs into PNG/JPEG/WebP or build favicon/app-icon sets u
 | --- | --- | --- |
 | Single PNG/JPEG/WebP (card, badge, screenshot, SVG raster) | `{SKILL_DIR}/render.mjs` | [cli.md](references/cli.md) |
 | Favicon / PWA / Next / Electron / Tauri icon set (from HTML/SVG or local raster) | `{SKILL_DIR}/icons.mjs` | [icons.md](references/icons.md) |
-| Starting a new 1280×640 GitHub card or 1024px square icon mark | Copy `template.example.html` (headline card), `split.example.html` (headline + zoomed visual/terminal), or `icon.example.html` | [templates.md](references/templates.md) |
+| Starting a 1280×640 GitHub card | Copy `template.example.html` for a headline, `split.example.html` for a result, or `comparison.example.html` for before and after | [templates.md](references/templates.md) |
+| Starting a transparent badge or square icon mark | Copy `badge.example.html` (480×112) or `icon.example.html` (1024×1024 master) | [templates.md](references/templates.md) |
 | Untrusted/external resources, font determinism, or capture limits | Review isolation & bounds first | [security.md](references/security.md#limits-and-errors) |
 
 Ask only when a missing choice materially affects output; otherwise default to PNG, `--dpr 1`, body capture (`--selector` for one component, `--full` for scrollable page), and the design's CSS size (for GitHub social previews: **1280×640**, **< 1 MB**). For local raster icons, verify [source requirements](references/icons.md#source-requirements) before running.
