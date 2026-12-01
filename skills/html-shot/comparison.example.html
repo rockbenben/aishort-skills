@@ -7,6 +7,7 @@
   :root {
     --card-width: 1280px;
     --card-height: 640px;
+    --screenshot-height: 240px;
     --paper: #e7f2ef;
     --surface: #fbfffe;
     --ink: #152e30;
@@ -68,7 +69,8 @@
   figure img {
     display: block;
     inline-size: 100%;
-    block-size: auto;
+    block-size: var(--screenshot-height);
+    object-fit: contain;
   }
   dl > div {
     display: flex;

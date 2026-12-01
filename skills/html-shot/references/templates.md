@@ -3,13 +3,15 @@
 Copy a template into your working directory, edit it and render the copy. Each
 template includes its own styles and uses system fonts.
 
+![Five rendered starter templates: headline card, split card, before-and-after card, transparent badge and app icon](template-gallery.png)
+
 | File | Use it for | Default size |
 | --- | --- | --- |
-| `template.example.html` | Headline-led social preview with a short description | 1280×640 |
-| `split.example.html` | Two-column social preview with a large CLI result or UI crop | 1280×640 |
-| `comparison.example.html` | Before-and-after social preview with equal panels | 1280×640 |
-| `badge.example.html` | Text badge with transparent space around it | 480×112 |
-| `icon.example.html` | Transparent app icon or favicon master | 1024×1024 master |
+| [`template.example.html`](../template.example.html) | Headline-led social preview with a short description | 1280×640 |
+| [`split.example.html`](../split.example.html) | Two-column social preview with a large CLI result or UI crop | 1280×640 |
+| [`comparison.example.html`](../comparison.example.html) | Before-and-after social preview with equal panels | 1280×640 |
+| [`badge.example.html`](../badge.example.html) | Text badge with transparent space around it | 480×112 |
+| [`icon.example.html`](../icon.example.html) | Transparent app icon or favicon master | 1024×1024 master |
 
 ```bash
 cp "$SKILL_DIR/template.example.html"   preview.html     # headline card
@@ -62,7 +64,7 @@ a layout based on what readers need to see.
 
 - **Headline (`template.example.html`)**. Lead with the main claim when a short sentence can explain the project. Give the supporting line and optional repository URL their own space.
 - **Split (`split.example.html`)**. Pair the headline with one legible result. For a CLI, show the command and its key output. For an app, crop to the relevant UI.
-- **Before and after (`comparison.example.html`)**. Show the same content at the same scale in each panel. Use a text label for each state so the meaning survives a palette change. If you add screenshots, crop both to the same region and give them descriptive alt text.
+- **Before and after (`comparison.example.html`)**. Show the same content at the same scale in each panel. Use a text label for each state so the meaning survives a palette change. For screenshots, replace the content below each `figcaption` with an `img`. Both images scale proportionally into a shared 240px height set by `--screenshot-height`. Crop both to the same region and give each image descriptive alt text.
 
 On a `1280×640` canvas, use at least `64px` for the headline and `32px` for the
 main supporting message. Scale the rendered PNG to **360px wide** and check whether

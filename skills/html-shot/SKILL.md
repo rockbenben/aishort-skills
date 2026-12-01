@@ -7,7 +7,7 @@ description: >-
   转图片 / SVG 转 PNG / favicon / 应用图标。Do NOT use for photo retouching, AI
   image generation, authenticated browser interaction, or desktop app packaging.
 metadata:
-  version: "1.2.16"
+  version: "1.2.17"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/html-shot
     emoji: "📸"
@@ -33,6 +33,7 @@ metadata:
       - references/icons.md
       - references/security.md
       - references/templates.md
+      - references/template-gallery.png
 ---
 
 # HTML Shot

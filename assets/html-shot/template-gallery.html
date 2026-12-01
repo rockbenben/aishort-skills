@@ -1,0 +1,92 @@
+<!doctype html>
+<!--
+  Render these starters into a working directory:
+    template.example.html   -> headline.png
+    split.example.html      -> split.png
+    comparison.example.html -> comparison.png
+    badge.example.html      -> badge.png (add --transparent)
+    icon.example.html       -> icon.png (add --width 1024 --height 1024 --transparent)
+
+  Copy this file beside those PNGs. Render that copy to
+  skills/html-shot/references/template-gallery.png with render.mjs --offline.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>html-shot starter templates</title>
+<style>
+  body {
+    box-sizing: border-box;
+    inline-size: 1120px;
+    margin: 0;
+    padding: 24px;
+    background: #edf0ff;
+    color: #1b2045;
+    font: 700 1.375rem/1.3 system-ui, sans-serif;
+  }
+  main {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 20px 16px;
+  }
+  figure {
+    grid-column: span 2;
+    margin: 0;
+    display: grid;
+    gap: 10px;
+  }
+  img {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+  }
+  figure > img {
+    outline: 1px solid #b5bed3;
+    outline-offset: -1px;
+  }
+  figure.transparent {
+    grid-column: span 3;
+  }
+  .checkerboard {
+    block-size: 140px;
+    display: grid;
+    place-items: center;
+    background: conic-gradient(#fdfdff 25%, #e1e4f0 0 50%, #fdfdff 0 75%, #e1e4f0 0) 0 0 / 24px 24px;
+  }
+  .badge {
+    inline-size: 360px;
+  }
+  .icon {
+    inline-size: 100px;
+  }
+</style>
+</head>
+<body>
+  <main>
+    <figure>
+      <img src="headline.png" width="1280" height="640" alt="Large headline on a lime green background" />
+      <figcaption>Headline card</figcaption>
+    </figure>
+    <figure>
+      <img src="split.png" width="1280" height="640" alt="Headline beside a command and its output" />
+      <figcaption>Split card</figcaption>
+    </figure>
+    <figure>
+      <img src="comparison.png" width="1280" height="640" alt="Keyboard shortcuts in before and after panels" />
+      <figcaption>Before and after</figcaption>
+    </figure>
+    <figure class="transparent">
+      <div class="checkerboard">
+        <img class="badge" src="badge.png" width="480" height="112" alt="PNG badge reading Rendered locally" />
+      </div>
+      <figcaption>Transparent badge</figcaption>
+    </figure>
+    <figure class="transparent">
+      <div class="checkerboard">
+        <img class="icon" src="icon.png" width="1024" height="1024" alt="Blue rounded app icon with the character 书" />
+      </div>
+      <figcaption>App icon</figcaption>
+    </figure>
+  </main>
+</body>
+</html>

@@ -763,6 +763,23 @@ test("offline closes WebSockets without connecting to the external server", asyn
     await new Promise((ok) => wsServer.close(ok));
   }
 });
+test("comparison example keeps paired 16:9 screenshots inside the social card", async () => {
+  fixture(
+    "comparison-16x9.svg",
+    '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540"><rect width="960" height="540" fill="#2783de"/></svg>',
+  );
+  const template = readFileSync(join(ROOT, "comparison.example.html"), "utf8");
+  const image = '<img src="comparison-16x9.svg" width="960" height="540" alt="Example screenshot">';
+  const withScreenshots = template.replaceAll(
+    /(<\/figcaption>)[\s\S]*?(?=<\/figure>)/g,
+    "$1" + image,
+  );
+  assert.equal(withScreenshots.split(image).length, 3);
+  const source = fixture("comparison-screenshots.html", withScreenshots);
+  const name = "comparison-screenshots.png";
+  good(await shot(source, name, ["--offline"]));
+  await dims(output(name), 1280, 640);
+});
 test("browser renders the bundled responsive icon example at exact master size", async () => {
   const name = "bundled-icon.png";
   good(
