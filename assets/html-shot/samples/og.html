@@ -1,39 +1,18 @@
 <!doctype html>
 <!--
-  Sample social preview used inside assets/html-shot/hero.html (English card).
-  Source of truth — regenerate with:
-
+  Render from the repo root:
     node skills/html-shot/render.mjs assets/html-shot/samples/og.html assets/html-shot/samples/og.png
-
-  (run from the repo root). It is a real render, not a mock-up: the hero shows the
-  skill's own output. System fonts only, so it renders with no /fonts directory.
 -->
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<style>
-  * { margin: 0; box-sizing: border-box; }
-  body {
-    position: relative;
-    width: 1280px; height: 640px; overflow: hidden;
-    display: flex; flex-direction: column; justify-content: center;
-    padding: 0 88px; gap: 24px;
-    background: #0f1115; color: #f4f4f2;
-    font-family: system-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei",
-                 "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
-    -webkit-font-smoothing: antialiased;
-  }
-  .eyebrow { font-size: 22px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: #8b93a1; }
-  h1 { font-size: 82px; line-height: 1.06; font-weight: 800; letter-spacing: -0.02em; max-width: 940px; }
-  h1 .hl { color: #ff5a3c; }
-  .sub { font-size: 28px; color: #aab2c0; max-width: 880px; line-height: 1.5; }
-  .foot { position: absolute; left: 88px; bottom: 52px; font-size: 24px; color: #6b7280; }
-</style>
+<title>GitHub social preview</title>
+<link rel="stylesheet" href="og.css" />
 </head>
 <body>
-  <div class="eyebrow">GitHub social preview · 1280×640</div>
-  <h1>Your headline,<br />rendered in a <span class="hl">browser</span>.</h1>
-  <div class="sub">Real CSS. System fonts. Nothing to bundle.</div>
-  <div class="foot">yoursite.com</div>
+  <main>
+    <h1>Made in HTML.</h1>
+    <p>GitHub social preview</p>
+  </main>
 </body>
 </html>

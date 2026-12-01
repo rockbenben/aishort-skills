@@ -1,0 +1,171 @@
+:root {
+  --paper: #edf0ff;
+  --ink: #1b2045;
+  --muted: #44486b;
+  --frame: #25224f;
+  --frame-ink: #f5f4ff;
+  --frame-muted: #d3cff2;
+  --accent: #d7f4a0;
+}
+
+body {
+  box-sizing: border-box;
+  inline-size: 1280px;
+  min-block-size: 600px;
+  margin: 0;
+  padding: 56px 64px;
+  display: grid;
+  align-items: center;
+  background: var(--paper);
+  color: var(--ink);
+  font: 1.625rem/1.35 system-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei",
+                      "Noto Sans CJK SC", sans-serif;
+}
+
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.06fr);
+  align-items: center;
+  gap: 48px;
+}
+
+h1, p, figure {
+  margin: 0;
+}
+
+.intro {
+  display: grid;
+  gap: 24px;
+  overflow-wrap: anywhere;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 2rem;
+  font-weight: 750;
+}
+
+.crop {
+  position: relative;
+  inline-size: 32px;
+  block-size: 32px;
+  background: linear-gradient(var(--ink), var(--ink)) center / 10px 10px no-repeat;
+}
+
+.crop::before, .crop::after {
+  content: "";
+  position: absolute;
+  inline-size: 11px;
+  block-size: 11px;
+}
+
+.crop::before {
+  inset: 0 auto auto 0;
+  border-block-start: 3px solid;
+  border-inline-start: 3px solid;
+}
+
+.crop::after {
+  inset: auto 0 0 auto;
+  border-block-end: 3px solid;
+  border-inline-end: 3px solid;
+}
+
+.hero h1 {
+  font-size: 4.75rem;
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -0.055em;
+}
+
+.hero:lang(zh-CN) h1 {
+  font-size: 4.25rem;
+  letter-spacing: -0.025em;
+}
+
+.intro p {
+  color: var(--muted);
+}
+
+.capabilities {
+  max-inline-size: 31ch;
+  text-wrap: balance;
+}
+
+.note, .caption-size {
+  font-size: 1.375rem;
+}
+
+.showcase {
+  background: var(--frame);
+  color: var(--frame-ink);
+  border-radius: 24px;
+  padding: 24px;
+  display: grid;
+  gap: 18px;
+}
+
+figcaption, .icons {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+figcaption {
+  font-weight: 700;
+}
+
+.caption-size {
+  color: var(--frame-muted);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.preview {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  border-radius: 6px;
+}
+
+.icons {
+  border-block-start: 1px solid #625e88;
+  padding-block-start: 16px;
+  color: var(--frame-muted);
+}
+
+.icon-sizes {
+  display: flex;
+  align-items: end;
+  gap: 16px;
+}
+
+.icon-sizes img {
+  display: block;
+}
+
+.social {
+  min-block-size: 640px;
+}
+
+.social h1 {
+  font-size: 6.5rem;
+  font-weight: 850;
+  line-height: 1;
+  letter-spacing: -0.065em;
+}
+
+.social .promise {
+  color: var(--ink);
+  font-size: 3rem;
+  font-weight: 700;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+.social .showcase {
+  box-shadow: 12px 12px 0 var(--accent);
+}

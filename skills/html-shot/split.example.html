@@ -2,56 +2,95 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
+<title>Split card example</title>
 <style>
-  * { margin: 0; box-sizing: border-box; }
+  :root {
+    --card-width: 1280px;
+    --card-height: 640px;
+    --paper: #edf0ff;
+    --ink: #1b2045;
+    --muted: #44486b;
+    --terminal: #25224f;
+    --terminal-ink: #f5f4ff;
+    --success: #d7f4a0;
+  }
   body {
-    position: relative;
-    width: 1280px; height: 640px; overflow: hidden;
-    padding: 60px 72px;
-    display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 52px; align-items: center;
-    background: #0f1115; color: #f4f4f2;
-    font-family: system-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei",
-                 "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
-    -webkit-font-smoothing: antialiased;
+    box-sizing: border-box;
+    inline-size: var(--card-width);
+    min-block-size: var(--card-height);
+    margin: 0;
+    padding: 64px 72px;
+    display: grid;
+    background: var(--paper);
+    color: var(--ink);
+    font: 1.75rem/1.35 system-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei",
+                         "Noto Sans CJK SC", sans-serif;
+    overflow-wrap: anywhere;
   }
-  .left { display: flex; flex-direction: column; gap: 22px; }
-  .eyebrow { font-size: 20px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #8b93a1; }
-  h1 { font-size: 68px; line-height: 1.08; font-weight: 800; letter-spacing: -0.02em; }
-  h1 .hl { color: #ff5a3c; }
-  .sub { font-size: 24px; color: #b8c0cc; line-height: 1.45; }
-  .foot { margin-top: 8px; font-size: 18px; color: #8b93a1; }
-
-  /* Right panel: zoomed proof (keep all text >= 18px so it stays readable at ~360px thumbnails) */
+  main {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    align-items: center;
+    gap: 52px;
+  }
+  p, figure, pre {
+    margin: 0;
+  }
+  .project {
+    font-weight: 700;
+  }
+  h1 {
+    margin: 20px 0;
+    font-size: 5.25rem;
+    font-weight: 800;
+    line-height: 1.02;
+    letter-spacing: -0.05em;
+    text-wrap: balance;
+  }
+  .description {
+    max-inline-size: 29ch;
+    color: var(--muted);
+    text-wrap: balance;
+  }
   .preview {
-    background: #171b22; border: 1px solid #2b3240; border-radius: 16px;
-    padding: 28px; display: flex; flex-direction: column; gap: 18px;
+    display: grid;
+    gap: 24px;
+    padding: 34px;
+    border-radius: 24px;
+    background: var(--terminal);
+    color: var(--terminal-ink);
   }
-  .cmd {
-    font: 600 20px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    color: #f4f4f2; background: #0f1115; border: 1px solid #2b3240;
-    border-radius: 10px; padding: 14px 18px;
+  figcaption {
+    padding-block-end: 18px;
+    border-block-end: 1px solid #6c6990;
+    font-weight: 650;
   }
-  .out {
-    font: 500 19px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    color: #cbd5e1;
+  pre, code, samp {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
-  .badge {
-    align-self: flex-start; padding: 8px 16px; border-radius: 999px;
-    background: #232a35; color: #ff7a61; font-size: 18px; font-weight: 700;
+  pre {
+    font-size: 1.5rem;
+    white-space: pre-wrap;
+  }
+  samp {
+    color: var(--success);
+    font-size: 1.75rem;
+    font-weight: 700;
   }
 </style>
 </head>
 <body>
-  <div class="left">
-    <div class="eyebrow">Your Project</div>
-    <h1>Headline with <span class="hl">concrete proof</span>.</h1>
-    <div class="sub">One short line: what it does and who it helps.</div>
-    <div class="foot">yoursite.com · MIT</div>
-  </div>
-  <div class="preview">
-    <div class="cmd">$ your-cli run input.txt</div>
-    <div class="out">✔ Processed 1,240 items in 1.4s<br>✔ Zero config · Local only</div>
-    <div class="badge">Live Output Preview</div>
-  </div>
+  <main>
+    <div>
+      <p class="project">html-shot</p>
+      <h1>From HTML to PNG.</h1>
+      <p class="description">Export a social card at its original size.</p>
+    </div>
+    <figure class="preview">
+      <figcaption>CLI output</figcaption>
+      <pre><code>node render.mjs card.html card.png</code></pre>
+      <p><samp>✔ card.png&nbsp; 1280×640&nbsp; png</samp></p>
+    </figure>
+  </main>
 </body>
 </html>

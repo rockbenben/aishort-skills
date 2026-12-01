@@ -6,8 +6,8 @@ directory to set up.
 
 | File | Use it for | Default size |
 | --- | --- | --- |
-| `template.example.html` | Full-width headline social preview | 1280×640 |
-| `split.example.html` | Split social preview: headline + zoomed output/UI proof | 1280×640 |
+| `template.example.html` | Headline-led social preview with a short description | 1280×640 |
+| `split.example.html` | Two-column social preview with a large CLI result or UI crop | 1280×640 |
 | `icon.example.html` | A transparent app icon, favicon master or badge | square, 1024 master |
 
 ```bash
@@ -26,8 +26,9 @@ For other platforms, set the CSS size to the requested dimensions and adjust the
 
 ## The card template
 
-`template.example.html` is a 1280×640 card. `body` gets an explicit `width`/`height` in
-pixels, so the output size flows from the CSS.
+Both card templates set `--card-width: 1280px` and `--card-height: 640px`. The latter
+is a minimum height, so longer copy can increase the output height. Trim or reflow
+the copy if the target platform requires exactly 1280×640.
 
 ```bash
 node "$SKILL_DIR/render.mjs" preview.html preview.png
@@ -52,15 +53,18 @@ locale of whatever machine renders the card.
 
 ## Card layouts & thumbnail readability
 
-Social previews appear in X, WeChat, Discord, Slack, and GitHub feeds at **320–500px wide** — viewers decide in under a second. Treat the starter HTML files as **layout skeletons, not a fixed visual skin** (always pick palette, typography, and accent per project so multiple repos do not look templated):
+Feed thumbnails can be as narrow as **320–500px**. The card templates expose their
+palette as CSS custom properties. Adapt the colors and type to the project, then pick
+a layout based on what readers need to see.
 
-1. **Full-width headline + recognition pills (`template.example.html`)** — best for directories, intel aggregators, docs, and rule/prompt collections where big numbers and familiar brand names hook readers instantly.
-2. **Split headline + zoomed macro preview (`split.example.html`)** — best for GUI apps, extensions, CLIs, and games where showing real output removes doubt. Crop and magnify the key artifact rather than shrinking a full-screen screenshot into unreadable grey lines.
-3. **Before → After comparison** — strong on X / Reddit for formatters, compressors, dedupers, and cleanup tools where visual contrast explains the product without prose.
+- **Headline (`template.example.html`)**. Lead with the main claim when a short sentence can explain the project. Give the supporting line and optional repository URL their own space.
+- **Split (`split.example.html`)**. Pair the headline with one legible result. For a CLI, show the command and its key output. For an app, crop to the relevant UI.
+- **Before and after**. Show the same region at the same scale on both sides when the product visibly transforms it.
 
-Thumbnail-safe type floor on a `1280×640` canvas:
-- Headline `≥ 64px` (bold, tight leading), value hook `≥ 32px`, supporting pills/code/footer `≥ 18px`.
-- Avoid `< 16px` UI micro-chrome (tiny window URL bars, multi-row micro tables); inspect a 360px-wide downscaled preview before shipping and remove anything unreadable at that scale.
+On a `1280×640` canvas, use at least `64px` for the headline and `32px` for the
+main supporting message. Scale the rendered PNG to **360px wide** and check whether
+the project name, headline and key result are legible. Remove fine detail that
+disappears at that size.
 
 ## The icon template
 

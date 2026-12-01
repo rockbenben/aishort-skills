@@ -1,0 +1,36 @@
+:root {
+  --paper: #d7f4a0;
+  --ink: #1b2045;
+}
+
+body {
+  box-sizing: border-box;
+  inline-size: 1280px;
+  min-block-size: 640px;
+  margin: 0;
+  padding: 80px 104px;
+  display: grid;
+  align-items: center;
+  background: var(--paper);
+  color: var(--ink);
+  font: 2.75rem/1.3 system-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei",
+                      "Noto Sans CJK SC", sans-serif;
+}
+
+h1 {
+  margin: 0;
+  font-size: 8rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.055em;
+  text-wrap: balance;
+}
+
+h1:lang(zh-CN) {
+  font-size: 7rem;
+  letter-spacing: -0.035em;
+}
+
+p {
+  margin: 32px 0 0;
+}

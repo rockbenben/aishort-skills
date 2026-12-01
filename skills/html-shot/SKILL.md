@@ -7,7 +7,7 @@ description: >-
   转图片 / SVG 转 PNG / favicon / 应用图标。Do NOT use for photo retouching, AI
   image generation, authenticated browser interaction, or desktop app packaging.
 metadata:
-  version: "1.2.14"
+  version: "1.2.15"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/html-shot
     emoji: "📸"
@@ -64,7 +64,7 @@ Requires **Node ≥ 20.9** on Windows, macOS, or glibc Linux (Alpine/musl unsupp
 
 ## 3. Render, Inspect & Iterate
 
-1. **Prepare source:** Set explicit `body` dimensions for fixed cards; use viewport-relative `vmin` units for scalable icons (`icon.example.html`); ensure SVGs declare a positive `viewBox`.
+1. **Prepare source:** Set the canvas width and height in CSS for fixed cards. The card templates use a minimum height so edited copy has room to grow. Use viewport-relative `vmin` units for scalable icons (`icon.example.html`) and ensure SVGs declare a positive `viewBox`.
    - **Transparency checklist:** Set `background: transparent` on `html` and `body`, paint any rounded card/badge shape on a **child element** (not `body`), pass `--transparent`, and use PNG/WebP (JPEG flattens alpha).
    - **Sizing & overflow:** Output pixels = CSS capture box × `--dpr` (`--scale` controls render density only; effective density = `max(scale, dpr)`). Body capture excludes overflow — target the real wrapper with `--selector` or use `--full`.
 2. **Create output directory & run:**
