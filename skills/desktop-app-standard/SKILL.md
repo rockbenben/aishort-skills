@@ -1,14 +1,11 @@
 ---
 name: desktop-app-standard
 description: >-
-  Scaffold new Tauri/Electron apps or maintain, upgrade, and audit existing ones, including
-  dependencies, packaging, updates, and release CI. “桌面整体验收” compares, updates,
-  and verifies WPF, Electron, or Tauri applications and their UI. Use --dotnet for
-  static .NET SDK/TFM audits.
-  Tauri/Electron 桌面应用维护、升级、打包发布与审计，或 .NET SDK/TFM 静态审计。
+  Scaffold, maintain or audit Tauri/Electron apps, packaging, updaters and release CI.
+  支持 WPF、Electron、Tauri 的“桌面整体验收”，以及 .NET SDK/TFM 静态审计。
 
 metadata:
-  version: "0.9.38"
+  version: "0.9.39"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"
@@ -96,7 +93,9 @@ node "{SKILL_DIR}/scripts/audit.mjs" "<repo>" --offline --json
 
 默认输出终端。需要保存报告或供下次复查时，按 [基线策略](references/report-and-baseline.md#基线策略) 使用 `--out` 和审阅基线。
 
-始终检查 `warnings` 和 `errors`。退出 0 表示采集完整。退出 2 表示采集不完整，报告未核验范围。限流时可提供已有的 `GH_TOKEN` 或 `GITHUB_TOKEN`，路径解析不完整时切到具体应用子目录重跑。其他非零退出按错误信息排查。修改前用锁文件、源码和 [上游文档](references/sources.md) 复核静态线索。
+退出 0 表示已完成当前模式的采集，仍需审阅报告中的发现。退出 2 时读取已有报告的 `warnings` 和 `errors`，注明未核验的范围。`--offline` 跳过上游查询，预期返回 2，可继续使用本地证据。其他非零退出按错误信息排查。
+
+多应用仓库先从仓库根目录采集共享 workflow，再到归属不清的应用目录核对其锁文件和入口。限流时可使用已有的 `GH_TOKEN` 或 `GITHUB_TOKEN`。修改前用锁文件、源码和[上游文档](references/sources.md)复核静态线索。
 
 ## 验证与交付
 

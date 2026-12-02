@@ -1,14 +1,11 @@
 ---
 name: md-web
 description: >-
-  Use when the user explicitly asks to publish a raw Markdown document online as a
-  public web link via their S3-compatible bucket (Docsify viewer), or initialize/update
-  the bucket viewer (--setup). 发布 Markdown / 生成公开分享链接 / /md-web。Do NOT use
-  for local Markdown preview, HTML/PDF export, full static-site deployment, private
-  sharing, or generic S3 uploads.
+  Publish raw Markdown to a public Docsify link in the user's S3-compatible bucket,
+  or set up its shared viewer, on explicit request. 发布 Markdown 公开链接、初始化或更新查看器。
 
 metadata:
-  version: "1.3.14"
+  version: "1.3.15"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/md-web
     emoji: "🌐"
@@ -73,14 +70,16 @@ node "{SKILL_DIR}/upload.js" "<local-file>" "<remote-key>"
 ### 4. Reply & Error Triage
 
 - **Success:** Last stdout line is the public URL. Reply with document title/slug, clickable link, and any material setup/retention warning (do not dump the full doc unless asked).
-- **Failure:** Report the one-line cause + fix from the table below, then deliver the Markdown content in chat:
+- **Failure:** Report the cause and the recovery step. Link to the existing local Markdown when available. For a document composed in chat, return the prepared text if the user still needs a copy.
 
 | Error contains | Likely cause & fix |
 | --- | --- |
 | `SignatureDoesNotMatch`, `InvalidAccessKeyId` | Wrong credentials or wrong `region` (`auto` for R2; exact region for AWS) |
 | `AccessDenied` on upload | Token lacks Object Read & Write or is scoped to another bucket |
 | `NoSuchBucket` | Typo in `bucket` or wrong account `endpoint` |
-| `ENOTFOUND`, `CONFIG_INVALID` | `endpoint` must be a bare hostname (no `https://`); `public_url` must be an HTTP(S) URL (prefer HTTPS) |
+| `CONFIG_MISSING` | Follow First-Time Configuration to create the user config. |
+| `CONFIG_INVALID` | Follow the specific diagnostic. For a JSON error, repair the existing file locally as a JSON object. Preserve its fields and keep credential values out of logs. |
+| `ENOTFOUND` or invalid endpoint/URL | Check the S3 API hostname in `endpoint` and the viewer's HTTP(S) address in `public_url` (prefer HTTPS). |
 | `Missing config fields` | Complete `config.json` or export `MD_WEB_ACCESS_KEY` / `MD_WEB_SECRET_KEY` |
 | Page shows "Looking for a document?" | Document expired (`expire_days`) or `public_url` points to another bucket |
 

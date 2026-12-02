@@ -134,16 +134,20 @@ console.log("publish-path helpers");
       endpoint: "acct.r2.cloudflarestorage.com",
     };
     const cases = [
-      [{ ...base, endpoint: "acct.r2.cloudflarestorage.com/bucket" }, /CONFIG_INVALID: endpoint must be a bare hostname/],
-      [{ ...base, public_url: "pub-x.r2.dev" }, /CONFIG_INVALID: public_url must start with https:\/\//],
+      [JSON.stringify({ ...base, endpoint: "acct.r2.cloudflarestorage.com/bucket" }), /CONFIG_INVALID: endpoint must be a bare hostname/],
+      [JSON.stringify({ ...base, public_url: "pub-x.r2.dev" }), /CONFIG_INVALID: public_url must start with https:\/\//],
+      ['{"secret_key":"fixture-secret",}', /CONFIG_INVALID:.*JSON/],
+      ['null', /CONFIG_INVALID:.*object/],
+      ['[]', /CONFIG_INVALID:.*object/],
     ];
     for (const [config, expect] of cases) {
-      fs.writeFileSync(join(home, ".md-web", "config.json"), JSON.stringify(config));
+      fs.writeFileSync(join(home, ".md-web", "config.json"), config);
       const r = spawnSync(process.execPath, [UPLOAD_JS, doc, "key"], {
         encoding: "utf8",
         env: { ...process.env, HOME: home, USERPROFILE: home },
       });
       if (r.status !== 1) fail(`a bad config was accepted (status ${r.status}): ${r.stderr}`);
+      else if (r.stderr.includes('fixture-secret')) fail('config error disclosed file contents');
       else if (!expect.test(r.stderr)) fail(`expected ${expect.source}, got: ${r.stderr.trim()}`);
       else pass(`config guard: ${expect.source}`);
     }

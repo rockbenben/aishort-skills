@@ -1,14 +1,11 @@
 ---
 name: nextjs-to-electron
 description: >-
-  Use when converting a static-exportable Next.js App Router app into a Windows
-  Electron desktop app (especially offline machines without WebView2). Next.js 转
-  Windows Electron / 将 Next.js 静态导出打包成 exe。For existing Electron app
-  maintenance use desktop-app-standard. This migration targets Windows and
-  requires an app that can run from a static export.
+  Convert a static-exportable Next.js App Router app to Windows Electron, including
+  offline targets without WebView2. 将 Next.js 静态导出打包为 Windows 桌面应用。
 
 metadata:
-  version: "1.1.19"
+  version: "1.1.20"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/nextjs-to-electron
     emoji: "⚛️"
@@ -26,7 +23,7 @@ Wrap a **static-exportable** Next.js (App Router) app in a thin Windows Electron
 
 ## Guardrails & Scope
 
-- **Static-export & platform gate (check first):** Only proceed if the app supports `output: "export"` without runtime SSR, API routes, or server actions (those need a separate server/sidecar design). Target scope is **Windows only** (`--win dir` / `portable`); macOS/Linux packaging is out of scope. Keep build-time Server Components and static GET handlers — do **not** bulk-convert to `"use client"` ([static-export support](https://nextjs.org/docs/app/guides/static-exports#supported-features)).
+- **Static-export gate:** Confirm the desktop routes work from `output: "export"`. Keep build-time Server Components and static GET handlers. Request-time rendering, API handlers that need a running Next.js server, or Server Actions require a separate server design. The packaging templates target Windows. [Static-export support](https://nextjs.org/docs/app/guides/static-exports#supported-features)
 - **Skill boundaries:** Use `desktop-app-standard` for existing Electron apps and `nextjs-to-tauri` when Tauri is the intended shell.
 - **Authorization & read-only mode:** Read-only assessments report blockers and proposed checks without installing or building. Migration tasks authorize necessary local config/source changes; remote tags, public releases, and code-signing setup require explicit user scope.
 - **Toolchain compatibility:** Confirm target Windows version/arch against a supported stable Electron line and compatible `electron-builder` ([Electron releases](https://releases.electronjs.org/releases.json)). In CI, pin an Active LTS Node major ([Node schedule](https://raw.githubusercontent.com/nodejs/Release/main/schedule.json)); set `engines.node` from actual tool compatibility, not by copying the CI major.
@@ -34,10 +31,10 @@ Wrap a **static-exportable** Next.js (App Router) app in a thin Windows Electron
 
 ## Procedure
 
-1. **Verify static export & layout:** Ensure `output: "export"` in `next.config.*` and set `images.unoptimized: true` (or keep an export-compatible custom loader after verifying its offline behavior). Run `yarn build` and inspect `out/` (`index.html`, locale `.html` or `/index.html`, `_next/`; both `trailingSlash` modes work, gotcha #2).
+1. **Verify static export & layout:** Configure the desktop build with `output: "export"` and `images.unoptimized: true`, or retain an export-compatible image loader. If the web build uses different settings, enable these only for the desktop build and use that same build command in packaging. Inspect `out/` for the actual launch page and `_next/` assets. For `out/index.html` the template starts at `/`. For a locale-only export, pass the shipped default locale to `startUrl(store, defaultLocale)` in `main.js` and populate `LOCALES` from the exported routes.
 
 2. **Install toolchain & configure `package.json`:** Run `yarn add -D electron electron-builder` (for Electron ≥ 42, also run `node node_modules/electron/install.js` or `yarn run install-electron` if the binary is not downloaded at install time). Add `"main": "electron/main.js"` and scripts:
-   - `electron:dev`: `node scripts/electron-dev.cjs` (sets `ELECTRON_DEV=1` and spawns Electron)
+   - `electron:dev`: `node scripts/electron-dev.cjs` launches the shell. Start the Next dev server separately and match its URL to the one in `main.js`.
    - `electron:build`: `next build && electron-builder --win dir`
    - `test:electron`: list test files explicitly (`node --test electron/resolvePath.test.js electron/store.test.js electron/locale.test.js electron/window-state.test.js`, gotcha #5)
    - Add `electron/package.json` (`{"type":"commonjs"}`) so the shell and tests work even if the root `package.json` uses `"type": "module"`.

@@ -365,6 +365,24 @@ test('registry rejects unknown and missing slug values before any request', () =
   }
 });
 
+test('DeepL rejects incomplete arguments and whitespace before sending a request', () => {
+  for (const [args, reason] of [
+    [['--target', '-t', '--text', 'hello'], /--target needs a value/],
+    [['--target', '-t=hello', '--text', 'hello'], /--target needs a value/],
+    [['--typo', '--target', 'EN'], /unknown option --typo/],
+    [['--target', 'EN', '--text', ' \n '], /No text provided/],
+  ]) {
+    const result = mockedCommand('skills/deepl-translate-node/translate.mjs', `
+      process.env.DEEPL_API_KEY = 'fixture';
+      process.argv = ['node', 'translate.mjs', ...${JSON.stringify(args)}];
+      globalThis.fetch = () => { throw new Error('unexpected request'); };
+    `);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, reason);
+    assert.equal(result.stdout, '');
+  }
+});
+
 test('DeepL glossary replacement preserves literal dollar sequences', () => {
   const result = mockedCommand('skills/deepl-translate-node/translate.mjs', `
     process.env.DEEPL_API_KEY = 'test-only';
@@ -543,13 +561,10 @@ test('Electron window movement is coalesced and close saves final bounds', t => 
 
 test('Tauri export configuration leaves ordinary web builds unchanged', () => {
   const source = snippet('skills/nextjs-to-tauri/SKILL.md', '2. **Gate static export', 'ts');
-  const runnable = stripTypeScriptTypes(source
-    .replace(/^\s*import .*;\s*$/gm, '')
-    .replace('export default withNextIntl(nextConfig);', 'globalThis.config = withNextIntl(nextConfig);'));
+  const runnable = stripTypeScriptTypes(source).replace('export default ', 'globalThis.config = ');
   for (const nodeEnv of ['development', 'production']) {
     for (const desktop of [false, true]) {
-      const context = {process: {env: {NODE_ENV: nodeEnv, TAURI_BUILD: desktop ? '1' : undefined}},
-        createNextIntlPlugin: () => config => config};
+      const context = {process: {env: {NODE_ENV: nodeEnv, TAURI_BUILD: desktop ? '1' : undefined}}};
       vm.runInNewContext(runnable, context);
       assert.equal(context.config.output, desktop ? 'export' : undefined);
       assert.equal(context.config.trailingSlash, desktop ? true : undefined);

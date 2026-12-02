@@ -1,13 +1,10 @@
 ---
 name: html-shot
 description: >-
-  Use when rendering trusted HTML/SVG or a requested web page to PNG/JPEG/WebP via
-  Chromium (social cards, transparent badges, screenshots), or converting a local
-  image/SVG into favicon/PWA/desktop app-icon sets (.ico, .icns, apple-touch). HTML
-  转图片 / SVG 转 PNG / favicon / 应用图标。Do NOT use for photo retouching, AI
-  image generation, authenticated browser interaction, or desktop app packaging.
+  Render trusted HTML, SVG or web pages to PNG/JPEG/WebP, or generate favicon,
+  PWA and desktop icon sets from local artwork. HTML 转图片、网页截图、SVG 转 PNG、应用图标。
 metadata:
-  version: "1.2.17"
+  version: "1.2.18"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/html-shot
     emoji: "📸"
@@ -56,7 +53,7 @@ Render trusted HTML/SVG/URLs into PNG/JPEG/WebP or build favicon/app-icon sets u
 | Starting a transparent badge or square icon mark | Copy `badge.example.html` (480×112) or `icon.example.html` (1024×1024 master) | [templates.md](references/templates.md) |
 | Untrusted/external resources, font determinism, or capture limits | Review isolation & bounds first | [security.md](references/security.md#limits-and-errors) |
 
-Ask only when a missing choice materially affects output; otherwise default to PNG, `--dpr 1`, body capture (`--selector` for one component, `--full` for scrollable page), and the design's CSS size (for GitHub social previews: **1280×640**, **< 1 MB**). For local raster icons, verify [source requirements](references/icons.md#source-requirements) before running.
+Default to PNG at `--dpr 1`. For a fixed-size image, use body capture at the intended CSS size. To capture one component use a unique `--selector`, or use `--full` for a scrollable page. In those two modes `--width` and `--height` set the layout viewport. The component or document determines the captured size. For local raster icons, check the [source requirements](references/icons.md#source-requirements).
 
 ## 2. Prepare Runtime (Only When Needed)
 
@@ -80,7 +77,7 @@ Requires **Node ≥ 20.9** on Windows, macOS, or glibc Linux (Alpine/musl unsupp
    ```
    Use `--wait-for "#ready"` (not long arbitrary `--wait` sleeps) for client-rendered content, and `--offline` for self-contained local designs. Respect timeout/pixel-budget failures by reducing capture area or density before raising limits.
 3. **Verify exit code 0 & inspect visually + programmatically:**
-   - Open the image at delivery dimensions to verify text clipping, font/glyph fallback, contrast, padding, and 16/32px icon legibility (any file written after a resource error is a diagnostic artifact, not a deliverable).
+   - Check the exit status before opening the requested path. After a failed capture that path may still contain an earlier successful image. Inspect the reported diagnostic path for the failure, then rerender. View the successful output at delivery size to check clipping, glyphs, contrast, padding and 16/32px icon legibility.
    - Verify exact pixel dimensions, byte size, and real pixel opacity (`hasAlpha` alone does not prove transparency):
      ```bash
      node "{SKILL_DIR}/inspect.mjs" output.png

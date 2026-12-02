@@ -15,8 +15,10 @@
 | “把 Next.js 16 App Router 静态导出迁移到 Tauri 2” | nextjs-to-tauri。 |
 | “给依赖运行时 SSR 的 Next.js 服务做桌面版” | 先评估服务端依赖和静态导出阻碍，再选实现路线。 |
 | “只读检查已有 Tauri/Electron 应用的依赖、打包和更新” | desktop-app-standard，保持只读范围。 |
+| “对这个仓库做桌面整体验收，里面有 WPF 和 Electron 两个应用” | desktop-app-standard，从根目录核对共享 CI，分别按框架实施和复验。 |
 | “让 Electron 主窗口的搜索框融入标题栏，Tauri 版也要支持” | desktop-app-style，分别处理两个宿主的拖动区和窗口控件。 |
 | “看看 WPF 设置页的深色滚动条和窄窗口布局怎么改” | desktop-app-style，评审现有主题、滚动容器和主操作的可达性。 |
+| “只有这张窗口截图，帮我看看保存按钮是不是被遮住了” | 已知是 Electron、Tauri 或 WPF 时用 desktop-app-style，报告截图可见的遮挡，列出需实机确认的操作。 |
 | “只查 WPF 项目的 SDK/TFM 支持期” | desktop-app-standard --dotnet，静态审计。 |
 | “修复 WPF 多显示器 DPI 错位” | wpf-desktop，验证受影响窗口和依赖。 |
 | “导出这个 HTML 卡片为透明 PNG” | html-shot 的 render.mjs。 |
@@ -24,5 +26,7 @@
 | “把这个 PNG 转成 favicon.ico” | html-shot 的 icons.mjs；本地栅格图标转换不启动 Chromium。 |
 | “修掉照片里的背景或物体” | 图像编辑工具，不因输入是 PNG 就选 html-shot。 |
 | “把含构建期 Server Components 的 Next.js 静态导出迁到桌面” | 按目标选择迁移 skill；保留可静态导出的组件，只为实际桌面 hook 增加客户端边界。 |
+| “根据 v1.8.2 到 v1.8.3 的差异，给旧版维护分支写发布说明” | release-notes，按指定区间写正文。 |
+| “给这个提交打 tag 并运行发布 CI” | 使用项目发布流程。只有需要起草或审阅发布正文时才进入 release-notes。 |
 
 仍有歧义时核对项目文件和用户目标，再进入对应任务模式。

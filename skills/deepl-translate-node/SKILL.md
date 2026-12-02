@@ -1,14 +1,11 @@
 ---
 name: deepl-translate-node
 description: >-
-  Use when the user explicitly requests DeepL translation, or when translation
-  wording is uncertain and errors carry material consequences (ambiguous legal,
-  medical, technical terms, or official names). 用 DeepL 翻译 / 高风险歧义翻译核对。
-  Translate routine text directly unless the user requests DeepL. Only send
-  content authorized for external processing.
+  Translate with DeepL on explicit request or cross-check ambiguous wording when
+  a mistranslation has material consequences. 指定使用 DeepL 翻译，或核对高风险歧义译法。
 
 metadata:
-  version: "1.1.16"
+  version: "1.1.17"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/deepl-translate-node
     emoji: "🔤"
@@ -57,7 +54,8 @@ node "{SKILL_DIR}/translate.mjs" --target ZH-HANS --text "The plaintiff filed a 
 node "{SKILL_DIR}/translate.mjs" --source JA --target EN-US --text "持分会社"
 ```
 
-- **Flags:** `--text` / `-t` (required text string, not a file path or stdin; use `--text=...` when text starts with `--`), `--target` / `--target-lang` (required), `--source` / `--source-lang` (optional; omit to auto-detect), `--glossary` (optional).
+- Pass the text itself with `--text` or `-t`. To translate a literal flag, use an attached value such as `--text=-t` or `--text=--help`. Whitespace-only input is rejected before sending. Other text goes to DeepL with its original spacing.
+- Set `--target` / `--target-lang` to the requested language. Omit `--source` / `--source-lang` for auto-detection.
 - **Output & timeout:** Stdout outputs only the translation with paragraphs preserved; failures print `ERROR:` to stderr and exit non-zero. Requests time out at 60s (respect shorter task deadlines).
 - **Optional `--glossary 'term=translation;term=translation'`:** Performs literal, case-sensitive substring replacement on **DeepL's output** (not DeepL's Glossary API). Example: `API=接口` also rewrites `APIs`. Avoid `;` inside terms; pairs without `=` are skipped with a stderr warning.
 

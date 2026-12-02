@@ -1,14 +1,11 @@
 ---
 name: nextjs-to-tauri
 description: >-
-  Use when converting a static-exportable Next.js 16 App Router app into a Tauri 2
-  desktop app (native shell, tray, optional updater, GitHub Actions). Next.js 静态导出转
-  Tauri 2 / 打包 Next.js 为 Tauri 桌面应用。Do NOT use for maintaining an existing Tauri
-  app (use desktop-app-standard), offline Windows without WebView2 (use
-  nextjs-to-electron), or apps requiring runtime SSR/API routes.
+  Convert a static-exportable Next.js 16 App Router app to a Tauri 2 desktop shell
+  with native packaging and optional updates. 将 Next.js 静态导出迁移到 Tauri 2。
 
 metadata:
-  version: "1.1.24"
+  version: "1.1.25"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/nextjs-to-tauri
     emoji: "🦀"
@@ -31,7 +28,7 @@ Wrap a **static-exportable** Next.js 16 (App Router) app in a thin Tauri 2 nativ
 
 ## Guardrails & Scope
 
-- **Static-export gate (check first):** Only proceed if the app supports `output: "export"` without runtime SSR, API routes, or server actions (those require a separate server/sidecar design). Keep build-time Server Components and statically generated GET handlers; do **not** bulk-convert the app to `"use client"` — only desktop hooks need the client boundary ([static-export support](https://nextjs.org/docs/app/guides/static-exports#supported-features)).
+- **Static-export gate:** Confirm the desktop routes work from `output: "export"`. Keep build-time Server Components and static GET handlers. Request-time rendering, API handlers that need a running Next.js server, or Server Actions require a separate server design. Place desktop hooks inside a client component. [Static-export support](https://nextjs.org/docs/app/guides/static-exports#supported-features)
 - **Authorization & read-only mode:** Read-only assessments stop at blockers and proposed checks without writing files. Migration tasks authorize necessary local edits (`next.config.*`, `package.json`, `src-tauri/`, desktop frontend boundary, icons, `.gitignore`, workflows) while preserving unrelated web behavior; do not ask approval before every file write. Signing secrets, OS code signing, and public release actions require explicit user scope.
 - **Release-policy boundary:** The bundled workflow builds and verifies a GitHub **draft** for manual publication (`desktop-app-standard` defaults to direct auto-publication). Preserve the user's requested release policy rather than mixing the two workflows.
 - **Package manager:** Commands and `tauri-build.yml` assume Yarn Classic. For npm or pnpm, substitute lockfile install/run commands (`npm ci` / `pnpm install --frozen-lockfile`, `npm exec --no -- tauri` / `pnpm tauri`) and update `setup-node`'s `cache:` (`cache: yarn` fails without `yarn.lock`).
@@ -45,12 +42,8 @@ Wrap a **static-exportable** Next.js 16 (App Router) app in a thin Tauri 2 nativ
 
 2. **Gate static export on Tauri** in `next.config.*` using `TAURI_BUILD=1` (gotcha #1; retain existing reliable gating if present), preserving wrappers like `next-intl`:
    ```ts
-   // The NextConfig annotation is load-bearing: spreading `{ output: "export" }` into an
-   // un-annotated object literal widens output to `string`, and withNextIntl() then
-   // rejects it — `yarn build:tauri` fails type-checking before it ever builds.
+   // Keep the NextConfig annotation so wrappers receive the literal "export" type.
    import type { NextConfig } from "next";
-   import createNextIntlPlugin from "next-intl/plugin";
-   const withNextIntl = createNextIntlPlugin();
 
    const isTauri = process.env.TAURI_BUILD === "1"; // set by `yarn build:tauri`
 
@@ -63,8 +56,9 @@ Wrap a **static-exportable** Next.js 16 (App Router) app in a thin Tauri 2 nativ
      },
    };
 
-   export default withNextIntl(nextConfig);  // keep your existing wrapper(s)
+   export default nextConfig;
    ```
+   If the project already wraps its config, retain the existing export, for example `export default withNextIntl(nextConfig)` in a next-intl app.
    Add `cross-env` (`yarn add -D cross-env`) and `"build:tauri": "cross-env TAURI_BUILD=1 next build"` in `package.json` so `tauri.conf.json`'s `beforeBuildCommand` sets the flag.
 
 3. **Scaffold Tauri & icons** (JS CLI only; no local Rust needed yet):
@@ -80,7 +74,7 @@ Wrap a **static-exportable** Next.js 16 (App Router) app in a thin Tauri 2 nativ
 
 4. **Configure `src-tauri/`:** Adapt [tauri-files.md](tauri-files.md) (`tauri.conf.json` with CSP, `url`, `webviewInstallMode`, `mainBinaryName`, optional updater; `Cargo.toml`; `src/lib.rs` with single-instance registered first + tray; `capabilities/default.json`). If shipping without auto-update, apply the full [no-updater checklist](tauri-files.md#optional-updater-keep-the-layers-consistent).
 
-5. **Integrate frontend hooks (only needed features):** Adapt [frontend-integration.md](frontend-integration.md) into the project's desktop boundary (example: `src/app/desktop/`): external-link opener, optional auto-update hook (note: auto-downloads before prompting to install), and optional `next-intl` language persistence. Mount them inside one `"use client"` component under your providers (e.g. antd `<App>` / `NextIntlClientProvider`). Always switch locales via soft `router.push` and guard startup redirects with a module-level flag (gotchas #10–#11).
+5. **Integrate the selected frontend features:** The [client component](frontend-integration.md#mount-point--one-client-component-inside-your-providers) handles external links. Add the update hook only for apps that support updates (it downloads before asking to install), and add the locale hook only when the app remembers language choices. Mount each hook under the providers it actually uses. For locale-prefixed routes, switch via soft navigation and guard the startup redirect across layout remounts (gotcha #11).
 
 6. **Wire single-source versioning & release CI:** Add `src-tauri/update-version.cjs` and `"update-version"` script from [tauri-files.md](tauri-files.md#update-versioncjs), then install both workflow templates and helper scripts per [release-workflow.md](release-workflow.md).
    - **Tag as single version source:** On tag push, the template runs `npm pkg set version="${GITHUB_REF_NAME#v}"` before `update-version` so installers, embedded version, and `tagName: v__VERSION__` stay identical (never point `tagName` at `github.ref_name`, gotcha #13). If skipping injection, pushed tag must exactly equal `package.json` version.
