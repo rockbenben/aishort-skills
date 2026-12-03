@@ -162,7 +162,7 @@ jobs:
           REQUIRE_SIGNING: ${{ vars.AZURE_CLIENT_ID != '' }}
         run: |
           ./tools/package-release.ps1 -AppName Xxx -Tag $env:TAG -PublishRoot src/Xxx.App/bin/Release -Installer $env:INSTALLER -RequireSigning:($env:REQUIRE_SIGNING -eq 'true')
-          # Add -RequiredFiles for external resources/native DLLs; configure app-specific
+          # Set -NativeLibraries for in-process DLLs and -RequiredFiles for resources; configure app-specific
           # -SmokeEnvironment switches to disable shell hooks and redirect custom data paths.
       - name: Publish release
         id: upload

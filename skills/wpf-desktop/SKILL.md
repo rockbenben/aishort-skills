@@ -5,7 +5,7 @@ description: >-
   WPF 开发与升级、登录自启、窗口与托盘、多屏 DPI 排障、打包和 CI。
 
 metadata:
-  version: "1.3.48"
+  version: "1.3.49"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"

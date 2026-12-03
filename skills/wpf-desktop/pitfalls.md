@@ -584,6 +584,9 @@ RegisterHotKey(hwnd, id, modifiers | MOD_NOREPEAT, vk);
 
 2. 编写专用交互式录制控件 `HotkeyBox : Control`：通过 `PreviewKeyDown` 拦截原始 `KeyEventArgs` 并设 `e.Handled = true`；提取 `Keyboard.Modifiers` 并针对 `Key.System` 获取 `e.SystemKey`，支持按 <kbd>Esc</kbd> 取消录制、按 <kbd>Backspace</kbd>/<kbd>Delete</kbd> 清除，标准化序列化为统一格式（如 `Win+Alt+S`）。
 
+## 启用全局监听后，前台程序收到的普通输入改变
+在另一个接收窗口分别关闭、开启监听，输入同一组未绑定按键，比较最终生成的字符。例如捷克键盘的死键组合应得到相同的 Š。涉及鼠标事件补发时，让用户在补发期间按右键或中键，核对接收窗口仍收到该次点击。明确绑定并应被消费的组合，另外验其约定行为。
+
 ## 升级后已解绑的快捷键又出现，或改绑后仍触发旧动作
 
 分别加载三份旧配置。缺少绑定字段时走该版本的迁移规则，显式解绑时保留空位，已有自定义绑定时保留用户选择。另用全新配置核对出厂默认值。

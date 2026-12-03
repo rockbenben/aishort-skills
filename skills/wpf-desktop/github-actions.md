@@ -28,12 +28,13 @@ release job 依赖计划结果并检出该 SHA。将模板的 TAG 改为计划�
 将 [package-release.ps1.txt](templates/package-release.ps1.txt) 复制为 `tools/package-release.ps1`，本地和 CI 调用同一脚本，要求 PowerShell 7.4+。`.txt` 后缀用于让 skill 发布包保留脚本原文。构建 profile 和安装器后运行，例如：
 
 ```powershell
-./tools/package-release.ps1 -AppName Xxx -Tag v1.2.3 -PublishRoot src/Xxx.App/bin/Release -Installer artifacts/Xxx-v1.2.3-setup.exe -OutputDirectory artifacts/release -RequiredFiles e_sqlite3.dll
+./tools/package-release.ps1 -AppName Xxx -Tag v1.2.3 -PublishRoot src/Xxx.App/bin/Release -Installer artifacts/Xxx-v1.2.3-setup.exe -OutputDirectory artifacts/release -NativeLibraries e_sqlite3.dll
 ```
 
 | 参数／行为 | 接入要求 |
 | --- | --- |
-| `RequiredFiles` | 填实际外置资源和原生库，无此依赖时省略；脚本逐 profile 检查存在性及 exe 的 PE 架构。 |
+| `RequiredFiles` | 声明需要随包发出的普通资源、托管程序集或独立工具，按相对路径检查存在性。 |
+| `NativeLibraries` | 声明当前进程按目标架构加载的外置原生 DLL。模板在发布目录和最终解压的四款 ZIP 中核对 EXE 及这些 DLL 的 PE Machine。将最小依赖操作接入包内 smoke，例如用 SQLite 打开临时库；ARM64 原生加载在相应架构上另验。 |
 | `SmokeEnvironment`／`SmokeMarker` | 配置应用自有数据路径、禁止 Shell 集成开关及 marker 名，避免测试注册热键、启动项、右键菜单或访问真实数据。脚本已隔离 TEMP/TMP/APPDATA/LOCALAPPDATA，并使用独立解包目录。smoke 实现见[自查工具](dev-switches.md#--smokeci-里防-xaml-错误带到发版)。 |
 | ZIP 与摘要 | 收录干净 publish 目录的文件和子目录，保留资源及原生库，排除调试文件与开发数据。`SHA256SUMS.txt` 使用 LF；摘要和上传来自同一明确资产列表，`fail_on_unmatched_files: true` 使缺资产失败。 |
 

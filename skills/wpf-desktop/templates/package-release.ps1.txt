@@ -7,12 +7,34 @@ param(
     [Parameter(Mandatory)][string]$PublishRoot,
     [Parameter(Mandatory)][string]$Installer,
     [string]$OutputDirectory = '.',
-    [string[]]$RequiredFiles = @(), # e.g. e_sqlite3.dll and resources/defaults.json
+    [string[]]$RequiredFiles = @(), # e.g. resources/defaults.json
     [hashtable]$SmokeEnvironment = @{}, # app-specific data / shell-integration overrides
     [string]$SmokeMarker = 'xxx-smoke.txt',
-    [switch]$RequireSigning
+    [switch]$RequireSigning,
+    [string[]]$NativeLibraries = @() # in-process DLLs, e.g. e_sqlite3.dll
 )
 $ErrorActionPreference = 'Stop'
+function Test-PackageFiles([string]$Directory, [string]$Arch) {
+    $native = @("$AppName.exe") + $NativeLibraries
+    $prefix = [IO.Path]::GetFullPath($Directory) + [IO.Path]::DirectorySeparatorChar
+    foreach ($relative in ($native + $RequiredFiles | Select-Object -Unique)) {
+        $file = [IO.Path]::GetFullPath((Join-Path $Directory $relative))
+        if (-not $file.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { throw "Required file outside profile: $relative" }
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing published file: $file" }
+        if ($relative -notin $native) { continue }
+        $stream = [IO.File]::OpenRead($file)
+        try {
+            $reader = [IO.BinaryReader]::new($stream)
+            if ($reader.ReadUInt16() -ne 0x5a4d) { throw "Invalid PE: $file" }
+            $stream.Position = 0x3c
+            $stream.Position = $reader.ReadInt32()
+            if ($reader.ReadUInt32() -ne 0x4550) { throw "Invalid PE signature: $file" }
+            $expected = if ($Arch -eq 'x64') { 0x8664 } else { 0xaa64 }
+            if ($reader.ReadUInt16() -ne $expected) { throw "Wrong PE architecture ($Arch): $file" }
+        } finally { $stream.Dispose() }
+    }
+}
+
 $PublishRoot = (Resolve-Path -LiteralPath $PublishRoot).Path
 $Installer = (Resolve-Path -LiteralPath $Installer).Path
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
@@ -27,25 +49,8 @@ $forms = '', '-needs-dotnet10'
 foreach ($arch in 'x64', 'arm64') {
     foreach ($form in $forms) {
         $directory = Join-Path $PublishRoot "publish-$arch$form"
-        $exe = Join-Path $directory "$AppName.exe"
-        foreach ($relative in @("$AppName.exe") + $RequiredFiles) {
-            $file = [IO.Path]::GetFullPath((Join-Path $directory $relative))
-            if (-not $file.StartsWith([IO.Path]::GetFullPath($directory) + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw "Required file outside profile: $relative" }
-            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing published file: $file" }
-        }
-        $stream = [IO.File]::OpenRead($exe)
-        try {
-            $reader = [IO.BinaryReader]::new($stream)
-            if ($reader.ReadUInt16() -ne 0x5a4d) { throw "Invalid PE: $exe" }
-            $stream.Position = 0x3c
-            $offset = $reader.ReadInt32()
-            $stream.Position = $offset
-            if ($reader.ReadUInt32() -ne 0x4550) { throw "Invalid PE signature: $exe" }
-            $machine = $reader.ReadUInt16()
-            $expected = if ($arch -eq 'x64') { 0x8664 } else { 0xaa64 }
-            if ($machine -ne $expected) { throw "Wrong PE architecture: $exe" }
-        } finally { $stream.Dispose() }
-        $executables += $exe
+        Test-PackageFiles $directory $arch
+        $executables += Join-Path $directory "$AppName.exe"
     }
 }
 # Check the exact four applications and installer before packing or hashing.
@@ -65,13 +70,15 @@ foreach ($arch in 'x64', 'arm64') {
                 Copy-Item -Destination $stage -Recurse -Force
             tar -a -c -f $zip -C $stage .
             if ($LASTEXITCODE) { throw "Archive failed: $zip" }
+            $unpacked = Join-Path $sandbox "verify-$arch$form"
+            New-Item -ItemType Directory -Path $unpacked -Force | Out-Null
+            tar -x -f $zip -C $unpacked
+            if ($LASTEXITCODE) { throw "Unpack failed: $zip" }
+            Test-PackageFiles $unpacked $arch
             if ($arch -eq 'x64') {
-                $unpacked = Join-Path $sandbox "verify-$arch$form"
                 $temp = Join-Path $sandbox 'temp'
                 $data = Join-Path $sandbox 'data'
-                New-Item -ItemType Directory -Path $unpacked,$temp,$data -Force | Out-Null
-                tar -x -f $zip -C $unpacked
-                if ($LASTEXITCODE) { throw "Unpack failed: $zip" }
+                New-Item -ItemType Directory -Path $temp,$data -Force | Out-Null
                 # Process-local overrides prevent touching real settings or sharing smoke markers.
                 $environment = @{} + $SmokeEnvironment
                 $environment.TEMP = $temp; $environment.TMP = $temp

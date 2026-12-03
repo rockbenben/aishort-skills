@@ -23,7 +23,7 @@
 - 默认覆盖全部 6 个目标。runner 不可用（如私有仓库没有 arm runner）时用交叉编译或在 policy 中声明偏离，不静默缩减。
 - Linux 构建用 ubuntu-22.04（较旧 glibc，兼容面更广）；只有依赖要求时才升级。
 - 安装包是正式产物；portable 只是便利。updater 指向的必须是可被替换的安装产物。
-- **安装包界面语言。** 安装和卸载向导默认使用英文。用户或项目明确指定其他语言时，两个向导和自定义文案均遵循该约定。保留单一语言并关闭语言选择器。Tauri 在 `bundle.windows.nsis.languages` 指定打包器语言名（默认 `["English"]`），electron-builder 用 `nsis.installerLanguages`（默认 `["en_US"]`），两者都设 `displayLanguageSelector: false`。Electron 项目明确要求简体中文时，在应用根目录的 `.desktop-policy.json` 声明 `"installerLanguage": {"electron": "zh_CN"}`，配置检查和发布门禁均按该值核验。从实际产物打开安装和卸载向导，检查自定义页面、按钮和提示。系统和应用的界面语言可以独立切换。[Tauri 配置](https://v2.tauri.app/reference/config/#nsisconfig)、[electron-builder NSIS 配置](https://www.electron.build/docs/api/app-builder-lib.interface.nsisoptions/)
+- **安装包界面语言。** 安装和卸载向导默认使用英文。用户或项目明确指定其他语言时，两个向导和自定义文案均遵循该约定。保留单一语言并关闭语言选择器。Tauri 在 `bundle.windows.nsis.languages` 指定打包器语言名（默认 `["English"]`），electron-builder 用 `nsis.installerLanguages`（默认 `["en_US"]`），两者都设 `displayLanguageSelector: false`。Electron 项目明确要求简体中文时，在应用根目录的 `.desktop-policy.json` 声明 `"installerLanguage": {"electron": "zh_CN"}`，配置检查和发布门禁均按该值核验。先确认安装器遇到已有安装时会显示向导还是直接升级。只需预览且启动可能触发升级或卸载时，在可还原的系统环境中打开实际产物，分别核对首次安装和已有安装的路径、自定义页面、按钮和提示。应用的临时数据目录无法隔离安装目录和注册表。系统和应用的界面语言可以独立切换。[Tauri 配置](https://v2.tauri.app/reference/config/#nsisconfig)、[electron-builder NSIS 配置](https://www.electron.build/docs/api/app-builder-lib.interface.nsisoptions/)
 - Electron Forge 与商店渠道按 [实际包型与更新协议](electron.md#选择打包和更新协议) 验收。
 
 ## 工具链

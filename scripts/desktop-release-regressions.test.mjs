@@ -192,6 +192,8 @@ test('WPF package step preserves external resources and runs the unpacked progra
         const target = path.join(root, `src/Xxx.App/bin/Release/publish-${arch}${form}`);
         fs.cpSync(fixture, target, {recursive: true});
         if (arch === 'arm64') fs.copyFileSync(path.join(root, 'arm-fixture/Xxx.exe'), path.join(target, 'Xxx.exe'));
+        // Use real apphost PE headers as Machine fixtures; the smoke program uses managed resources.
+        fs.copyFileSync(path.join(target, 'Xxx.exe'), path.join(target, 'required-native.dll'));
       }
     }
     const packageStep = workflow.jobs.release.steps.find(step => step.id === 'package');
@@ -199,7 +201,7 @@ test('WPF package step preserves external resources and runs the unpacked progra
     fs.copyFileSync('skills/wpf-desktop/templates/package-release.ps1.txt', path.join(root, 'tools/package-release.ps1'));
     fs.copyFileSync(path.join(fixture, 'Xxx.exe'), path.join(root, 'Xxx-v1.2.3-setup.exe'));
     fs.writeFileSync(path.join(root, 'unrelated.zip'), 'not a release asset');
-    fs.writeFileSync(path.join(root, 'package.ps1'), '$ErrorActionPreference = "Stop"\n' + packageStep.run.replace('-RequireSigning:', `-SmokeMarker '${markerName}' -RequireSigning:`));
+    fs.writeFileSync(path.join(root, 'package.ps1'), '$ErrorActionPreference = "Stop"\n' + packageStep.run.replace('-RequireSigning:', `-SmokeMarker '${markerName}' -NativeLibraries required-native.dll -RequiredFiles Xxx.dll -RequireSigning:`));
     const env = {...workflow.env, TAG: 'v1.2.3', INSTALLER: path.join(root, 'Xxx-v1.2.3-setup.exe'), RUNNER_TEMP: path.join(root, 'runner'), GITHUB_OUTPUT: path.join(root, 'outputs'), SMOKE_LOG: path.join(root, 'smokes')};
     fs.mkdirSync(env.RUNNER_TEMP);
     const packaged = run('pwsh', ['-NoProfile', '-File', 'package.ps1'], env);
@@ -244,6 +246,12 @@ test('WPF package step preserves external resources and runs the unpacked progra
     assert.notEqual(wrongArch.status, 0);
     assert.match(wrongArch.stdout + wrongArch.stderr, /Wrong PE architecture/);
     fs.writeFileSync(armExe, armBytes);
+    const armLibrary = path.join(path.dirname(armExe), 'required-native.dll');
+    fs.copyFileSync(path.join(fixture, 'Xxx.exe'), armLibrary);
+    const wrongLibrary = run('pwsh', ['-NoProfile', '-File', 'package.ps1'], env);
+    assert.notEqual(wrongLibrary.status, 0);
+    assert.match(wrongLibrary.stdout + wrongLibrary.stderr, /Wrong PE architecture[\s\S]*required-native\.dll/);
+    fs.writeFileSync(armLibrary, armBytes);
     const missingNative = run('pwsh', ['-NoProfile', '-File', 'tools/package-release.ps1', '-AppName', 'Xxx', '-Tag', 'v1.2.3',
       '-PublishRoot', 'src/Xxx.App/bin/Release', '-Installer', env.INSTALLER, '-RequiredFiles', 'e_sqlite3.dll'], env);
     assert.notEqual(missingNative.status, 0);
