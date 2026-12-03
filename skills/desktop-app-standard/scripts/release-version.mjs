@@ -2,7 +2,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
 
 const number = '(?:0|[1-9][0-9]*)';
 const identifier = `(?:${number}|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)`;
@@ -76,4 +75,6 @@ function main() {
   } else throw new Error('Expected resolve or apply and the application stack');
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+const isMain = import.meta.main ?? (process.argv[1] && fs.existsSync(process.argv[1])
+  && fs.realpathSync(process.argv[1]) === fs.realpathSync(import.meta.filename));
+if (isMain) main();

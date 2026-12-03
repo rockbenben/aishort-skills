@@ -10,7 +10,7 @@
 
 已接受的审计偏离只影响报告。发布时需按实际支持范围适配并验证相应门禁。
 
-默认做法统一由本文说明，policy 仅保留脚本读取的平台和偏离，不复制发布流程或签名规则。无需为每个项目创建 policy；确需记录取舍时再复制 [policy 模板](../templates/desktop-policy.example.json)，保留空的 `deviations`。有实际决定后再添加条目，例如限制平台时填写 `{"rule":"platforms","value":["windows-x64"],"reason":"首发仅支持 Windows x64","revisitWhen":"完成 ARM64 安装验收"}`；接受某个发现时用它的 id 作为 `rule`。
+项目需要声明安装器语言、平台范围或审计偏离时，可使用应用根目录的 [`.desktop-policy.json` 模板](../templates/desktop-policy.example.json)。限制平台可在 `deviations` 中填写 `{"rule":"platforms","value":["windows-x64"],"reason":"首发仅支持 Windows x64","revisitWhen":"完成 ARM64 安装验收"}`。接受某个发现时用它的 id 作为 `rule`。
 
 ## 平台与产物
 
@@ -23,7 +23,7 @@
 - 默认覆盖全部 6 个目标。runner 不可用（如私有仓库没有 arm runner）时用交叉编译或在 policy 中声明偏离，不静默缩减。
 - Linux 构建用 ubuntu-22.04（较旧 glibc，兼容面更广）；只有依赖要求时才升级。
 - 安装包是正式产物；portable 只是便利。updater 指向的必须是可被替换的安装产物。
-- **安装包界面语言**：安装和卸载向导统一英文，自定义页面、按钮与提示文案也使用英文。语言列表仅保留英文并关闭语言选择器，避免随系统或应用语言切换。Tauri 在 `bundle.windows.nsis` 设置 `"languages": ["English"]`、`"displayLanguageSelector": false`；electron-builder 在 `nsis` 设置 `"installerLanguages": ["en_US"]`、`"displayLanguageSelector": false`。已有自定义 NSIS 脚本或 hook 时，同步核对实际生效的语言及文案。发布验收在中文 Windows 上运行安装和卸载向导，确认均为英文。[Tauri 配置](https://v2.tauri.app/reference/config/#nsisconfig)、[electron-builder NSIS 配置](https://www.electron.build/docs/api/app-builder-lib.interface.nsisoptions/)
+- **安装包界面语言。** 安装和卸载向导默认使用英文。用户或项目明确指定其他语言时，两个向导和自定义文案均遵循该约定。保留单一语言并关闭语言选择器。Tauri 在 `bundle.windows.nsis.languages` 指定打包器语言名（默认 `["English"]`），electron-builder 用 `nsis.installerLanguages`（默认 `["en_US"]`），两者都设 `displayLanguageSelector: false`。Electron 项目明确要求简体中文时，在应用根目录的 `.desktop-policy.json` 声明 `"installerLanguage": {"electron": "zh_CN"}`，配置检查和发布门禁均按该值核验。从实际产物打开安装和卸载向导，检查自定义页面、按钮和提示。系统和应用的界面语言可以独立切换。[Tauri 配置](https://v2.tauri.app/reference/config/#nsisconfig)、[electron-builder NSIS 配置](https://www.electron.build/docs/api/app-builder-lib.interface.nsisoptions/)
 - Electron Forge 与商店渠道按 [实际包型与更新协议](electron.md#选择打包和更新协议) 验收。
 
 ## 工具链

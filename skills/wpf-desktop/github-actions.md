@@ -44,7 +44,7 @@ release job 依赖计划结果并检出该 SHA。将模板的 TAG 改为计划�
 | 脚本回归 | 用临时目录调用同一打包入口，覆盖缺安装器、缺外置资源、架构错误和已要求签名却签名无效；安装器编译覆盖带空格路径。控制台夹具只证明打包与进程启动。 |
 | 发布包运行 | 从独立解包目录运行 x64 自包含／框架依赖包，smoke 实际读取资源并完成 WPF 窗口布局。ARM64 用可用 runner／设备验证启动、原生库与更新；交叉构建和 PE 检查不算设备运行，缺环境记为待验。 |
 | GitHub 送达 | 检查 PR 门禁和同一 tag 的 release run，沿 needs 追踪测试、构建、签名、打包与上传。公开后从干净目录下载实际资产，与本次构建清单、SHA256、所选架构及 latest／下载入口核对，并按上行复验下载包。 |
-| 安装与更新 | 按[安装器配置](project-setup.md#inno-setup-6-最佳实践配置要点)核验英文安装／卸载向导，再执行下文升级卸载或应用内更新检查。 |
+| 安装与更新 | 按[项目约定的向导语言](project-setup.md#inno-setup-6-最佳实践配置要点)核验安装和卸载，再执行下文升级卸载或应用内更新检查。 |
 
 交付记录区分本地检查、hosted runner 与设备运行，注明 release run、所选包和待验项。
 
@@ -90,4 +90,4 @@ Release Action 使用 `make_latest: legacy`，按 GitHub 版本规则判断 late
 
 下载与缓存可采用 [UpdatePackage.cs](templates/UpdatePackage.cs)：按 `ProcessArchitecture` 精确选择自包含 ZIP，以架构和版本隔离缓存，拒绝未知架构及非法版本。模板只负责选包和路径，不联网、验签、提取或替换；接入层在解包前校验 SHA256，成功提取后才标记缓存完成，并处理失败清理与重试。中断、并发及缓存复用故障见 [pitfalls.md](pitfalls.md#更新缓存里有-exe却可能是上次中断留下的半成品)。
 
-静态候选可用 `desktop-app-standard` 的 `audit.mjs <repo> --dotnet --ci-only` 检查 SDK、已知缓存、打包和英文安装器漂移；它不能替代以上运行与交付验收。
+使用 `desktop-app-standard` 的 `audit.mjs <应用目录> --dotnet --ci-only` 可检查 SDK、已知缓存、打包和安装器语言配置，再以上述运行与交付验收核对实际行为。

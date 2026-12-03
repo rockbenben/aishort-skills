@@ -229,8 +229,8 @@ arm64 两份是上面两份的复制，只改两行：
    仅清理安装器管理的文件、确认可丢弃的缓存和本应用注册的 Shell 关联。用户文件与配置按产品约定保留；旧版升级再卸载也需验证，见 [卸载日志](github-actions.md#修了卸载规则旧版升级后仍会删除用户文件)。
 5. **安装包图标绑定与旧指令规避**：
    `UninstallIconFile` 自 Inno Setup 5.0.0 起已废弃。安装器用 `SetupIconFile=app.ico`，系统卸载列表用 `UninstallDisplayIcon={app}\Xxx.exe`，快捷方式在 `[Icons]` 中指定图标；这三种用途分别配置。[旧指令](https://jrsoftware.org/ishelp/topic_setup_uninstalliconfile.htm)、[卸载列表图标](https://jrsoftware.org/ishelp/topic_setup_uninstalldisplayicon.htm)
-6. **安装与卸载界面统一英文**：
-   在现有 `.iss` 对应节中合并以下配置，`[Languages]` 仅保留英文：
+6. **安装与卸载向导使用项目指定的语言，默认英文。** 用户或项目明确约定其他语言时，选择对应的 Inno 消息文件。英文默认配置如下。
+   将示例合并到现有 `.iss` 的对应节。
    ```ini
    [Setup]
    ShowLanguageDialog=no
@@ -238,7 +238,7 @@ arm64 两份是上面两份的复制，只改两行：
    [Languages]
    Name: "english"; MessagesFile: "compiler:Default.isl"
    ```
-   自定义页面、任务选项、按钮、`[Messages]` / `[CustomMessages]` 和代码弹窗也使用英文，不随系统或应用语言切换。生成安装包后，在中文 Windows 上检查安装及卸载向导均为英文。[Inno Setup 语言配置](https://jrsoftware.org/ishelp/topic_languagessection.htm)
+   指定其他语言时，将唯一语言项的 `Name` 和 `MessagesFile` 改为项目实际使用的名称与文件，保留 `ShowLanguageDialog=no`。使用共享静态审计时，在应用根目录的 `.desktop-policy.json` 中将 `installerLanguage.innoMessagesFile` 设为预期的 `MessagesFile` 值。生成安装包后运行安装和卸载向导，核对自定义页面、任务选项、按钮、`[Messages]`、`[CustomMessages]` 和代码弹窗均使用约定语言。[Inno Setup 语言配置](https://jrsoftware.org/ishelp/topic_languagessection.htm)
 
 CI 记录实际 ISCC.exe 路径和编译横幅，版本目标与升级要求见[依赖升级](upgrade-dependencies.md#对齐技能指定的大版本)。[Inno Setup 编译器参数](https://jrsoftware.org/ishelp/topic_compilercmdline.htm)
 

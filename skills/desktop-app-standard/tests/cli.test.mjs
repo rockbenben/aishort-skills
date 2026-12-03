@@ -40,6 +40,33 @@ test('CLI reports WPF update caching and release source regressions alongside CI
   } finally { fs.rmSync(root, {recursive: true, force: true}); }
 });
 
+test('audit applies the declared Electron and Inno languages and reports drift', t => {
+  const root = temp();
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const messagesFile = 'resources\\ChineseSimplified.isl';
+  const pkg = {build: {nsis: {installerLanguages: ['zh_CN'], displayLanguageSelector: false}}};
+  const inno = `[Setup]\nShowLanguageDialog=no\n[Languages]\nName: "zh"; MessagesFile: "${messagesFile}"\n`;
+  write(root, 'package.json', pkg);
+  write(root, 'app.iss', inno);
+  const drift = () => {
+    const result = run('audit.mjs', [root, '--ci-only', '--offline', '--json']);
+    assert.equal(result.status, 2, result.stderr);
+    return JSON.parse(result.stdout).ciFindings.filter(f => f.id === 'installer-ui-language' && !f.accepted).map(f => f.file).sort();
+  };
+  assert.deepEqual(drift(), ['app.iss', 'package.json']);
+  write(root, '.desktop-policy.json', {installerLanguage: {electron: 'zh_CN', innoMessagesFile: messagesFile},
+    deviations: [{rule: 'installer-ui-language', reason: 'Legacy waiver', revisitWhen: 'Next release'}]});
+  assert.deepEqual(drift(), []);
+  pkg.build.nsis.installerLanguages = ['en_US'];
+  write(root, 'package.json', pkg);
+  write(root, 'app.iss', inno.replace(messagesFile, 'compiler:Default.isl'));
+  assert.deepEqual(drift(), ['app.iss', 'package.json']);
+  write(root, 'app.iss', inno);
+  write(root, '.desktop-policy.json', {installerLanguage: {electron: 'zh_CN'},
+    deviations: [{rule: 'installer-ui-language', reason: 'Legacy waiver', revisitWhen: 'Next release'}]});
+  assert.deepEqual(drift(), ['package.json']);
+});
+
 test('multiple Tauri apps keep updater settings, workflow steps and findings separate', () => {
   const root = temp();
   assert.equal(path.dirname(root), path.resolve(os.tmpdir()));

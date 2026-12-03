@@ -5,7 +5,7 @@ description: >-
   支持 WPF、Electron、Tauri 的“桌面整体验收”，以及 .NET SDK/TFM 静态审计。
 
 metadata:
-  version: "0.9.39"
+  version: "0.9.40"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"

@@ -97,7 +97,7 @@ audit.mjs 在线模式还会按 Node 官方 release schedule 检查工具链 pin
 | `release-manifest-inventory` | 从实际 manifests 枚举会漏掉整份缺失清单。改由必需平台清单驱动校验，验证版本、载体和摘要。 |
 | `release-digest-skipped` | 缺 digest 的发布资产被过滤后可能仍成功。缺有效 SHA256 应失败，不能从校验和中悄悄省略。 |
 | `release-checksum-inventory` | 本地发布脚本对 artifacts 中所有 ZIP 计算摘要，可能混入无关/旧文件。摘要与上传使用本次显式清单。 |
-| `installer-ui-language` | 检查 JSON/YAML NSIS 及 Inno 的单一英文配置。动态继承、覆盖及自定义文案需要回查实际结果。 |
+| `installer-ui-language` | 按[安装器语言约定](house-style.md#平台与产物)检查单一语言和已关闭的选择器。Electron 使用 `installerLanguage.electron`，Inno 使用与项目脚本对应的 `installerLanguage.innoMessagesFile`。省略相应字段时使用英文默认值。 |
 
 源文件项由 delivery-checks.mjs 读取 C#、发布脚本与安装器配置生成候选，随 audit.mjs 的 ciFindings 输出。规则只识别已知写法，未命中不代表更新与发布已经正确；发布模板的真实资产验证和设备验收继续执行。静态审计不加载应用依赖，YAML 配置标为 `notice` / `unknown`，不据排版判定语言错误。`--installer` 在应用构建环境中复用已安装的 YAML 解析器；包含继承或 hook 的项目先导出/核对实际合并的 builder JSON，不能用无关文件替代。
 

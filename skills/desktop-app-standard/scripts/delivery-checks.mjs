@@ -2,9 +2,27 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {createRequire} from 'node:module';
-import {fileURLToPath} from 'node:url';
 
-export function assertNsisEnglish(file, text) {
+const defaultLanguage = Object.freeze({electron: 'en_US', innoMessagesFile: 'compiler:Default.isl'});
+
+export function installerLanguage(policy) {
+  const settings = policy?.installerLanguage;
+  if (settings === undefined) return defaultLanguage;
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings))
+    throw new Error('installerLanguage must be an object with electron or innoMessagesFile');
+  for (const [key, value] of Object.entries(settings)) {
+    if (!Object.hasOwn(defaultLanguage, key) || typeof value !== 'string' || !value.trim())
+      throw new Error(`Invalid installerLanguage setting: ${key}`);
+  }
+  return {...defaultLanguage, ...settings};
+}
+
+function matchesNsisLanguage(nsis, expected) {
+  return Array.isArray(nsis?.installerLanguages) && nsis.installerLanguages.length === 1
+    && nsis.installerLanguages[0] === expected && nsis.displayLanguageSelector === false;
+}
+
+export function assertNsisLanguage(file, text, expected = defaultLanguage.electron) {
   let options;
   if (/\.json$/.test(file)) {
     const data = JSON.parse(text);
@@ -30,10 +48,13 @@ export function assertNsisEnglish(file, text) {
       ? yaml.CORE_SCHEMA.withTags([yaml.mergeTag]) : yaml.DEFAULT_SCHEMA;
     options = yaml.load(text, {schema})?.nsis;
   }
-  if (JSON.stringify(options?.installerLanguages) !== '["en_US"]' || options?.displayLanguageSelector !== false)
-    throw new Error('NSIS requires installerLanguages: [en_US] and displayLanguageSelector: false in the effective builder config');
+  if (!matchesNsisLanguage(options, expected))
+    throw new Error(`NSIS requires installerLanguages: [${expected}] and displayLanguageSelector: false in the effective builder config`);
 }
-export function deliveryFindings(files) {
+// Keep the English-only API for existing importers.
+export function assertNsisEnglish(file, text) { assertNsisLanguage(file, text); }
+
+export function deliveryFindings(files, language = defaultLanguage) {
   const findings = [];
   for (const {file, text} of files) {
     if (/(^|\/)(?:tests?|fixtures|node_modules)\//i.test(file)) continue;
@@ -68,9 +89,10 @@ export function deliveryFindings(files) {
       const code = text.replace(/^\s*;.*$/gm, '');
       const languages = /^\[Languages\]\s*\n([\s\S]*?)(?=^\[|$(?![\s\S]))/mi.exec(code)?.[1] ?? '';
       const entries = languages.split(/\r?\n/).filter(line => /^\s*Name:/i.test(line));
-      if (entries.length !== 1 || !/MessagesFile:\s*"compiler:Default\.isl"/i.test(entries[0] ?? '') || !/^ShowLanguageDialog\s*=\s*no\s*$/mi.test(code))
-        add('installer-ui-language', null, 'Inno 安装/卸载语言未显式固定为单一英文。',
-          '仅保留 compiler:Default.isl 并设置 ShowLanguageDialog=no；自定义消息和实际两个向导仍需检查。');
+      const messagesFile = /(?:^|;)\s*MessagesFile:\s*"([^"]+)"/i.exec(entries[0] ?? '')?.[1];
+      if (entries.length !== 1 || messagesFile?.toLowerCase() !== language.innoMessagesFile.toLowerCase() || !/^ShowLanguageDialog\s*=\s*no\s*$/mi.test(code))
+        add('installer-ui-language', null, 'Inno 安装与卸载向导的配置与预期语言不符。',
+          `仅保留 ${language.innoMessagesFile} 并设置 ShowLanguageDialog=no，核对两个向导和自定义消息。`);
     }
     if (/(^|\/)package\.json$/.test(file) || /electron-builder\.(?:json|json5|ya?ml)$/.test(file)) {
       let config;
@@ -78,8 +100,9 @@ export function deliveryFindings(files) {
       const targets = config?.win?.target;
       const usesNsis = config?.nsis || (config?.win && (!targets || (Array.isArray(targets) ? targets : [targets]).some(target => /^(?:nsis|nsis-web)$/.test(typeof target === 'string' ? target : target?.target))));
       if (config && usesNsis) {
-        if (JSON.stringify(config.nsis?.installerLanguages) !== '["en_US"]' || config.nsis?.displayLanguageSelector !== false)
-          add('installer-ui-language', null, 'Electron NSIS 安装/卸载语言未固定英文。', '配置 nsis.installerLanguages: [en_US] 和 displayLanguageSelector: false，并在 tag 校验中运行配置检查。');
+        if (!matchesNsisLanguage(config.nsis, language.electron))
+          add('installer-ui-language', null, 'Electron NSIS 安装与卸载向导的配置与预期语言不符。',
+            `配置 nsis.installerLanguages: [${language.electron}] 和 displayLanguageSelector: false，并在 tag 校验中运行配置检查。`);
       } else if (/electron-builder\.ya?ml$/.test(file) && /^\s*(?:nsis|win):/m.test(text)) {
         // Static audits never load application dependencies or guess YAML semantics.
         findings.push({id: 'installer-config-unverified', file, line: null, severity: 'notice', confidence: 'unknown',
@@ -91,9 +114,16 @@ export function deliveryFindings(files) {
   return findings;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+const isMain = import.meta.main ?? (process.argv[1] && fs.existsSync(process.argv[1])
+  && fs.realpathSync(process.argv[1]) === fs.realpathSync(import.meta.filename));
+if (isMain) {
   try {
-    if (process.argv[2] !== '--installer' || !process.argv[3]) throw new Error('Usage: delivery-checks.mjs --installer <effective-builder.json|electron-builder.yml|package.json>');
-    assertNsisEnglish(process.argv[3], fs.readFileSync(process.argv[3], 'utf8'));
+    const [option, file, policyOption, policyFile, ...extra] = process.argv.slice(2);
+    if (option !== '--installer' || !file || extra.length || (policyOption !== undefined && (policyOption !== '--policy' || !policyFile)))
+      throw new Error('Usage: delivery-checks.mjs --installer <builder config> [--policy <desktop policy JSON>]');
+    const policyPath = policyFile ?? '.desktop-policy.json';
+    const usePolicy = policyFile !== undefined || fs.existsSync(policyPath);
+    const policy = usePolicy ? JSON.parse(fs.readFileSync(policyPath, 'utf8')) : {};
+    assertNsisLanguage(file, fs.readFileSync(file, 'utf8'), installerLanguage(policy).electron);
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

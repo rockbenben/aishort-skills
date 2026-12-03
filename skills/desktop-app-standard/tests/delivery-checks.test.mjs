@@ -9,6 +9,57 @@ import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 
 const ids = (file, text) => deliveryFindings([{file, text}]).map(item => item.id);
+test('installed release CLIs run through a directory link and stay inert when imported', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'installed-skill-'));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const source = fileURLToPath(new URL('../scripts/', import.meta.url));
+  const linked = path.join(root, 'scripts');
+  fs.symlinkSync(source, linked, process.platform === 'win32' ? 'junction' : 'dir');
+  const config = path.join(root, 'electron-builder.json');
+  fs.writeFileSync(config, JSON.stringify({nsis: {installerLanguages: ['en_US'], displayLanguageSelector: false}}));
+  for (const scripts of [source, linked]) {
+    const run = (name, ...args) => spawnSync(process.execPath, [path.join(scripts, name), ...args], {cwd: root, encoding: 'utf8'});
+    assert.equal(run('delivery-checks.mjs', '--installer', config).status, 0);
+    const missing = run('delivery-checks.mjs', '--installer', config + '.missing');
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /ENOENT/);
+    const assets = run('release-assets.mjs', 'ready', config + '.missing', config);
+    assert.equal(assets.status, 1);
+    assert.match(assets.stderr, /ENOENT/);
+    const version = run('release-version.mjs', 'unknown');
+    assert.equal(version.status, 1);
+    assert.match(version.stderr, /Expected resolve or apply/);
+  }
+  const imports = ['delivery-checks', 'release-assets', 'release-version'].map(name => `import './scripts/${name}.mjs';`);
+  const imported = spawnSync(process.execPath, ['--input-type=module', '-e', imports.join('\n')], {cwd: root, encoding: 'utf8'});
+  assert.equal(imported.status, 0, imported.stderr);
+});
+
+test('installer gate reads the project language independently of the builder config', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'installer-policy-'));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const script = fileURLToPath(new URL('../scripts/delivery-checks.mjs', import.meta.url));
+  const config = path.join(root, 'electron-builder.json');
+  const policy = path.join(root, '.desktop-policy.json');
+  const run = (...args) => spawnSync(process.execPath, [script, '--installer', config, ...args], {cwd: root, encoding: 'utf8'});
+  const setLanguages = (languages, selector = false) => fs.writeFileSync(config, JSON.stringify({nsis: {installerLanguages: languages, displayLanguageSelector: selector}}));
+  setLanguages(['zh_CN']);
+  assert.equal(run().status, 1);
+  fs.writeFileSync(policy, JSON.stringify({installerLanguage: {electron: 'zh_CN'}}));
+  assert.equal(run().status, 0);
+  setLanguages(['en_US']);
+  assert.equal(run().status, 1);
+  setLanguages(['zh_CN', 'en_US']);
+  assert.equal(run().status, 1);
+  setLanguages(['zh_CN'], true);
+  assert.equal(run().status, 1);
+  fs.renameSync(policy, path.join(root, 'custom.json'));
+  setLanguages(['zh_CN']);
+  assert.equal(run('--policy', 'custom.json').status, 0);
+  assert.equal(run('--policy', 'missing.json').status, 1);
+  fs.writeFileSync(policy, JSON.stringify({installerLanguage: {electron: []}}));
+  assert.match(run().stderr, /Invalid installerLanguage/);
+});
 test('the installer gate CLI succeeds on explicit English and fails closed on a missing config', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'installer-gate-'));
   const script = fileURLToPath(new URL('../scripts/delivery-checks.mjs', import.meta.url));

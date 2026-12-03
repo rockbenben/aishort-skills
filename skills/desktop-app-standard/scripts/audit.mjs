@@ -2,7 +2,7 @@
 // Read-only fact collector for Tauri / Electron apps.
 // Reads project files and upstream metadata. Only --out writes a report.
 import fs from 'node:fs';
-import { deliveryFindings } from './delivery-checks.mjs';
+import { deliveryFindings, installerLanguage } from './delivery-checks.mjs';
 import path from 'node:path';
 import { TOOL_VERSION, exact, compare, stableMax, walk, read, cargoPackages, workflowHints, usageHints, requestJson, releaseHistory,
   LOCKFILES, parseYarnLock, parsePnpmLock, parseBunLock, resolveFromLock, electronSupportedMajors, nodeSupportFacts, classifyNotes,
@@ -195,10 +195,14 @@ for (const app of applications) {
 }
 const electronMajor = (() => { const v = report.inventory.find(x => x.name === 'electron' && x.resolved)?.resolved; return v ? Number(v.split('.')[0]) : null; })();
 let platforms = ['windows', 'macos', 'linux'];
+let language = installerLanguage();
+let declaredLanguage = {};
 const policyNotes = [], acceptedRules = new Map();
 const osOf = list => [...new Set(list.map(p => String(p).split('-')[0].replace(/^win$/, 'windows').replace(/^mac$|^darwin$/, 'macos')))];
 if (scan.files.includes('.desktop-policy.json')) {
   const pol = parseJson('.desktop-policy.json');
+  try { language = installerLanguage(pol); } catch (error) { die(error.message); }
+  declaredLanguage = pol?.installerLanguage ?? {};
   // House style is the default; only a documented deviation (reason + revisitWhen) narrows it.
   const dev = Array.isArray(pol?.deviations) ? pol.deviations.find(d => d?.rule === 'platforms' && Array.isArray(d.value)) : null;
   const documented = d => [d.reason, d.revisitWhen].every(v => typeof v === 'string' && v.trim().length > 0);
@@ -279,7 +283,7 @@ if (isTauri || hasElectron || dotnet) {
 report.ciFindings.push(...policyNotes);
 report.ciFindings.push(...deliveryFindings(scan.files
   .filter(file => /\.cs$|\.iss$|(?:release|publish)[^/]*\.(?:[cm]?js|ps1)$|(?:^|\/)package\.json$|electron-builder\.(?:json5?|ya?ml)$/.test(file))
-  .map(file => ({file, text: text(file) ?? ''}))));
+  .map(file => ({file, text: text(file) ?? ''})), language));
 
 // ---------------- Node toolchain pins ----------------
 const nodePins = [], nodePinSeen = new Set();
@@ -639,7 +643,15 @@ if (baselinePath) {
   report.baseline = { path: baselinePath, reviewedAt: baseline.reviewedAt, note: '仅标记已审阅 release；风险、兼容性与 CI 仍完整展示。' };
 }
 report.warnings = [...new Set(report.warnings)];
-for (const f of [...report.ciFindings, ...report.frameworkFindings]) { const acc = acceptedRules.get(f.id); if (acc) f.accepted = acc; }
+for (const f of [...report.ciFindings, ...report.frameworkFindings]) {
+  const acc = acceptedRules.get(f.id);
+  if (!acc) continue;
+  if (f.id === 'installer-ui-language') {
+    const key = /\.iss$/i.test(f.file) ? 'innoMessagesFile' : 'electron';
+    if (Object.hasOwn(declaredLanguage, key)) continue;
+  }
+  f.accepted = acc;
+}
 const order = { P0: 0, P1: 1, P2: 2, notice: 3 };
 report.ciFindings.sort((a, b) => order[a.severity] - order[b.severity] || String(a.file).localeCompare(String(b.file)) || (a.line ?? 0) - (b.line ?? 0));
 report.summary = {
