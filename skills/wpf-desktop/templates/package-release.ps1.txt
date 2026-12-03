@@ -66,8 +66,8 @@ foreach ($arch in 'x64', 'arm64') {
         $stage = Join-Path $sandbox 'stage'
         New-Item -ItemType Directory -Path $stage -Force | Out-Null
         try {
-            Get-ChildItem -LiteralPath $directory -Force | Where-Object { $_.Extension -ne '.pdb' } |
-                Copy-Item -Destination $stage -Recurse -Force
+            Get-ChildItem -LiteralPath $directory -Force |
+                Copy-Item -Destination $stage -Recurse -Force -Exclude '*.pdb'
             tar -a -c -f $zip -C $stage .
             if ($LASTEXITCODE) { throw "Archive failed: $zip" }
             $unpacked = Join-Path $sandbox "verify-$arch$form"

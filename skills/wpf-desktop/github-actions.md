@@ -36,7 +36,7 @@ release job 依赖计划结果并检出该 SHA。将模板的 TAG 改为计划�
 | `RequiredFiles` | 声明需要随包发出的普通资源、托管程序集或独立工具，按相对路径检查存在性。 |
 | `NativeLibraries` | 声明当前进程按目标架构加载的外置原生 DLL。模板在发布目录和最终解压的四款 ZIP 中核对 EXE 及这些 DLL 的 PE Machine。将最小依赖操作接入包内 smoke，例如用 SQLite 打开临时库；ARM64 原生加载在相应架构上另验。 |
 | `SmokeEnvironment`／`SmokeMarker` | 配置应用自有数据路径、禁止 Shell 集成开关及 marker 名，避免测试注册热键、启动项、右键菜单或访问真实数据。脚本已隔离 TEMP/TMP/APPDATA/LOCALAPPDATA，并使用独立解包目录。smoke 实现见[自查工具](dev-switches.md#--smokeci-里防-xaml-错误带到发版)。 |
-| ZIP 与摘要 | 收录干净 publish 目录的文件和子目录，保留资源及原生库，排除调试文件与开发数据。`SHA256SUMS.txt` 使用 LF；摘要和上传来自同一明确资产列表，`fail_on_unmatched_files: true` 使缺资产失败。 |
+| ZIP 与摘要 | 从干净的 publish 目录打包，开发数据在构建阶段排除。打包脚本递归排除 `*.pdb`，保留其余发行资源及原生库。`SHA256SUMS.txt` 使用 LF；摘要和上传来自同一明确资产列表，`fail_on_unmatched_files: true` 使缺资产失败。 |
 
 ## 产物验证
 

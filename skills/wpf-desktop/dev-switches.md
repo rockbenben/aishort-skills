@@ -123,7 +123,7 @@ void Shot(string name, Func<Window> make, Action<Window>? tweak = null)
 
 - 样例配置先完成正常启动需要的归一化，例如将跟随系统语言解析成具体 locale。构造/Loaded 中的 `SelectionChanged`、`Checked` 等事件不能把初始化误当成用户操作，触发写盘、重启或弹窗。
 - 意外关闭的诊断见 [应用突然消失](pitfalls.md#应用突然消失没留下任何日志)；窗口布局结果统一按 smoke 断言。
-- `OverrideMetadata` 同一类型与属性只能调用一次；逐语言截图改设每个窗口的 `FlowDirection`，不要在循环里重复覆写元数据。[DependencyProperty.OverrideMetadata](https://learn.microsoft.com/dotnet/api/system.windows.dependencyproperty.overridemetadata)
+- 逐语言截图通过正常开窗入口应用当前区域与方向。全局依赖属性元数据可能已由 WPF 注册，逐窗或逐语言切换见[窗口区域与双向布局](pitfalls.md#切了语言日期还是英文格式)。
 - 全屏覆盖窗、热键与输入钩子会影响真实桌面。harness 默认跳过不相关的系统集成；必须验证时使用隔离模式，并沿用相应窗口创建前的初始化。ghost window 边界见 `pitfalls.md` 对应小节。
 
 ## 分段计时探针：定位启动耗时

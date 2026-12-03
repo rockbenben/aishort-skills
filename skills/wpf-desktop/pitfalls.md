@@ -342,18 +342,9 @@ foreach (dynamic item in shell.NameSpace("shell:AppsFolder").Items())
 
 ## 切了语言，日期还是英文格式
 
-**WPF 的绑定做日期和数字格式化时不看 `CurrentCulture`，看的是元素上的 `Language` 属性，而它的默认值写死是 en-US**。想让日期数字跟着界面语言走，启动时、**建第一个窗口之前**补一句（`OverrideMetadata` 晚调不报错，但官方文档明说实例存在后再改元数据"行为会不一致"；重复调则直接抛 `ArgumentException`，所以也别放进会跑多遍的路径）：
+先确认日期和数字应跟随界面语言还是系统区域。绑定未指定 `ConverterCulture` 时，WPF 按目标元素的 `Language` 转换，默认是 `en-US`。在窗口或页面根元素设置 `Language = XmlLanguage.GetLanguage(formatCulture.IetfLanguageTag)`，其中 `formatCulture` 取产品选定的区域。切换语言时按这项约定更新已打开与新开的窗口。用界面语言和系统区域不同的组合检查一项真实日期或数字。[WPF 绑定的转换区域](https://learn.microsoft.com/dotnet/api/system.windows.data.binding.converterculture)
 
-```csharp
-FrameworkElement.LanguageProperty.OverrideMetadata(
-    typeof(FrameworkElement),
-    new FrameworkPropertyMetadata(
-        XmlLanguage.GetLanguage(CultureInfo.CurrentCulture.IetfLanguageTag)));
-```
-
-但先想清楚要不要跟。另一条同样成立的取舍是**文案跟界面语言、日期数字跟系统区域**——只设 `CultureInfo.DefaultThreadCurrentUICulture`（注意 `Thread.CurrentThread.CurrentUICulture` 只对当前线程生效，之后新起的线程不跟），格式化完全不动。用户系统里日期长什么样，应用里就长什么样，比跟着界面语言跳更少被问「格式怎么变了」。走这条路线就不要加上面那句 override。两条路线选一条，整个应用保持一致。
-
-阿拉伯语这类右到左的语言，`FlowDirection` 可以在启动时 `FrameworkElement.FlowDirectionProperty.OverrideMetadata(typeof(Window), …)` 一次设到所有窗口。但有三类东西继承不了，得逐个控件过：硬编码的单边 `Margin="0,0,8,0"`、有方向性的图标（箭头和播放键要镜像）、写死的 `TextAlignment="Left"`。
+布局方向按界面语言在各窗口根设置 `FlowDirection`。子元素通常继承方向并随容器镜像，直接扫描 `Left` 或单边 `Margin` 无法断定错位。将 LTR 和 RTL 下的控件边界变换到同一外层坐标系，分别核对图文顺序、边距、方向图标的含义及点击位置，仅对实际表现错误的局部补偿。独立弹出窗口需要单独观察。[WPF 双向布局](https://learn.microsoft.com/dotnet/desktop/wpf/advanced/bidirectional-features-in-wpf-overview)
 
 ## 测试工程引用 App 就报 NETSDK1151
 

@@ -40,9 +40,9 @@ clawhub install md-web
 - **Setup:** [English](skills/md-web/README.md) · [中文](skills/md-web/README.zh.md)
 - Zero runtime dependencies; credentials stay local in `~/.md-web/config.json`.
 
-### [deepl-translate-node](skills/deepl-translate-node/) — confidence-gated DeepL fallback
+### [deepl-translate-node](skills/deepl-translate-node/) — DeepL translation and terminology checks
 
-Translate with [DeepL](https://www.deepl.com/) **only when your own translation might be wrong and being wrong matters** — proper nouns, legal/medical terms, idioms, low-resource languages, anything high-stakes. The value is the trigger logic, not the API call.
+Use [DeepL](https://www.deepl.com/) when the user requests it or when an ambiguous translation has meaningful consequences. Check uncertain terms against the source context.
 
 ```bash
 clawhub install deepl-translate-node
@@ -124,7 +124,7 @@ Turn tags, diffs, pull requests, or existing notes into concise GitHub release n
 ```
 skills/
 ├── md-web/                # Markdown → shareable web page (S3 + Docsify)
-├── deepl-translate-node/  # Confidence-gated DeepL translation fallback
+├── deepl-translate-node/  # Explicit DeepL requests and high-impact ambiguity
 ├── html-shot/             # HTML/SVG/URL → social preview, screenshot, favicon/app-icon set
 ├── desktop-app-style/     # Window styling and interaction for Electron, Tauri, and WPF
 ├── wpf-desktop/           # WPF desktop apps on .NET — setup, pitfalls, dev switches, release CI

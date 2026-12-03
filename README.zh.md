@@ -40,9 +40,9 @@ clawhub install md-web
 - **文档**：[English](skills/md-web/README.md) · [中文](skills/md-web/README.zh.md)
 - 零运行时依赖；凭据只留在本机 `~/.md-web/config.json`。
 
-### [deepl-translate-node](skills/deepl-translate-node/) —— 只在拿不准时才用 DeepL
+### [deepl-translate-node](skills/deepl-translate-node/) —— DeepL 翻译与术语核对
 
-只有当你自己的翻译**可能出错、而出错要付代价**时才用 [DeepL](https://www.deepl.com/) —— 专有名词、法律/医学/技术术语、小众语言、任何高风险场合。价值在触发逻辑，不在 API 本身。
+用户指定 [DeepL](https://www.deepl.com/) 时直接采用；译法有歧义且选错会带来实际影响时，也可用它辅助核对，并结合原文语境判断。
 
 ```bash
 clawhub install deepl-translate-node
@@ -124,7 +124,7 @@ clawhub install desktop-app-standard
 ```
 skills/
 ├── md-web/                # Markdown → 可分享的网页（S3 + Docsify）
-├── deepl-translate-node/  # 只在拿不准时才用的 DeepL 兜底翻译
+├── deepl-translate-node/  # 指定 DeepL 翻译或核对影响较大的歧义
 ├── html-shot/             # HTML/SVG/URL → 社交预览图、截图、favicon/应用图标集
 ├── desktop-app-style/     # Electron、Tauri 与 WPF 的窗口样式与交互
 ├── wpf-desktop/           # .NET 上的 WPF 桌面应用 —— 依赖、坑、调试开关、发版 CI

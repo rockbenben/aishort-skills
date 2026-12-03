@@ -186,6 +186,7 @@ test('WPF package step preserves external resources and runs the unpacked progra
     const fixture = path.join(root, 'fixture');
     fs.mkdirSync(path.join(fixture, 'resources'));
     fs.writeFileSync(path.join(fixture, 'resources/required.txt'), 'required payload');
+    fs.writeFileSync(path.join(fixture, 'resources/symbols.PdB'), 'debug symbols');
     fs.writeFileSync(path.join(fixture, '.hidden-resource'), 'included');
     for (const arch of ['x64', 'arm64']) {
       for (const form of ['', '-needs-dotnet10']) {
@@ -223,7 +224,7 @@ test('WPF package step preserves external resources and runs the unpacked progra
         assert.equal(listing.status, 0, listing.stderr);
         assert.match(listing.stdout, /resources\/required.txt/);
         assert.match(listing.stdout, /\.hidden-resource/);
-        assert.doesNotMatch(listing.stdout, /\.pdb/);
+        assert.doesNotMatch(listing.stdout, /\.pdb$/im);
       }
     }
     // A missing external resource must make the same production smoke step fail.
