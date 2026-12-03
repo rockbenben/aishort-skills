@@ -4,9 +4,9 @@ description: >-
   Draft or review GitHub Release notes from tags, diffs, PRs or an existing draft.
   起草或审阅面向使用者的 GitHub 发布说明、版本更新说明。
 metadata:
-  version: "1.5.5"
+  version: "1.5.6"
   author: rockbenben
-  dated: "2026-12-02"
+  dated: "2026-12-03"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/release-notes
 ---
@@ -39,6 +39,7 @@ metadata:
 
 - **下载与校验（按需）**：需要解释选包、升级或校验时，严格依据实际发布产物补充；可在末尾附对应范围的 `Full Changelog` 链接。
 - **审阅模式**：审阅已有正文时，优先修正事实偏差、遗漏的破坏性变更和升级指引，尽量保留原作者的表达习惯。
+- 原稿已有致谢或项目惯例会署名时，对照原稿、目标版本实际纳入的贡献及相应 PR 或反馈记录，核对贡献者账号与贡献内容。合并条目或改写多语正文后，回看应保留的署名是否齐全。归属存疑的留在正文外待确认。
 - **交付输出**：输出可直接粘贴的 Markdown 正文，并将待核实事实单独附在正文之外。
 
 ## 示例参考
