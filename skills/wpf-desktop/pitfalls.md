@@ -584,6 +584,12 @@ RegisterHotKey(hwnd, id, modifiers | MOD_NOREPEAT, vk);
 
 2. 编写专用交互式录制控件 `HotkeyBox : Control`：通过 `PreviewKeyDown` 拦截原始 `KeyEventArgs` 并设 `e.Handled = true`；提取 `Keyboard.Modifiers` 并针对 `Key.System` 获取 `e.SystemKey`，支持按 <kbd>Esc</kbd> 取消录制、按 <kbd>Backspace</kbd>/<kbd>Delete</kbd> 清除，标准化序列化为统一格式（如 `Win+Alt+S`）。
 
+## 升级后已解绑的快捷键又出现，或改绑后仍触发旧动作
+
+分别加载三份旧配置。缺少绑定字段时走该版本的迁移规则，显式解绑时保留空位，已有自定义绑定时保留用户选择。另用全新配置核对出厂默认值。
+
+在同一快捷键作用域内，把已绑定的组合用项目接受的另一种写法（如 `Control+K` 与 `Ctrl+K`）改绑给新动作。保存并重启后实际按键，确认只触发新动作，原动作已解绑。再尝试录入无效组合，确认已有的有效绑定仍可用。
+
 ## 切换开机启动方式后，设置和系统实际状态不一致
 
 本应用普通／管理员自启切换，统一按 [注册交互式管理员任务](startup.md#注册交互式管理员任务) 检查事务、系统回读、取消与回滚；模板结果映射见 [接入步骤](startup-template.md#接入步骤)。

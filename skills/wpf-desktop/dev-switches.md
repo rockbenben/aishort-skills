@@ -110,6 +110,7 @@ void Shot(string name, Func<Window> make, Action<Window>? tweak = null)
 
 按本机 `desktop-app-style` 选择改动对应的窗口验收场景。WPF 的 DPI 与布局检查还要覆盖受影响的混合缩放副屏、RTL 和条件性字段。切换显示器或窗口形态后复验。
 
+- 布局依赖列表内容时，截图和探针共用一组已知记录。先按记录 ID 核对可见目标行的数量和显示文字（如复选框旁的动作名），再量这些行的边界。移走预期记录后重跑，这条检查应因缺少目标而失败。空列表另用空状态提示作为断言。
 - harness 设置 `w.MaxHeight` 会掩盖应用缺少运行时封顶的问题。另走正常开窗路径，覆盖显示器探测成功与失败。
 - `RenderTargetBitmap` / `PrintWindow` 能画出屏外内容；PNG 完整不证明可点击。将主按钮的屏幕 rect 与所在显示器的 `rcWork` 比较，确认标题栏和操作区可达。
 - 窄窗跨 DPI 复验用实际显示缩放，例如 100% 和受支持的 200%。每次记录窗口的 `ActualWidth` / `ActualHeight`、`VisualTreeHelper.GetDpi` 和该屏幕的 `rcWork`。排查原生命中或窗口边界时，可另用 `GetDpiForWindow` 核对 HWND 的 DPI。相同的外窗 DIP 尺寸也要逐档确认内容区实际布局。
