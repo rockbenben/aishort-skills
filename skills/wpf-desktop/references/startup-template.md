@@ -1,6 +1,6 @@
 # 管理员自启模板：接入与隔离测试
 
-仅在采用或修改 [ElevatedStartup.cs](templates/ElevatedStartup.cs) 时读取。权限选择、部署策略、任务注册与验收要求统一见 [自启部署与排查](startup.md)；已有合适实现时优先适配。
+仅在采用或修改 [ElevatedStartup.cs](../templates/ElevatedStartup.cs) 时读取。权限选择、部署策略、任务注册与验收要求统一见 [自启部署与排查](startup.md)；已有合适实现时优先适配。
 
 ## 模板能力与边界
 
@@ -85,7 +85,7 @@
 
 ## 隔离验证
 
-[ElevatedStartup.Tests](templates/ElevatedStartup.Tests/Program.cs) 是无测试框架包的可执行回归 runner，与应用模板一样还原 `TaskScheduler` 包，失败返回非零退出码。将 [test-startup.ps1.txt](templates/test-startup.ps1.txt) 复制为 `tools/Test-ElevatedStartup.ps1` 后运行：
+[ElevatedStartup.Tests](../templates/ElevatedStartup.Tests/Program.cs) 是无测试框架包的可执行回归 runner，与应用模板一样还原 `TaskScheduler` 包，失败返回非零退出码。将 [test-startup.ps1.txt](../templates/test-startup.ps1.txt) 复制为 `tools/Test-ElevatedStartup.ps1` 后运行：
 
 ```powershell
 pwsh -NoProfile -File tools/Test-ElevatedStartup.ps1 -TemplateDirectory <skill>/templates

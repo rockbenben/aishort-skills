@@ -1,22 +1,19 @@
 ---
 name: wpf-desktop
 description: >-
-  Build, maintain, debug or release Windows WPF/XAML apps, including upgrades to .NET 10 LTS.
-  WPF 开发与升级、登录自启、窗口与托盘、多屏 DPI 排障、打包和 CI。
+  Build, debug, upgrade and package Windows WPF/XAML apps.
+  用于 WPF 原生实现与排障，包括窗口生命周期、多屏 DPI、登录自启、NuGet 和 .NET 10 LTS 发布。
 
 metadata:
-  version: "1.3.50"
+  version: "1.3.51"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
     os: ["win32"]
     files:
+      - references/**
       - project-setup.md
-      - startup.md
-      - startup-template.md
-      - upgrade-dependencies.md
       - pitfalls.md
-      - dev-switches.md
       - github-actions.md
       - templates/ci.yml
       - templates/package-release.ps1.txt
@@ -29,33 +26,31 @@ metadata:
 
 # WPF 桌面应用
 
-先确定本次要交付的行为、项目已有入口，以及用户对平台、组件和操作范围的约束。
+从应用项目的 WPF 配置、启动入口和实际发布 profile 确定检查对象。新建或整体升级以 `net10.0-windows` LTS、稳定的 10.0.x SDK 和兼容 Desktop Runtime 为基线。对存量项目先核对用户的锁版要求、共享项目和已承诺的平台。
 
-| 任务 | 从哪里开始 |
+## 任务入口
+
+| 用户目标 | 执行与验收依据 |
 | --- | --- |
-| 界面设计、修改或评审 | 用本机 `desktop-app-style` 或[共享桌面样式指南](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-style/SKILL.md)选择验收项。WPF 实现查[主题资源](project-setup.md#界面主题与控件库)、[滚动与分栏](project-setup.md#滚动控件与分栏)或[标题栏命中测试](pitfalls.md#windowchrome-自定义标题栏上的按钮点不动命中测试被吃掉)。 |
-| 通用维护或只给出仓库 | 核对实际生效的 SDK、依赖、登录自启需求、窗口与托盘生命周期、DPI、发布配置和 CI。用现有测试或针对性复现确认差距，再修复。 |
-| 新建或整体升级 | 对齐 `net10.0-windows` LTS、稳定 10.0.x SDK 与兼容运行时，选定组件、自启方式和分发包。见[项目与发布配置](project-setup.md)、[依赖升级](upgrade-dependencies.md)和[发布工作流](github-actions.md)。 |
-| 专项功能或故障 | 从用户实际操作追到受影响的代码与可观察的结果。沿用项目的交互、保存入口和测试宿主。 |
-| 只读评估 | 使用仓库文件、已有产物、日志和包源，报告发现与待验证项。只读范围排除还原、构建、测试、注册自启和发布。纯 SDK／TFM 静态审计可用 `desktop-app-standard` 的 `audit.mjs <repo> --dotnet`。 |
+| 新建、升级或通用维护 | 按[项目配置](references/project-setup.md)和[依赖升级](references/upgrade-dependencies.md)核对实际 SDK、TFM 与 NuGet 解析值。通用维护还要检查所用的窗口、托盘、自启与分发路径。 |
+| 修复具体故障 | 从下表选症状，复现用户操作，再验证受影响的正常入口。 |
+| 修改 XAML 或评审窗口 | 视觉与键盘验收可用 `desktop-app-style`。原生实现见[主题与控件](references/project-setup.md#界面主题与控件库)和[窗口布局](references/window-layout.md)。 |
+| 实现登录自启或修复自启设置 | 查[部署、自启方式与状态回读](references/startup.md)。采用或修改随附模板时再读[接入与隔离测试](references/startup-template.md)。 |
+| 构建、签名、打包或发布 | 查[发布流程与产物验证](references/github-actions.md)，对实际包型验证安装、升级及卸载。触发公开发布或提交 winget 需要相应授权。 |
+| 只读评估 | 使用仓库文件、已有产物、日志和包源。仅查 SDK／TFM 时可用 `desktop-app-standard` 的 `audit.mjs <repo> --dotnet`，也可对照[SDK 与支持期](references/upgrade-dependencies.md#对齐技能指定的大版本)手工核对。 |
 
-可写任务还需按[依赖升级规则](upgrade-dependencies.md#已采用的建议依赖必须升级)检查项目已采用的建议依赖，处理必要的配套变更。
+用户指定只读时，保持项目、构建产物和系统状态原样。只报告时，可在允许的本地环境复验并说明发现。实施时，先用既有构建或测试建立基线，再按任务范围修改。可写任务按[建议依赖规则](references/upgrade-dependencies.md#已采用的建议依赖必须升级)处理已采用的组件和必要迁移。
 
-## 按问题查阅
+## 原生故障排查
 
-| 遇到的问题 | 对应指南 |
+| 现象 | 从这里查 |
 | --- | --- |
-| 保存一项设置覆盖另一项，或异步回填覆盖编辑 | [设置回填与保存](dev-switches.md#设置回归回填与保存) |
-| 登录自启阻塞界面、草稿丢失、误写启动项 | [设置页与状态回读](startup.md#设置页与状态回读) |
-| 登录自启的权限、路径、注册、回滚或部署 | [自启部署与排查](startup.md)。采用或修改注册模板时再读[模板接入与隔离测试](startup-template.md)。 |
-| 窗口跨屏后尺寸或点击位置异常，主操作只在截图中可见 | 按[截图的盲区](dev-switches.md#截图的盲区)从正常入口开窗，记录窗口所在屏幕的 DPI 与工作区，在出问题的缩放下操作控件。最大化或贴靠异常查[系统贴靠与窗口尺寸](pitfalls.md#系统贴靠与窗口尺寸)。 |
-| 窗口、焦点、托盘、多语言布局、Shell 集成、配置或更新缓存异常 | 按具体现象查[故障排查](pitfalls.md)。 |
-| XAML 冒烟、STA 测试、截图、启动计时或间歇性故障复现 | [开发与验证工具](dev-switches.md) |
-| 项目结构、SDK、依赖、发布配置或安装器 | [项目配置](project-setup.md)和[依赖升级](upgrade-dependencies.md) |
-| CI、签名、打包、winget、应用内更新或卸载 | [发布与产物验证](github-actions.md) |
+| 首开白闪、冷启动慢、窗口重开失效、托盘图标消失或焦点异常 | [启动、窗口与托盘生命周期](references/window-lifecycle.md) |
+| 跨屏坐标、小屏对话框、标题栏命中、系统贴靠、主题或长译文错位 | [窗口布局、DPI 与主题](references/window-layout.md) |
+| Shell 图标、热键、登录自启或权限状态异常 | [Shell 集成与输入](references/shell-input.md) |
+| 配置回写、扫描卡顿、临时文件或列表状态异常 | [配置、文件与视图状态](references/data-settings.md)。设置互相覆盖时查[回填与保存回归](references/dev-switches.md#设置回归回填与保存)。 |
+| 测试引用失败、包大小或版本异常、XAML 漏检、更新缓存残缺 | [构建、发布与更新故障](references/packaging-issues.md) |
 
-## 验证与结束
+## 验证与交付
 
-用能观察到用户结果的现有测试验证本次改动，核对[实际执行用例数](dev-switches.md#测试运行与结果判定)。有对应 smoke 时用它检查 XAML 加载与资源。涉及样式或交互时，在实际 Windows 窗口操作并按任务入口的共享验收项判断结果。自启按[验证层级](startup.md#验证结果)说明证据，交付包按[产物验证](github-actions.md#产物验证)核对实际发行形态。
-
-当前实现符合约定，且已有测试能在该行为出错时失败，就可以结束核对。只有出现可复现的缺陷或现有测试观察不到的结果时，才修改实现或补回归。控件名、测试数据和等待哪个回调由项目测试维护。新增经验会改变其他 WPF 项目的实现选择或验收结论时，再更新本技能。
+按[开发与验证工具](references/dev-switches.md)选择现有测试、XAML smoke、STA 测试或针对性探针，核对实际执行的用例数。布局与交互在实际 Windows 窗口按出问题的屏幕、缩放和输入方式复验。自启按[验证层级](references/startup.md#验证结果)区分隔离测试、系统回读和真实登录。交付时注明修复的用户路径、实测结果与仍需目标环境验证的部分。

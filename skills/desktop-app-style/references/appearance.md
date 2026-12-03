@@ -5,7 +5,7 @@
 - 默认跟随系统外观。有手动主题需求时，可在外观设置提供“跟随系统”“浅色”“深色”，切回跟随时立即同步。让窗口背景、标题栏、弹出菜单和滚动容器从同一组语义资源取色。分别定义表面、文字、选中、键盘焦点、滑块和轨道，在窗口打开时切换主题也要同步更新。
 - **区分活动和非活动窗口。** 自绘标题栏随窗口激活状态更新标题文字、图标和窗口按钮的前景色，非活动时降低强调，正文保持可读。采用 Mica 或半透明背景时，为材质不可用的环境配好实色背景。[Windows 标题栏](https://learn.microsoft.com/en-us/windows/apps/develop/title-bar#dim-the-title-bar-when-the-window-is-inactive) · [Mica 材质](https://learn.microsoft.com/en-us/windows/apps/design/style/mica)
 - 保留系统滚动控件的拖动、滚轮、触控板和键盘行为。自定义滑块与相邻颜色的对比度至少达到 3:1。视觉上收窄滑块时保留可抓取区域，尊重系统的滚动条显示偏好。正文末端和行末按钮与滚动条之间留出间距。[非文本对比度](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)
-- WPF 的主题资源与控件模板查本机 `wpf-desktop`。[WPF 主题资源](https://github.com/rockbenben/aishort-skills/blob/main/skills/wpf-desktop/project-setup.md#界面主题与控件库) · [WPF 滚动控件](https://github.com/rockbenben/aishort-skills/blob/main/skills/wpf-desktop/project-setup.md#滚动控件与分栏)
+- WPF 的主题资源与控件模板查本机 `wpf-desktop`。[WPF 主题资源](https://github.com/rockbenben/aishort-skills/blob/main/skills/wpf-desktop/references/project-setup.md#界面主题与控件库) · [WPF 滚动控件](https://github.com/rockbenben/aishort-skills/blob/main/skills/wpf-desktop/references/project-setup.md#滚动控件与分栏)
 
 ## 对比度与控件状态
 

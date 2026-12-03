@@ -170,6 +170,41 @@ test('Tauri core and JS API pairing stays within each application', () => {
   } finally { fs.rmSync(root, {recursive: true, force: true}); }
 });
 
+test('offline Tauri audit distinguishes version skew from missing and ambiguous lock evidence', t => {
+  const root = temp();
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const api = '@tauri-apps/api', plugin = '@tauri-apps/plugin-fs';
+  write(root, 'package.json', {dependencies: {[api]: '^2', [plugin]: '^2'}});
+  write(root, 'src-tauri/tauri.conf.json', {});
+  const crate = (name, version) => `[[package]]\nname = "${name}"\nversion = "${version}"\nsource = "registry+https://index.crates.io/"\n`;
+  const cargo = crate('tauri', '2.3.1') + crate('tauri-plugin-fs', '2.3.1');
+  write(root, 'src-tauri/Cargo.lock', cargo);
+  const audit = () => {
+    const result = run('audit.mjs', [root, '--offline', '--json']);
+    assert.equal(result.status, 2, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  const evidence = report => Object.fromEntries(report.compatibility.map(pair => [pair.rule, pair.status]));
+  const coreRule = 'tauri-api-same-minor', pluginRule = 'official-plugin-exact-pair';
+  const setLock = version => write(root, 'package-lock.json', {packages: {
+    ['node_modules/' + api]: {version}, ['node_modules/' + plugin]: {version},
+  }});
+
+  const unresolved = audit();
+  assert.deepEqual(evidence(unresolved), {[coreRule]: 'unknown', [pluginRule]: 'unknown'});
+  assert.equal(unresolved.frameworkFindings.length, 0);
+  setLock('2.3.2');
+  assert.deepEqual(evidence(audit()), {[coreRule]: 'ok', [pluginRule]: 'mismatch'});
+  setLock('2.4.0');
+  const text = run('audit.mjs', [root, '--offline']).stdout;
+  assert.match(text, /heuristic[^\n]+tauri-api-core-minor-skew/);
+  assert.match(text, /confirmed[^\n]+tauri-plugin-skew/);
+  write(root, 'src-tauri/Cargo.lock', cargo + crate('tauri', '2.4.0') + crate('tauri-plugin-fs', '2.4.0'));
+  const ambiguous = audit();
+  assert.deepEqual(evidence(ambiguous), {[coreRule]: 'unknown', [pluginRule]: 'unknown'});
+  assert.equal(ambiguous.frameworkFindings.length, 0);
+});
+
 test('Electron mac targets and run defaults belong to their own application', () => {
   const root = temp();
   assert.equal(path.dirname(root), path.resolve(os.tmpdir()));

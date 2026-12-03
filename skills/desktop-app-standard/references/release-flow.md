@@ -15,7 +15,7 @@
 | Tauri | [release-tauri.yml](../templates/workflows/release-tauri.yml) 校验 tag、注入版本并核对依赖后，矩阵使用 tauri-apps/tauri-action，releaseDraft: true，暂存安装包、签名和 latest.json。verify 核对平台覆盖并附加 SHA256SUMS 后自动公开。 |
 | Electron builder | [release-electron.yml](../templates/workflows/release-electron.yml) 校验后按 OS 构建 artifacts，electron-builder --publish never；单一 publish 下载全部本轮 artifacts，在本地验证清单和 SHA-512、生成 SHA256SUMS，再上传至草稿，核对草稿附件集合和摘要后自动公开。 |
 | Electron Forge | 选择与安装用户匹配的 maker、publisher 和[更新协议](electron.md#选择打包和更新协议)。先核对每个架构的输出和签名，再对同一 release 的下载入口和已装客户端验收。 |
-| WPF | 在 `wpf-desktop` 查 Windows 构建、窗口 smoke、版本注入及发布模板。[WPF CI 与直接发布](https://github.com/rockbenben/aishort-skills/blob/main/skills/wpf-desktop/github-actions.md) |
+| WPF | 在 `wpf-desktop` 查 Windows 构建、窗口 smoke、版本注入及发布模板。[WPF CI 与直接发布](https://github.com/rockbenben/aishort-skills/blob/main/skills/wpf-desktop/references/github-actions.md) |
 
 项目明确采用人工发布时，在 workflow 的 `env` 声明 `DESKTOP_RELEASE_MODE: manual`，保留草稿的资产验证，由授权人员确认后公开。审计用该声明识别人工发布意图。草稿作为中间状态时，报告当前门禁和后续公开方式。构建或校验失败时保留草稿，按 [版本与重跑](#版本与重跑) 处理。
 

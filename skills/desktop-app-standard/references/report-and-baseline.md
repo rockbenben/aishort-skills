@@ -14,7 +14,7 @@
 ## 事实与推断
 
 - 目标表内的组件按技能规定的 major 核对。npm 的上游 latest 指 dist-tag，Cargo 的上游稳定版排除 yanked 和预发布。报告的 targetStable 用于寻找该 major 的最新稳定候选，实际采用值以应用锁文件和兼容验证为准。
-
+- Tauri 配对按应用在本地比较，离线也可核对。核心 API 比较 major.minor，官方插件比较完整版本。双侧声明存在但解析值缺失或有多个候选时，`compatibility` 标记 `unknown`，需要从实际依赖树确认。
 - 当前版本由锁文件/实际安装/已发布产物分别提供，不以声明下界冒充实际版本。
 - `usageHints` 是代码形字符串命中，不是调用图、漏洞可达性或语义证明；无匹配不等于无影响。
 - `ciFindings` 不能解析完整 YAML（`confidence: heuristic`）；可能命中字符串或脚本文本。必须人工阅读上下文，追踪 reusable workflows。

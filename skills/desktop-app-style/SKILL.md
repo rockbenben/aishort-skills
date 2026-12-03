@@ -1,43 +1,45 @@
 ---
 name: desktop-app-style
 description: >-
-  Design, implement, or review Electron, Tauri, and WPF desktop UI.
-  设计或评审桌面窗口、标题栏、主题、响应式布局、控件和键盘交互。
+  Design, implement or review desktop UI for Electron, Tauri and WPF.
+  适用于窗口布局、主题与控件、键盘交互、截图评审和实机界面验收。
 metadata:
-  version: "0.1.42"
+  version: "0.1.43"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-style
     files:
       - references/appearance.md
       - references/shell.md
+      - references/commands.md
+      - references/forms.md
       - references/content.md
       - references/feedback.md
 ---
 
 # 桌面应用样式
 
-从用户指定的窗口和操作入手，确认目标系统、窗口类型、现有主题和控件库。局部改造沿用项目现有样式资源和平台控件。
-
-有公开 GitHub 仓库的应用必须在界面中至少提供一处带 GitHub 图标的可点击入口，直接打开该项目的公开仓库主页。位置按现有布局决定，可只显示图标，并提供可访问名称。GitHub 仓库可以是唯一的支持入口。验收时确认入口可找到，并检查点击后打开的是该项目的公开仓库。
+从用户指定的窗口和操作开始，确认目标系统、现有控件库和要达成的结果。设计任务给出布局、状态与交互方案。实施时沿用现有主题和平台控件，评审时按现有证据给出发现。
 
 ## 按任务查阅
 
-| 任务 | 指南 |
+| 改动或症状 | 指南 |
 | --- | --- |
-| 系统主题、滚动条、对比度、排版、图标、卡片与面板 | [主题、排版与视觉样式](references/appearance.md) |
-| 标题栏、分栏与窗口缩放、导航、菜单、托盘、命令面板、工具栏与状态栏 | [窗口布局与导航](references/shell.md) |
-| 表单、模式切换与草稿、设置页、列表、批量预览、搜索、拖拽 | [表单、数据与内容操作](references/content.md) |
-| 加载、空状态、执行反馈与重试、确认弹窗、提示与帮助、动效 | [反馈、浮层与动效](references/feedback.md) |
+| 主题切换、滚动条、对比度、排版、图标与面板 | [主题与视觉样式](references/appearance.md) |
+| 标题栏拖动、系统按钮、分栏、窗口缩放与导航定位 | [窗口布局与导航](references/shell.md) |
+| 右键菜单、托盘、快捷键、命令面板、工具栏与状态栏 | [菜单、命令与工具栏](references/commands.md) |
+| 输入、校验、设置页、模式切换与旧数据回填 | [表单与设置](references/forms.md) |
+| 列表选择与批量操作、搜索命中、拖拽与重排 | [列表、搜索与拖拽](references/content.md) |
+| 加载与空状态、操作结果、重试、确认框、提示与动效 | [反馈与浮层](references/feedback.md) |
 
-先读主要任务对应的参考，再沿链接查阅受影响的行为。例如把搜索框移进标题栏时，从窗口布局查拖动区和系统按钮避让，再查搜索控件的交互。
+按实际改动选择指南及该页末尾的验收用例。例如把搜索框移入标题栏，要验证窗口仍可拖动，也要验证输入、选词和选择结果仍可用。对有公开 GitHub 仓库的应用，界面中至少有一处带 GitHub 图标、可访问名称的可点击入口，直接打开已确认的项目仓库主页。它可以是唯一的支持入口。
 
-## 按宿主查实现
+## 按宿主实施
 
-- **Electron 和 Tauri 的 Web 渲染层。** 修改或评审 HTML、CSS、DOM 时，按当前任务在已安装的 `modern-web-guidance` 中用 `search` 和 `retrieve` 查对应指南，例如表单、弹窗、滚动条或响应式布局。根据项目最低支持的 Chromium 或 WebView 核对能力和回退。技能不可用时，查现有控件库或目标宿主的文档。
-- **WPF 原生界面。** 实现沿用现有的 XAML 资源、控件模板、命令和自动化语义，框架细节查 `wpf-desktop`。
+- **Electron／Tauri。** HTML、CSS 和 DOM 行为按目标 Chromium 或系统 WebView 的最低支持版本选择实现与回退。修改或评审 Web 控件时，用已安装的 `modern-web-guidance` 的 `search` 和 `retrieve` 查对应主题。单独使用本技能时，可直接查宿主与现有控件库的文档。窗口命令、拖动区域和系统按钮须在具体桌面壳复验。
+- **WPF。** 复用 XAML 资源、控件模板、命令和自动化语义。窗口非客户区的命中测试、DPI 换算和系统贴靠可查 `wpf-desktop` 的窗口布局指南。
 
-## 验收
+## 验收与交付
 
-- 实施时，在目标桌面宿主操作受影响的控件，按改动范围检查缩放、长译文、大字号和外观切换。只读或只提供截图时，报告画面中可见的状态及仍需实机复验的操作。例如保存按钮只露出一半时，可指出遮挡；滚动或键盘能否到达要另验。
-- 紧凑控件分别检查图形大小和可点击范围，给相邻控件留出各自的点击区域。支持触屏的应用按实际输入设备试用。[点击目标尺寸](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)
-- 检查键盘焦点在固定栏和浮层附近仍然可见。交付时注明实际验证过的宿主、窗口和操作。[焦点遮挡](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)
+只有截图时，指出哪个窗口、哪处控件呈现了什么状态，例如底部按钮已被裁切。滚动可达性、保存行为和键盘焦点需要操作证据。只读评审可结合源代码及已有录屏或测试记录说明证据来源。
+
+能运行时，在实际宿主从正常入口完成受影响的操作。布局改动覆盖最窄支持窗口、长译文和较大字号。自绘或改色控件覆盖主题与状态。分别检查紧凑图标的命中区域，以及键盘焦点在固定栏或浮层附近的可见性。报告宿主、窗口、操作、观察到的结果与待实机确认项。[点击目标尺寸](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) · [焦点遮挡](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)

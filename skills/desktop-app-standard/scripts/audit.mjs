@@ -454,6 +454,8 @@ if (auditFrameworks) {
   for (const item of report.inventory) item.targetMajor = targetMajors[item.ecosystem]?.[item.name] ?? null;
 }
 
+const pluginNames = inventory => new Set(inventory.map(item =>
+  /^(?:tauri-plugin-|@tauri-apps\/plugin-)([\w-]+)$/.exec(item.name)?.[1]).filter(Boolean));
 if (!offline && auditFrameworks) {
   const knownVersions = new Map();
   for (const key of [...new Set(report.inventory.map(x => `${x.ecosystem}:${x.name}`))]) {
@@ -524,23 +526,9 @@ if (!offline && auditFrameworks) {
     for (const rel of history.releases.filter(r => (!floor || compare(r.version, floor) > 0) && (!target || compare(r.version, target) <= 0))) pushChange(fw.name, rel);
   });
   // Official Tauri plugins: JS and Rust halves must move together; changelog lives in plugins-workspace (branch v2).
-  const plugins = new Set(report.inventory.map(x => /^(?:tauri-plugin-|@tauri-apps\/plugin-)([\w-]+)$/.exec(x.name)?.[1]).filter(Boolean));
-  for (const p of plugins) await collect(`plugin:${p}`, async () => {
+  for (const p of pluginNames(report.inventory)) await collect(`plugin:${p}`, async () => {
     const rustName = `tauri-plugin-${p}`, jsName = `@tauri-apps/plugin-${p}`;
     const local = lowest(rustName) ?? lowest(jsName), target = targetOf(rustName) ?? targetOf(jsName);
-    for (const app of multiApplication ? applications : [{directory: null, inventory: report.inventory}]) {
-      const rust = app.inventory.filter(x => x.name === rustName), js = app.inventory.filter(x => x.name === jsName);
-      if (!rust.length && !js.length) continue;
-      if (multiApplication && new Set(rust.map(item => item.resolved)).size > 1) {
-        incomplete(`${app.directory}: 插件 ${p} 的 Cargo 锁文件含多个版本，无法确认直接依赖；用 cargo metadata 核验`); continue;
-      }
-      const location = multiApplication ? {application: app.directory} : {};
-      const pairOk = rust.length && js.length ? rust.every(r => js.every(j => r.resolved && r.resolved === j.resolved)) : null;
-      report.compatibility.push({ ...location, rule: 'official-plugin-exact-pair', plugin: p, status: pairOk === false ? 'mismatch' : pairOk ? 'ok' : 'one-side-only',
-        rust: rust.map(x => ({ version: x.resolved, file: x.manifest })), js: js.map(x => ({ version: x.resolved, file: x.manifest })), source: 'https://v2.tauri.app/develop/updating-dependencies' });
-      if (pairOk === false) report.frameworkFindings.push({ ...location, id: 'tauri-plugin-skew', severity: 'P0', confidence: 'confirmed', file: rust[0].manifest,
-        detail: `插件 ${p} 的 Rust(${rust.map(x => x.resolved).join('/')}) 与 JS(${js.map(x => x.resolved).join('/')}) 版本不一致；不会在构建时失败，而是运行时缺命令/行为错位。`, fix: '同一提交中把两侧升级到同一完整版本。' });
-    }
     if (!local || !target || compare(local, target) >= 0) return;
     const url = `https://api.github.com/repos/tauri-apps/plugins-workspace/contents/plugins/${p}/CHANGELOG.md?ref=v2`;
     const md = await get(url, { raw: true, allow404: true });
@@ -559,20 +547,39 @@ if (!offline && auditFrameworks) {
     for (const rel of history.releases.filter(r => compare(r.version, floor) > 0 && compare(r.version, target) <= 0)) pushChange(pkg, rel);
   });
 }
-// Tauri API/core minor pairing (offline-safe).
-for (const app of multiApplication ? applications : [{directory: null, inventory: report.inventory}]) {
-  const tauriCore = app.inventory.filter(x => x.name === 'tauri' && x.ecosystem === 'cargo'), tauriApi = app.inventory.filter(x => x.name === '@tauri-apps/api');
-  if (auditFrameworks && tauriCore.length && tauriApi.length) {
-    if (multiApplication && new Set(tauriCore.map(item => item.resolved)).size > 1) {
-      incomplete(`${app.directory}: Tauri core 的 Cargo 锁文件含多个版本，无法确认直接依赖；用 cargo metadata 核验`); continue;
-    }
+// Both compatibility checks use only the local lockfiles, including in offline mode.
+function pairedVersions(rust, js, versionKey) {
+  if (!rust.length || !js.length) return 'one-side-only';
+  const versions = items => new Set(items.map(item => item.resolved));
+  const rustVersions = versions(rust), jsVersions = versions(js);
+  if (rustVersions.size !== 1 || jsVersions.size !== 1 || !rust[0].resolved || !js[0].resolved) {
+    incomplete(`${rust[0].manifest} / ${js[0].manifest}: ${rust[0].name} 与 ${js[0].name} 的解析版本缺失或有多个候选，需核对应用的依赖树。`);
+    return 'unknown';
+  }
+  return versionKey(rust[0].resolved) === versionKey(js[0].resolved) ? 'ok' : 'mismatch';
+}
+if (auditFrameworks) {
+  const source = 'https://v2.tauri.app/develop/updating-dependencies';
+  for (const app of multiApplication ? applications : [{directory: null, inventory: report.inventory}]) {
     const location = multiApplication ? {application: app.directory} : {};
-    const mm = v => v?.split('.').slice(0, 2).join('.');
-    const ok = tauriCore.every(c => tauriApi.every(a => c.resolved && a.resolved && mm(c.resolved) === mm(a.resolved)));
-    report.compatibility.push({ ...location, rule: 'tauri-api-same-minor', status: ok ? 'ok' : 'review', rust: tauriCore.map(x => x.resolved), js: tauriApi.map(x => x.resolved), source: 'https://v2.tauri.app/develop/updating-dependencies',
-      note: 'CLI/build/macros 独立发版，不要求全部版本号相等。' });
-    if (!ok) report.frameworkFindings.push({ ...location, id: 'tauri-api-core-minor-skew', severity: 'P1', confidence: 'heuristic', file: tauriApi[0].manifest,
-      detail: `@tauri-apps/api(${tauriApi.map(x => x.resolved).join('/')}) 与 tauri(${tauriCore.map(x => x.resolved).join('/')}) 的 major.minor 不一致（monorepo 请逐应用配对）。`, fix: '把二者调整到同一 major.minor。' });
+    for (const plugin of pluginNames(app.inventory)) {
+      const rust = app.inventory.filter(item => item.name === `tauri-plugin-${plugin}`);
+      const js = app.inventory.filter(item => item.name === `@tauri-apps/plugin-${plugin}`);
+      const status = pairedVersions(rust, js, version => version);
+      const records = items => items.map(item => ({version: item.resolved, file: item.manifest}));
+      report.compatibility.push({...location, rule: 'official-plugin-exact-pair', plugin, status, rust: records(rust), js: records(js), source});
+      if (status === 'mismatch') report.frameworkFindings.push({...location, id: 'tauri-plugin-skew', severity: 'P0', confidence: 'confirmed', file: rust[0].manifest,
+        detail: `插件 ${plugin} 的 Rust（${rust[0].resolved}）与 JS（${js[0].resolved}）解析版本不同。`, fix: '核对消费方并在同一提交中对齐两侧的完整版本。'});
+    }
+
+    const rust = app.inventory.filter(item => item.ecosystem === 'cargo' && item.name === 'tauri');
+    const js = app.inventory.filter(item => item.name === '@tauri-apps/api');
+    if (!rust.length || !js.length) continue;
+    const status = pairedVersions(rust, js, version => version.split('.').slice(0, 2).join('.'));
+    report.compatibility.push({...location, rule: 'tauri-api-same-minor', status: status === 'mismatch' ? 'review' : status,
+      rust: rust.map(item => item.resolved), js: js.map(item => item.resolved), source, note: 'CLI/build/macros 独立发版。'});
+    if (status === 'mismatch') report.frameworkFindings.push({...location, id: 'tauri-api-core-minor-skew', severity: 'P1', confidence: 'heuristic', file: js[0].manifest,
+      detail: `@tauri-apps/api（${js[0].resolved}）与 tauri（${rust[0].resolved}）的 major.minor 不一致。`, fix: '核对应用实际使用的 JS／Rust 组合，并对齐 major.minor。'});
   }
 }
 // Action pins: latest release and major gap. House style pins major tags, so suggestedPin is `@v<latest major>`.
@@ -685,7 +692,7 @@ else {
       L.push(`- Node 工具链: ${pins} · ${support}`);
     }
     const fw = report.frameworkFindings.filter(f => !f.accepted);
-    L.push('', '## 框架 P0/P1（已确认）', ...(fw.length ? fw.map(f => `- [${f.severity}] ${f.id} · ${f.file}: ${f.detail} → ${f.fix}`) : ['- 无']));
+    L.push('', '## 框架发现', ...(fw.length ? fw.map(f => `- [${f.severity} / ${f.confidence}] ${f.id} · ${f.file}: ${f.detail} → ${f.fix}`) : ['- 无']));
     const s = report.summary.framework;
     L.push('', `## 上游变更候选（未审阅）: P0候选 ${s['P0-candidate']} · P1候选 ${s['P1-candidate']} · P2候选 ${s['P2-candidate']} · 未分类 ${s.unclassified}`);
     for (const c of report.changes.filter(c => !c.reviewed && c.suggestedPriority === 'P0-candidate').slice(0, 20))
