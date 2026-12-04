@@ -2,20 +2,17 @@
 
 这里集中维护 smoke、布局与交互验收、临时探针和测试结果判定；按症状定位修复方法见[原生故障排查](../SKILL.md#原生故障排查)。
 
-已有的自查开关挂在 `OnStartup` 里、**且放在单实例互斥体检查之前**，这样托盘里正在用的实例照常工作，检查进程自己开自己关，互不干扰。探针则是临时的：量完就删，不进主干。
+将 XAML smoke 挂在 `OnStartup` 里、**且放在单实例互斥体检查之前**，这样托盘里正在用的实例照常工作，检查进程可以独立启动并退出。临时探针用完即移除。
 
 ```csharp
 protected override void OnStartup(StartupEventArgs e)
 {
     // …读配置、上主题…
-    if (e.Args.Contains("--smoke") || e.Args.Contains("--shots"))
+    if (e.Args.Contains("--smoke"))
     {
         ShutdownMode = ShutdownMode.OnExplicitShutdown; // 关闭第一扇测试窗口后仍能布局下一扇
         // 等消息循环可处理布局后再执行，避免验证未初始化的窗口。
-        Dispatcher.BeginInvoke(() =>
-        {
-            if (e.Args.Contains("--shots")) RunShots(e.Args); else RunSmoke();
-        }, DispatcherPriority.ApplicationIdle);
+        Dispatcher.BeginInvoke(() => RunSmoke(), DispatcherPriority.ApplicationIdle);
         return;
     }
 
@@ -61,61 +58,15 @@ CI 里判成功以**它写的 marker**为准，退出码只做辅助：PowerShel
 
 [CI 模板](../templates/ci.yml)的 `Smoke (parse every window's XAML)` 步骤包含定位 exe 和输出异常的示例，接入时对齐项目的路径与 smoke 退出约定。
 
-## `--shots <目录>`：多语言 / 多分辨率 / 双主题批量截图
-
-用 `RenderTargetBitmap` 离屏渲染每个窗口成 PNG，不抢焦点、不打扰运行中的实例。`OnStartup` 里调的 `RunShots(args)` 不是框架的东西，就是把下面这些 `Shot()` 调用按你的窗口清单包一层。
-
-关键是**模拟工作区高度**，因为窗口高度上限是按显示器工作区算的：
-
-```csharp
-// 工作区高度（DIP）= 屏幕物理高 / 缩放 - 任务栏高度
-// 任务栏随 DPI 缩放，所以它在 DIP 里是个常数：Win10 约 40，Win11 约 48（自动隐藏则为 0）。
-// 以下是测试样例；矩阵按产品支持的屏幕、缩放与任务栏设置调整。
-const double taskbar = 48;
-var waHeights = new[] {
-    768 / 1.50 - taskbar,    // 1366x768 @150% ≈ 464——最紧的一档，XAML 兜底 MaxHeight 按这一档减边距算
-    768 / 1.25 - taskbar,    // 1366x768 @125% ≈ 566
-    1080 / 1.50 - taskbar,   // 1920x1080 @150% ≈ 672
-    1080 / 1.00 - taskbar,   // 1920x1080 @100% ≈ 1032
-};
-
-void Shot(string name, Func<Window> make, Action<Window>? tweak = null)
-{
-    foreach (var wa in waHeights)
-    {
-        ThemeService.Apply(activeTheme);          // 每个窗口都重设：有的窗口初始化时会改全局主题
-        var w = make();
-        w.WindowStartupLocation = WindowStartupLocation.Manual;
-        w.Left = -32000; w.Top = -32000; w.ShowActivated = false;
-        w.Show();
-        w.MaxHeight = wa;                          // 必须 Show 之后设，否则被真实显示器的值覆盖
-        tweak?.Invoke(w);
-        // 改 MaxHeight（以及 tweak 里的任何改动）只是让布局失效，ActualWidth/ActualHeight
-        // 要等下一次布局过程才更新。少了这两句，截图就是按「封顶之前」的尺寸拍的——正好是
-        // 这个 harness 要模拟的那个维度，等于白跑。RunSmoke 里同样有这两句。
-        w.Dispatcher.Invoke(() => { }, DispatcherPriority.Loaded);
-        w.UpdateLayout();
-        var rtb = new RenderTargetBitmap((int)Math.Ceiling(w.ActualWidth), (int)Math.Ceiling(w.ActualHeight),
-                                         96, 96, PixelFormats.Pbgra32);
-        rtb.Render(w);
-        // …PngBitmapEncoder 存成 $"{name}@{wa:0}.png"…
-        w.Close();
-    }
-}
-```
-
-示例按工作区高度渲染指定窗口；主题和语言由调用方设置。
-
-### 截图的盲区
+## 布局与交互验证
 
 可用本机 `desktop-app-style` 查窗口验收场景。按改动范围选择混合缩放副屏、RTL 或条件性字段。切换显示器或窗口形态后复验。
 
-- 布局依赖列表内容时，截图和探针共用一组已知记录。先按记录 ID 核对可见目标行的数量和显示文字（如复选框旁的动作名），再量这些行的边界。移走预期记录后重跑，这条检查应因缺少目标而失败。空列表另用空状态提示作为断言。
-- harness 设置 `w.MaxHeight` 会掩盖应用缺少运行时封顶的问题。另走正常开窗路径，覆盖显示器探测成功与失败。
-- `RenderTargetBitmap` / `PrintWindow` 能画出屏外内容；PNG 完整不证明可点击。将主按钮的屏幕 rect 与所在显示器的 `rcWork` 比较，确认标题栏和操作区可达。
+- 布局依赖列表内容时，使用一组已知记录。先按记录 ID 核对可见目标行的数量和显示文字（如复选框旁的动作名），再测量行边界。移走预期记录后重跑，确认此检查能发现缺少目标。空列表另用空状态提示作为断言。
+- 从正常入口打开窗口，覆盖显示器探测成功与失败。将标题栏和主按钮的屏幕矩形与所在显示器的 `rcWork` 比较，确认操作区可达。工作区高度的近似值可由屏幕物理高度除以缩放比例再减去任务栏占用的 DIP 得出。例如 1366×768 @150% 且任务栏占 48 DIP 时，工作区约 464 DIP。实际验收使用该显示器的工作区。
 - 窄窗跨 DPI 复验用实际显示缩放，例如 100% 和受支持的 200%。每次记录窗口的 `ActualWidth` / `ActualHeight`、`VisualTreeHelper.GetDpi` 和该屏幕的 `rcWork`。排查原生命中或窗口边界时，可另用 `GetDpiForWindow` 核对 HWND 的 DPI。相同的外窗 DIP 尺寸也要逐档确认内容区实际布局。
 - 打开会占用空间的工具栏、查找替换或条件字段，测量正文或编辑区实际可见高度，再检查可见行数、滚动及关键按钮能否操作。报告每个已测缩放和窗口状态，注明未测项。
-- 源码扫描只是线索，需结合绑定、祖先约束与实际布局，不能只匹配辅助函数名或按截图数量判断覆盖。
+- 结合绑定、祖先约束与实际布局核对覆盖，确认用户能操作目标控件。
 
 布局修法见 [小屏对话框](window-layout.md#对话框在小屏上确定按钮跑到任务栏底下)和[长译文控件](window-layout.md#德语界面上控件被挤没)。
 
@@ -123,7 +74,6 @@ void Shot(string name, Func<Window> make, Action<Window>? tweak = null)
 
 - 样例配置先完成正常启动需要的归一化，例如将跟随系统语言解析成具体 locale。构造/Loaded 中的 `SelectionChanged`、`Checked` 等事件不能把初始化误当成用户操作，触发写盘、重启或弹窗。
 - 意外关闭的诊断见 [应用突然消失](window-lifecycle.md#应用突然消失没留下任何日志)；窗口布局结果统一按 smoke 断言。
-- 逐语言截图通过正常开窗入口应用当前区域与方向。全局依赖属性元数据可能已由 WPF 注册，逐窗或逐语言切换见[窗口区域与双向布局](window-layout.md#切了语言日期还是英文格式)。
 - 全屏覆盖窗、热键与输入钩子会影响真实桌面。harness 默认跳过不相关的系统集成；必须验证时使用隔离模式，并沿用相应窗口创建前的初始化。覆盖窗线程的初始化见[Windows 窗口幽灵化](shell-input.md#整个桌面点不动只有杀掉桌面窗口管理器才恢复)。
 
 ## 分段计时探针：定位启动耗时
@@ -183,7 +133,7 @@ EnumWindows((h, _) => {
 
 - **应用确认框取消**：窗口关闭，日志记录取消及正常退出；目标内容与修改时间、相关业务行保持基线，没有执行成功记录。原始数据库文件摘要可能受 WAL 或连接收尾影响，应核对业务数据。
 - **Explorer 拖放**：至少包含两个同名文件和一个含子目录的文件夹，检查目标文件集合、两个同名内容均保留、目录层级及摘要；同时核对源文件未被移动。若产品承诺成功后移除暂存并隐藏空架，再检查数据库清理、成功历史和窗口行为。物化服务测试通过不能代替跨进程 OLE 拖放。
-- **空架隐藏**：结合可见窗口、进程存活与实际数据验证隐藏，不能把进程退出误当成隐藏。辅助功能树可能滞后，证据冲突时核对实时画面和磁盘结果。
+- **空架隐藏**：结合可见窗口、进程存活与实际数据验证隐藏，不能把进程退出误当成隐藏。辅助功能树可能滞后，证据冲突时重新枚举窗口并核对磁盘结果。
 
 分别记录实际管理员令牌、应用自身的批准／取消、Windows 系统 UAC 提示是否出现。系统策略可能使 RunAs 直接提升；此时只能验证实际提升及应用确认流程，不能声称系统同意／拒绝提示通过，也不要为补验随意更改全机安全策略。固定夹具自动批准 Core API 的专项测试，同样不能代替应用确认框的真实交互。
 
@@ -219,7 +169,7 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
 if ([int]$result.TestRun.ResultSummary.Counters.executed -lt 1) { throw 'No tests executed' }
 ```
 
-检查运行是否完整结束及错误／跳过原因；宿主初始化失败可能使部分测试未执行，即使失败数为零也不能判绿。需要前台的真实发键测试抢不到前台时记为跳过；窗口构造或离屏截图不替代接收端验证。
+检查运行是否完整结束及错误／跳过原因；宿主初始化失败可能使部分测试未执行，即使失败数为零也不能判绿。需要前台的真实发键测试抢不到前台时记为跳过，并注明接收端待验证。
 
 ## WPF 回归测试：STA、Application 与入口程序集资源
 

@@ -2,9 +2,9 @@
 name: desktop-app-style
 description: >-
   Design, implement or review desktop UI for Electron, Tauri and WPF.
-  适用于窗口布局、主题与控件、键盘交互、截图评审和实机界面验收。
+  适用于窗口布局、主题与控件、键盘交互、已有截图评审和实机界面验收。
 metadata:
-  version: "0.1.43"
+  version: "0.1.44"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-style
     files:
@@ -40,6 +40,8 @@ metadata:
 
 ## 验收与交付
 
-只有截图时，指出哪个窗口、哪处控件呈现了什么状态，例如底部按钮已被裁切。滚动可达性、保存行为和键盘焦点需要操作证据。只读评审可结合源代码及已有录屏或测试记录说明证据来源。
+**仅在用户明确要求截图时抓图。** 界面评审、全面检查和实机验收默认用操作结果、控件状态、布局测量和已有证据。这条规则也适用于实机抓屏、离屏渲染、临时截图及工具自动返回的画面。工具强制抓图时改用其他验证手段，证据不足的项标为待验。按用户指定的窗口和状态截图，范围未指定时只拍任务所需的画面。
+
+评审已有截图时，指出可见的窗口和控件状态，例如底部按钮已被裁切。滚动可达性、保存行为和键盘焦点需要操作证据。只读评审可结合源代码及已有录屏或测试记录说明证据来源。
 
 能运行时，在实际宿主从正常入口完成受影响的操作。布局改动覆盖最窄支持窗口、长译文和较大字号。自绘或改色控件覆盖主题与状态。分别检查紧凑图标的命中区域，以及键盘焦点在固定栏或浮层附近的可见性。报告宿主、窗口、操作、观察到的结果与待实机确认项。[点击目标尺寸](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) · [焦点遮挡](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)

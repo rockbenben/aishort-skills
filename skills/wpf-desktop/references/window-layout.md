@@ -53,11 +53,11 @@ w.SourceInitialized += (_, _) => {
 
 三个点容易写错。一是别用 `SystemParameters.WorkArea`，它给的是**主屏**的工作区，而声明了 PerMonitorV2 之后不存在「整个桌面一个尺寸」，对话框又通常是 `CenterOwner`，主窗口在副屏时就错了。二是 DPI 换算直接用 `VisualTreeHelper.GetDpi(窗口)`，PerMonitorV2 下它返回的就是该窗口那块屏的缩放，不必自己去 P/Invoke `GetDpiForMonitor`。三是 `GetMonitorInfo` 的返回值必须判：不判的话探测失败时 `mi.rcWork` 全是零，`cap` 算成负数，`Math.Max(cap, w.MinHeight)` 会把窗口按到 `MinHeight` 上——那可不是「退回 XAML 里那个保守值」，而是把对话框压成一条。
 
-XAML 保留按最小支持工作区选定的兜底值，供探测失败时使用；工作区 DIP 样例及运行时按钮边界验收统一见[布局检查](dev-switches.md#截图的盲区)，不要沿用已知会溢出的旧上限。
+XAML 保留按最小支持工作区选定的兜底值，供探测失败时使用；工作区 DIP 样例及运行时按钮边界验收统一见[布局检查](dev-switches.md#布局与交互验证)，不要沿用已知会溢出的旧上限。
 
 ### 窗口封顶了，正文和按钮仍可能在屏外
 
-`FitToWorkArea` 限制窗口，不一定约束 `SizeToContent="Height"` + `AllowsTransparency="True"` 下的正文测量。长正文仍可能把按钮挤出工作区；整窗离屏截图也可能包含屏外按钮。需要同时限制可滚动正文并验证按钮屏幕坐标。
+`FitToWorkArea` 限制窗口，不一定约束 `SizeToContent="Height"` + `AllowsTransparency="True"` 下的正文测量。长正文仍可能把按钮挤出工作区。需要同时限制可滚动正文并验证按钮屏幕坐标。
 
 修法是给**正文内容**再封一次，取窗口所在那块屏的工作区（不是主屏），并留出标题/按钮/边距：
 
@@ -69,7 +69,7 @@ w.SourceInitialized += (_, _) => {
 };
 ```
 
-保留窗口 `MaxHeight`，另用超长正文覆盖此分支，按[布局验收](dev-switches.md#截图的盲区)检查实际按钮位置。
+保留窗口 `MaxHeight`，另用超长正文覆盖此分支，按[布局验收](dev-switches.md#布局与交互验证)检查实际按钮位置。
 
 ## 双形态窗口在多屏切换时坐标跳跃与越界
 
@@ -88,7 +88,7 @@ w.SourceInitialized += (_, _) => {
 ## 系统贴靠与窗口尺寸
 
 - **最大化后留缝或贴靠后填不满。** 检查给可调整窗口设置的 `MaxWidth` / `MaxHeight` 和自定义 `WM_GETMINMAXINFO`。如果上限只用于首开或恢复时给工作区留边距，等依赖该上限的布局及位置恢复结束后，撤掉临时上限，让系统接管后续最大化和贴靠。按内容定高的对话框仍应保留工作区与滚动正文的上限，工作区探测失败时保留 XAML 兜底。复验时把 DWM 可见窗口边界与目标屏幕的工作区或贴靠分区统一成物理像素后比较。[WM_GETMINMAXINFO](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-getminmaxinfo)
-- **分区比窗口最小尺寸窄。** 用窄窗重排后仍能完成主要任务的范围校准 `MinWidth` / `MinHeight`，并在目标屏幕缩放下检查能否进入预期分区。[布局检查](dev-switches.md#截图的盲区)
+- **分区比窗口最小尺寸窄。** 用窄窗重排后仍能完成主要任务的范围校准 `MinWidth` / `MinHeight`，并在目标屏幕缩放下检查能否进入预期分区。[布局检查](dev-switches.md#布局与交互验证)
 - **自绘最大化按钮悬停时没有贴靠布局。** 确认系统开启悬停入口后，优先检查能否沿用系统标题栏按钮。保留自绘时，检查最大化和还原按钮区域的 `WM_NCHITTEST` 是否返回 `HTMAXBUTTON`，并复验按钮外的标题栏拖动、按钮的单次点击和键盘操作。普通 WPF 控件的鼠标命中设置只覆盖客户区交互。[Windows 11 贴靠布局](https://learn.microsoft.com/zh-cn/windows/apps/desktop/modernize/ui/apply-snap-layout-menu)
 
 ## WindowChrome 自定义标题栏上的按钮点不动（命中测试被吃掉）

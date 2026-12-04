@@ -5,7 +5,7 @@ description: >-
   用于 WPF 原生实现与排障，包括窗口生命周期、多屏 DPI、登录自启、NuGet 和 .NET 10 LTS 发布。
 
 metadata:
-  version: "1.3.52"
+  version: "1.3.53"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
@@ -53,5 +53,7 @@ metadata:
 | 测试引用失败、包大小或版本异常、XAML 漏检、更新缓存残缺 | [构建、发布与更新故障](references/packaging-issues.md) |
 
 ## 验证与交付
+
+**仅在用户明确要求截图时抓图。** 全面检查、XAML smoke、布局和实机交互验收默认记录测试结果、窗口与控件状态、坐标和操作结果。这条规则也适用于实机抓屏、离屏渲染、临时截图及工具自动返回的画面。工具强制抓图时改用其他验证手段，证据不足的项标为待验。按用户指定的窗口和状态截图，范围未指定时只拍任务所需的画面。明确需要批量截图时再查[批量截图指南](references/screenshots.md)。
 
 按[开发与验证工具](references/dev-switches.md)选择现有测试、XAML smoke、STA 测试或针对性探针，核对实际执行的用例数。布局与交互在实际 Windows 窗口按出问题的屏幕、缩放和输入方式复验。自启按[验证层级](references/startup.md#验证结果)区分隔离测试、系统回读和真实登录。交付时注明修复的用户路径、实测结果与仍需目标环境验证的部分。

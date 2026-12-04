@@ -5,7 +5,7 @@ description: >-
   用于桌面整体验收（含 WPF）和 .NET SDK／TFM 静态审计。
 
 metadata:
-  version: "0.9.44"
+  version: "0.9.45"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"
@@ -83,5 +83,7 @@ node "{SKILL_DIR}/scripts/audit.mjs" "<repo>" --offline --json
 退出码 0 表示完成该模式的采集，2 表示离线或采集不完整。保留已有证据并阅读 `warnings`、`errors` 及跳过项。其他非零退出按错误信息排查。限流时可使用已有的 `GH_TOKEN` 或 `GITHUB_TOKEN`。修改前用锁文件、源码和[上游资料](references/sources.md)复核推断。需要保存报告或复查时再使用[基线与输出选项](references/report-and-baseline.md#基线策略)。
 
 ## 验证与交付
+
+**仅在用户明确要求截图时抓图。** “全面检查”“整体验收”和“实机验证”均默认使用测试、日志、窗口状态与操作结果。这条规则也适用于实机抓屏、离屏渲染、临时截图及工具自动返回的画面。工具强制抓图时改用其他验证手段，证据不足的项标为待验。按用户指定的窗口和状态截图，范围未指定时只拍任务所需的画面。
 
 从[验证矩阵](references/verification-performance.md#最小验证矩阵)选择此次改动会影响的层次。按[报告指南](references/report-and-baseline.md#按任务交付)给出发现、实际改动、验证证据和待验条件。已获授权的发布按[发布验收](references/release-flow.md#下载说明与发布验收)跟踪到实际送达。

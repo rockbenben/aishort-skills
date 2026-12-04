@@ -19,6 +19,8 @@
 | “让 Electron 主窗口的搜索框融入标题栏，Tauri 版也要支持” | desktop-app-style，分别处理两个宿主的拖动区和窗口控件。 |
 | “看看 WPF 设置页的深色滚动条和窄窗口布局怎么改” | desktop-app-style，评审现有主题、滚动容器和主操作的可达性。 |
 | “只有这张窗口截图，帮我看看保存按钮是不是被遮住了” | 已知是 Electron、Tauri 或 WPF 时用 desktop-app-style，报告截图可见的遮挡，列出需实机确认的操作。 |
+| “用 desktop、style、wpf 全面检查这个桌面应用” | 按应用、界面和 WPF 原生实现安排验证，用测试、日志、窗口状态和操作结果报告，全程不抓图。 |
+| “实机检查 WPF 设置页，并截一张深色主题的图” | 正常验证设置页，只截指定的深色设置页。 |
 | “只查 WPF 项目的 SDK/TFM 支持期” | desktop-app-standard --dotnet，静态审计。 |
 | “修复 WPF 多显示器 DPI 错位” | wpf-desktop，验证受影响窗口和依赖。 |
 | “导出这个 HTML 卡片为透明 PNG” | html-shot 的 render.mjs。 |
