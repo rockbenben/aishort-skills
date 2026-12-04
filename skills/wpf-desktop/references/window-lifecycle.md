@@ -26,13 +26,20 @@ static void EnableAntiFlash(Window w)
 }
 ```
 
-感知延迟不变，那段时间原本也看不到内容。`AllowsTransparency="True"` 的分层窗口没有这个问题，系统在 WPF 合成之前根本不画它，所以无边框悬浮面板不用管，带原生边框的普通窗口才要处理。
+若已看见面板内容又看见底下的窗口，先查[透明度与失焦收起](#面板刚唤出就消失)。无边框透明窗口也可能发生这两种情况。
+
+## 面板刚唤出就消失
+
+在同一次唤出中按时间记录 `Show()`、`IsVisibleChanged`、`Deactivated` 和调用 `Hide()` 的位置，同时读取内容根元素的有效 `Opacity` 与当前前台 HWND。
+
+- 窗口一直可见，但内容透明度从 1 回到 0 时，查入场动画是否在 `Show()` 后才设置起点。即时面板可直接显示最终状态。若需保留渐入，在显示前设置起点，分别复验首次和再次显示。
+- 若记录到了 `Hide()`，沿触发它的失焦事件追查。已有前台切换保护的面板，应在 `Show()` 之前启用保护。处理排队的前台变更通知和结束保护时，用 `GetForegroundWindow()` 核对当前前台。复验面板能接收键盘输入，以及用户随即切换到其他应用时仍会按预期收起。
 
 ## 改完第一次不闪了，托盘里第二次打开照旧闪
 
 上面那段代码有个前提：**它只对「每次用完就关、下次新建」的窗口成立**。设置窗口、管理器窗口都是这样，每开一次走一遍 `SourceInitialized`。
 
-托盘应用的主窗口通常不是这样，关闭只是 `Hide()`，对象一直活着，`SourceInitialized` 一辈子只触发一次。于是只有开机后第一次显示不闪，之后每次从托盘打开白闪原样回来。
+若托盘窗口通过 `Hide()` 复用同一个 HWND，`SourceInitialized` 只触发一次。先采样确认再次显示时也露出了合成白帧，再调整 cloak 时机。
 
 补法是在窗口隐藏之后重新 cloak，为下一次显示备好。**这段接在上面 `EnableAntiFlash` 的函数体里**——`Cloak` 和 `w` 都是那个函数的局部，单独贴到别处编译不过：
 
@@ -87,6 +94,13 @@ void WarmMainWindow()
 ```
 
 预布局不能保证消除首次 HWND/DWM 呈现成本。用实际开窗路径复测收益，避免为未测出的差异增加离屏渲染步骤。
+
+## 面板重复唤出时随条目数变慢
+
+1. 固定窗口尺寸、行模板和查询，分别用小结果集和大结果集从正常入口反复打开同一窗口。首开单列，其余取中位数。记录查询完成、列表重新绑定、布局完成三个时刻，并统计一次唤出触发几次刷新。`UpdateLayout()` 后的时间戳只能说明布局已完成。报告按键到屏幕呈现的延迟还需要输入与呈现两端的观测。
+2. 布局后，在计时区间外遍历索引，数出 `ItemContainerGenerator.ContainerFromIndex(i)` 非空的行容器。采样时保持滚动位置不动。若屏幕只容得下几行，容器数却随总条目同步增长，检查实际生效的 `ItemsPanel`、滚动模板和父容器是否给列表有限的视口高度。
+3. 对数据绑定的 `ListBox` / `ListView`，用同一份数据单独对照虚拟化设置。典型配置是 `VirtualizingStackPanel`、`IsVirtualizing=True` 和 `ScrollViewer.CanContentScroll=True`。需要按像素滚动时用 `VirtualizingPanel.ScrollUnit=Pixel`。有效时，已创建的行数会接近可见行加缓存行。若耗时集中在查询或重复绑定，分别检查数据路径，以及程序选中分类后是否又显式调用了选择事件已触发的刷新。[WPF 控件性能指南](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/advanced/optimizing-performance-controls)
+4. 使用 `VirtualizationMode=Recycling` 时，滚到底再跳回开头，核对行内容、选中项、读屏名称和快捷键实际命中的条目。依赖结果顺序的快捷键编号应从当前结果映射取得。`AlternationIndex` 用于交替样式，容器回收后不能作为条目的绝对序号。
 
 ## 双击 exe 之后忙碌光标长时间旋转
 

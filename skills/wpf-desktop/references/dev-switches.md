@@ -143,7 +143,7 @@ private static void Mark(string what) => _log.Add($"{_sw.ElapsedMilliseconds,5}m
 
 ## 像素采样探针：验证视觉问题
 
-「白闪」「闪一下」这类问题，需要把主观描述变成可数的帧。开窗期间起个后台线程，每 5ms 用 `GetPixel` 从屏幕固定坐标取色：
+怀疑开窗时露出白色背景，可在后台线程定时用 `GetPixel` 从目标窗口内的固定屏幕坐标取色，记录颜色与时间戳。同一帧可能被采到多次，短于采样间隔的变化也可能漏掉。若面板内容出现后又消失，先记录[透明度与失焦收起](window-lifecycle.md#面板刚唤出就消失)。
 
 ```csharp
 IntPtr dc = GetDC(IntPtr.Zero);
