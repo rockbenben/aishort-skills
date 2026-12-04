@@ -5,7 +5,7 @@ description: >-
   用于桌面整体验收（含 WPF）和 .NET SDK／TFM 静态审计。
 
 metadata:
-  version: "0.9.45"
+  version: "0.9.46"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"
@@ -84,6 +84,6 @@ node "{SKILL_DIR}/scripts/audit.mjs" "<repo>" --offline --json
 
 ## 验证与交付
 
-**仅在用户明确要求截图时抓图。** “全面检查”“整体验收”和“实机验证”均默认使用测试、日志、窗口状态与操作结果。这条规则也适用于实机抓屏、离屏渲染、临时截图及工具自动返回的画面。工具强制抓图时改用其他验证手段，证据不足的项标为待验。按用户指定的窗口和状态截图，范围未指定时只拍任务所需的画面。
+**默认界面检查。** 全面检查或实机验收时，默认用项目主语言从主界面查起，主题、窗口尺寸和缩放各用一个常用设置。任务指定或受影响的界面、语言优先。主界面及设置页、托盘菜单等独立界面，可按需各截一张代表图。常规全面检查的截图通常控制在十几张以内。涉及多语言、主题、窗口尺寸或 DPI 时，只补与任务相关的场景。
 
 从[验证矩阵](references/verification-performance.md#最小验证矩阵)选择此次改动会影响的层次。按[报告指南](references/report-and-baseline.md#按任务交付)给出发现、实际改动、验证证据和待验条件。已获授权的发布按[发布验收](references/release-flow.md#下载说明与发布验收)跟踪到实际送达。
