@@ -36,7 +36,18 @@ test('default desktop workflows publish automatically through gated release jobs
   assert.match(publish[stage - 1].run, /release-state\.mjs guard/);
   assert.equal(publish[stage].with.draft, true);
   assert.equal(publish[stage + 1].env.RELEASE_ID, '${{ steps.stage.outputs.id }}');
-  assert.equal(workflow.jobs.release.needs, 'test');
+  const buildRelease = workflow.jobs['build-release'];
+  const arm = workflow.jobs['verify-arm64'];
+  assert.equal(buildRelease.needs, 'test');
+  assert.equal(arm.needs, 'build-release');
+  assert.equal(arm['runs-on'], 'windows-11-arm');
+  assert.deepEqual(workflow.jobs.release.needs, ['build-release', 'verify-arm64']);
+  const artifact = buildRelease.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
+  assert.equal(artifact.with.path, '${{ steps.package.outputs.files }}');
+  for (const job of [arm, workflow.jobs.release]) {
+    assert.equal(job.steps.find(step => step.uses?.startsWith('actions/download-artifact@')).with.name, artifact.with.name);
+  }
+  assert.equal(workflow.jobs.release.steps.at(-1).with.files, 'release-assets/*');
   assert.equal(workflow.jobs.release.steps.at(-1).with.draft, false);
 });
 
@@ -118,7 +129,7 @@ test('WPF CI accepts only stable .NET 10 SDK and matching publish profiles', {sk
       writeProfile(rid, rid, true);
       writeProfile(`${rid}-needs-dotnet10`, rid, false);
     }
-    for (const job of ['test', 'release']) {
+    for (const job of ['test', 'build-release']) {
       const sdkCheck = workflow.jobs[job].steps.find(step => step.name?.startsWith('Verify the .NET 10 build SDK'));
       fs.writeFileSync(path.join(root, 'sdk.ps1'), `function Get-TestSdk { $global:LASTEXITCODE = 0; $env:TEST_SDK }\n${sdkCheck.run.replace('dotnet --version', 'Get-TestSdk')}`);
       for (const version of ['10.0.402', '10.0.400-preview.1', '11.0.100']) {
@@ -126,7 +137,7 @@ test('WPF CI accepts only stable .NET 10 SDK and matching publish profiles', {sk
         assert.equal(result.status === 0, version === '10.0.402', result.stdout + result.stderr);
       }
     }
-    const publish = workflow.jobs.release.steps.find(step => step.name?.startsWith('Publish (x64'));
+    const publish = workflow.jobs['build-release'].steps.find(step => step.name?.startsWith('Publish (x64'));
     fs.writeFileSync(path.join(root, 'profiles.ps1'), publish.run.replace(/dotnet publish [^\n]+/, "'publish accepted'"));
     const good = run('profiles.ps1');
     assert.equal(good.status, 0, good.stdout + good.stderr);
@@ -197,7 +208,7 @@ test('WPF package step preserves external resources and runs the unpacked progra
         fs.copyFileSync(path.join(target, 'Xxx.exe'), path.join(target, 'required-native.dll'));
       }
     }
-    const packageStep = workflow.jobs.release.steps.find(step => step.id === 'package');
+    const packageStep = workflow.jobs['build-release'].steps.find(step => step.id === 'package');
     fs.mkdirSync(path.join(root, 'tools'));
     fs.copyFileSync('skills/wpf-desktop/templates/package-release.ps1.txt', path.join(root, 'tools/package-release.ps1'));
     fs.copyFileSync(path.join(fixture, 'Xxx.exe'), path.join(root, 'Xxx-v1.2.3-setup.exe'));
@@ -257,7 +268,7 @@ test('WPF package step preserves external resources and runs the unpacked progra
       '-PublishRoot', 'src/Xxx.App/bin/Release', '-Installer', env.INSTALLER, '-RequiredFiles', 'e_sqlite3.dll'], env);
     assert.notEqual(missingNative.status, 0);
     assert.match(missingNative.stdout + missingNative.stderr, /Missing published file:[\s\S]*e_sqlite3/);
-    const installerStep = workflow.jobs.release.steps.find(step => step.id === 'installer');
+    const installerStep = workflow.jobs['build-release'].steps.find(step => step.id === 'installer');
     fs.writeFileSync(path.join(root, 'installer.ps1'), '$ErrorActionPreference = "Stop"\n' + installerStep.run);
     const installer = run('pwsh', ['-NoProfile', '-File', 'installer.ps1'], env);
     assert.notEqual(installer.status, 0);

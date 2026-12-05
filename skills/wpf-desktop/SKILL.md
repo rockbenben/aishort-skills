@@ -5,7 +5,7 @@ description: >-
   用于 WPF 原生实现与排障，包括窗口生命周期、多屏 DPI、登录自启、NuGet 和 .NET 10 LTS 发布。
 
 metadata:
-  version: "1.3.56"
+  version: "1.3.57"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
@@ -18,6 +18,8 @@ metadata:
       - templates/ci.yml
       - templates/setup-x64.isi
       - templates/per-user-uninstall.isi
+      - templates/test-installed-release.ps1.txt
+      - templates/test-release-smoke.ps1.txt
       - templates/package-release.ps1.txt
       - templates/UpdatePackage.cs
       - templates/ElevatedStartup.cs
@@ -45,13 +47,13 @@ metadata:
 
 ## 通用方案优先
 
-安装分发与 Windows 登录集成默认直接复制下表对应的模板、配置和测试。已接入的副本对照模板同步差异。应用名、路径、参数、包身份、隔离开关和成功标记是接入参数。可写任务中将通用设置落到应用仓库，只复验变化的接入点；只读任务给出应同步的具体差异。
+安装分发与 Windows 登录集成默认直接复制下表对应的模板、配置和测试。已接入的副本对照模板同步差异。发现差异时先判断模板是否漏掉了适用于其他应用的行为。将可复用的修正连同回归用例补进 skill，再同步应用。已满足同一行为的接入沿用已有验证结果。应用名、路径、参数、包身份、隔离开关和成功标记是接入参数。可写任务中将通用设置落到应用仓库，只复验变化的接入点；只读任务给出应同步的具体差异。
 
 | 场景 | 优先复用 | 应用接入时核对 |
 | --- | --- | --- |
 | 安装、原地升级与卸载 | [x64 安装与升级配置](templates/setup-x64.isi)、[安装范围](references/project-setup.md#inno-setup-6-最佳实践配置要点)、[确认后的卸载清理与隔离升级用例](references/github-actions.md#升级与卸载验收) | 保留已有 AppId、账户范围、旧版卸载记录及用户文件约定；用实际安装脚本和上一版安装布局验证有变化的路径。 |
 | 登录自启与 UAC | [ElevatedStartup 与随附隔离测试](references/startup-template.md) | 按产品已有模式选择 Run、快捷方式或管理员任务；保留旧名称迁移、入口参数、SID、取消回读和保存行为。只有用户需要管理员自启的产品才接入提权部分。 |
-| x64／ARM64 分发 | [打包脚本与 CI](references/github-actions.md#产物验证) | 对齐 RID、外置或嵌入的原生库、ZIP 名、实际烟测入口和成功标记；沿用目标架构 runner 上对应产物的结果。 |
+| x64／ARM64 分发 | [打包脚本与 CI](references/github-actions.md#产物验证) | 发布前在原生 ARM64 runner 验证同一批自包含与框架依赖 ZIP，通过后才公开。应用提供实际 ZIP 名、烟测入口、成功标记及原生库探针。 |
 
 改了安装身份、清理逻辑、自启事务、登录入口或原生依赖，就针对该变化补验。界面改动可复用未受影响的发布和自启记录。隔离测试、系统回读与真实登录各自说明已验证的行为；明确要求真实 UAC、登录或 ARM64 运行时，使用对应账户或设备的结果。
 
@@ -61,7 +63,6 @@ metadata:
 | --- | --- |
 | 已发布的安装身份、历史任务名、Run 名或旧版文件布局涉及存量用户 | 保留原标识和迁移代码，在模板入口接入，沿用旧版到新版的隔离回归。 |
 | 全用户安装、可切换安装范围，或卸载可能由另一账户提权 | 使用卸载器内置或受保护的清理组件；按账户与目标路径识别本次安装的条目。按用户安装的 helper 只适用于原账户的普通权限卸载器。 |
-| 发布前已有原生 ARM64 作业验证本次打包的两种 ZIP | 保留已有发布门禁和同一批产物，只补缺失的运行覆盖。原生 DLL、SQLite 或插件随包分发时，保留产品自己的加载探针。 |
 | 产品明确仅提供便携包、普通权限登录或特定架构 | 只复制承诺的包型和权限模式对应的部分。 |
 
 发现新的具体例外时，在此记录触发条件、偏离的设置和验证方法，其余通用设置继续照搬。

@@ -8,7 +8,7 @@
 
 模板只支持请求者本人的管理员账户同账户 UAC；helper 在写入前拒绝其他账户。账户资格的前置判断见 [账户资格与当前权限](startup.md#账户资格与当前权限)。
 
-任务、Run 值和 Startup 快捷方式在同一 helper 内完成变更。先读取旧值，验证任务注册或删除后再更新普通启动项。失败时恢复并回读旧状态，回滚不完整单独报告。快捷方式回读校验程序路径、完整参数和工作目录，回滚使用原始 `.lnk` 字节以保留描述、图标等属性。损坏、锁定或超出模板大小上限时中止变更。操作锁按应用和用户隔离，跨进程和会话，仅允许当前用户访问（.NET 10 `NamedWaitHandleOptions`）。
+任务、Run 值和 Startup 快捷方式在同一事务内完成变更。普通模式在当前用户进程中处理，修改管理员任务时复用同账户提权 helper。先读取旧值，验证任务注册或删除后再更新普通启动项。失败时恢复并回读旧状态，回滚不完整单独报告。快捷方式回读校验程序路径、完整参数和工作目录，回滚使用原始 `.lnk` 字节以保留描述、图标等属性。损坏、锁定或超出模板大小上限时中止变更。操作锁按应用和用户隔离，跨进程和会话，仅允许当前用户访问（.NET 10 `NamedWaitHandleOptions`）。
 
 管理员自启的 `Repair` 会创建或修复计划任务，将任务指向当前 `Environment.ProcessPath`，配置当前用户登录触发、`InteractiveToken`、`HighestAvailable`、独立工作目录、允许电池运行、无执行时限和忽略重复实例。它不会启动任务、安装钩子、退出旧驻留实例或迁移配置。旧版无归属标记／不同名称的任务，需要调用方验证旧动作和账户后按迁移规则备份处理，不能只凭名称认领。
 
@@ -41,6 +41,13 @@
        // 此前沿用测试/无系统集成开关，禁止系统操作时拒绝 helper 请求。
        if (ElevatedStartup.TryHandleHelper(args, Options, LogStartupError, out int code))
            return code;
+       if (args is ["--prepare-uninstall"])
+       {
+           if (!File.Exists(Path.Combine(AppContext.BaseDirectory, "installed.mode"))) return 4;
+           var result = ElevatedStartup.ChangeAsync(StartupOperation.UninstallInstalled, Options)
+               .GetAwaiter().GetResult();
+           return result.Outcome is StartupOutcome.Applied or StartupOutcome.Unchanged ? 0 : 4;
+       }
        var app = new App();
        app.InitializeComponent();
        return app.Run();
@@ -59,7 +66,7 @@
    | 切回普通自启 | `Plain`，在同一事务内移除任务并按配置写 Run 或 Startup 快捷方式 |
    | 在应用内关闭自启 | `Uninstall` |
 
-   安装器清理开机自启项时，按[卸载时清理自启](github-actions.md#卸载时清理自启)选择执行时机、账号范围和执行组件。
+   示例通过安装包随附的 `installed.mode` 识别安装版，已有部署标记的项目接入自己的判断。`UninstallInstalled` 只清理属于当前安装路径和账户的启动项。仅有其他副本时直接成功，归属混合时返回失败并保留原状。安装器清理开机自启项时，按[卸载时清理自启](github-actions.md#卸载时清理自启)选择执行时机、账号范围和执行组件。
 
 4. 将结果映射到本地化 UI，并在保存前按本次期望配置回读系统状态。`Detail` 用于诊断日志；用户提示包含阶段、可理解原因和日志位置，不原样展示长堆栈。
 

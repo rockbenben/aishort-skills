@@ -1,6 +1,6 @@
 # WPF CI 与直接发布
 
-本页适用于 GitHub Releases。新建、通用维护与整体采用先按[三轨分发矩阵](project-setup.md#发布包组织三轨分发矩阵安装包--便携-zip--框架依赖精简版)确认产物及明确例外；专项修复检查受影响的发布路径。新项目复制 [ci.yml](../templates/ci.yml)，存量项目将对应 job 或步骤同步到现用工作流，差异按[例外](../SKILL.md#例外)处理。默认 Windows test → release：测试通过后构建、签名、打包，再由 `softprops/action-gh-release` 以 `draft: false` 直接公开。审批、草稿、provenance 和 SBOM 按项目要求配置。
+本页适用于 GitHub Releases。新建、通用维护与整体采用先按[三轨分发矩阵](project-setup.md#发布包组织三轨分发矩阵安装包--便携-zip--框架依赖精简版)确认产物及明确例外；专项修复检查受影响的发布路径。新项目复制 [ci.yml](../templates/ci.yml)，存量项目将对应 job 或步骤同步到现用工作流，差异按[例外](../SKILL.md#例外)处理。默认顺序为 `test → build-release → verify-arm64 → release`。先构建、签名和打包，同一批产物通过原生 ARM64 验证后，由 `softprops/action-gh-release` 以 `draft: false` 直接公开。审批、草稿、provenance 和 SBOM 按项目要求配置。
 
 沿用现有项目结构、测试框架、安装器与可用的 reusable workflow，并追溯复用实现及源 revision。版本迁移统一按[依赖升级](upgrade-dependencies.md)执行。适配入口如下：
 
@@ -15,7 +15,7 @@
 
 需要 CI 定版时，用可信主分支 push 通过 test 后的计划 job 替换模板的手动 tag 入口。检出完整历史，从最近公开的稳定版开始，按 Conventional Commits 取最高升幅（破坏性变更、feat、fix / perf）；纯维护提交跳过发布。裸 tag 和其他草稿占用的号码要避开。计划输出稳定版本、tag 和已测试的提交 SHA。
 
-release job 依赖计划结果并检出该 SHA。将模板的 TAG 改为计划输出，用同一版本执行每个 profile 的 `dotnet publish -p:Version=$v`，并传给安装器、便携包、更新清单及 Release。项目文件保留开发默认值。按稳定通道串行发布，在公开前复核候选与 SHA；重跑只补齐本次产物，保护已公开的版本。
+`build-release` 依赖计划结果并检出该 SHA。将模板的 TAG 改为计划输出，用同一版本执行每个 profile 的 `dotnet publish -p:Version=$v`，并传给安装器、便携包、更新清单及 Release。项目文件保留开发默认值。按稳定通道串行发布，在公开前复核候选与 SHA；重跑只补齐本次产物，保护已公开的版本。
 
 ## 签名
 
@@ -40,7 +40,9 @@ release job 依赖计划结果并检出该 SHA。将模板的 TAG 改为计划�
 
 ## 产物验证
 
-提供 ARM64 ZIP 时，默认复制 [ci.yml](../templates/ci.yml) 的 `verify-arm64`。直接公开的项目按 tag 下载两种实际 ZIP，与发布清单核对散列，在 Windows ARM64 上解包执行各自的 smoke。沿用项目的隔离开关、原生依赖探针和成功标记。项目已有发布前作业时，直接消费同一轮打包的 artifact 并保留发布依赖关系。日常评审引用对应版本的运行记录。x64 机器上的 PE、ZIP 和散列校验属于产物检查。[GitHub 托管 runner](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+提供 ARM64 ZIP 时，复制 [ci.yml](../templates/ci.yml) 中三个发布作业的依赖关系。`build-release` 上传同一批安装器、ZIP 和摘要，`verify-arm64` 在 Windows ARM64 上下载该产物、核对两个 ARM64 ZIP 的 SHA256，并分别解包执行 smoke。`release` 只在全部成功后下载同一产物并公开。项目有原生依赖时，在实际 smoke 入口加载它们。日常评审可沿用对应版本的运行记录。[GitHub 托管 runner](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+
+按用户安装的应用将 [test-installed-release.ps1.txt](../templates/test-installed-release.ps1.txt) 和 [test-release-smoke.ps1.txt](../templates/test-release-smoke.ps1.txt) 复制到 `tools/`，去掉 `.txt` 后缀。替换产品名、实际配置文件路径和烟测标记。在临时 Windows runner 上用独立普通账户执行签名步骤之后的安装包。核对安装文件散列、运行实际程序，从本账户的卸载登记取得卸载命令，再核对应用移除和用户文件保留。独立账户隔离 HKCU、开始菜单和真实用户配置。
 
 | 阶段 | 检查与证据边界 |
 | --- | --- |

@@ -104,9 +104,41 @@ Test("relative paths and development hosts are rejected", () =>
     Error(() => ElevatedStartup.Target(options, @"C:\dotnet\dotnet.exe", target.UserSid));
     Error(() => ElevatedStartup.Target(new("../other", "Example.exe"), target.Executable, target.UserSid));
 });
+Test("installed cleanup preserves portable entries and refuses mixed ownership", () =>
+{
+    var store = new MemoryStore { Run = @"""C:\portable\Example.exe"" --tray" };
+    var original = store.Run;
+    var op = StartupOperation.UninstallInstalled;
+    Check(ElevatedStartup.Request(op, target, _ => throw new Exception("Unexpected UAC"), store).Outcome == StartupOutcome.Unchanged);
+    store.Shortcut = ElevatedStartup.PlainShortcut(target);
+    var mixed = ElevatedStartup.Request(op, target, _ => throw new Exception("Unexpected UAC"), store);
+    Check(mixed.Failure == StartupFailure.OwnershipConflict && store.Writes == 0 && store.Run == original && store.Shortcut is not null);
+});
+Test("ordinary startup setup and installed cleanup run without elevation", () =>
+{
+    var store = new MemoryStore();
+    int? NoUac(System.Diagnostics.ProcessStartInfo _) => throw new Exception("Unexpected UAC");
+    Check(ElevatedStartup.Request(StartupOperation.Plain, target, NoUac, store).Outcome == StartupOutcome.Applied);
+    Check(store.Run == ElevatedStartup.PlainCommand(target));
+    Check(ElevatedStartup.Request(StartupOperation.UninstallInstalled, target, NoUac, store).Outcome == StartupOutcome.Applied);
+    Check(store.Run is null && store.Task is null);
+});
+Test("installed task cleanup requires consent and validates removal", () =>
+{
+    var store = new MemoryStore { Task = desired };
+    var op = StartupOperation.UninstallInstalled;
+    Check(ElevatedStartup.Request(op, target, _ => throw new Win32Exception(1223), store).Outcome == StartupOutcome.Cancelled);
+    Check(store.Task == desired && store.Writes == 0);
+    var result = ElevatedStartup.Request(op, target, info => {
+        Check(info.Verb == "runas" && info.ArgumentList.Contains("uninstallinstalled"));
+        ElevatedStartup.Apply(op, target, store);
+        return 0;
+    }, store);
+    Check(result.Outcome == StartupOutcome.Applied && store.Task is null);
+});
 Test("helper accepts only fixed startup operations for the original account", () =>
 {
-    foreach (var operation in new[] { "install", "repair", "uninstall", "plain" })
+    foreach (var operation in new[] { "install", "repair", "uninstall", "plain", "uninstallinstalled" })
         ElevatedStartup.ParseHelper([ElevatedStartup.HelperSwitch, operation, target.UserSid], target.UserSid);
     Error(() => ElevatedStartup.ParseHelper([ElevatedStartup.HelperSwitch, "install", "S-1-5-18"], target.UserSid));
     Error(() => ElevatedStartup.ParseHelper([ElevatedStartup.HelperSwitch, "run", target.UserSid], target.UserSid));
@@ -448,7 +480,8 @@ Test("post-helper readback checks the shortcut working directory", () =>
 {
     var portableTarget = target with { Options = options with { UseStartupShortcut = true } };
     var store = new MemoryStore { Shortcut = ElevatedStartup.PlainShortcut(portableTarget) with { WorkingDirectory = @"C:\old-data" } };
-    Check(ElevatedStartup.Request(StartupOperation.Plain, portableTarget, _ => 0, store).Outcome == StartupOutcome.Uncertain);
+    store.Task = desired;
+    Check(ElevatedStartup.Request(StartupOperation.Plain, portableTarget, _ => { store.Task = null; return 0; }, store).Outcome == StartupOutcome.Uncertain);
 });
 Test("rollback reports an incorrectly restored shortcut working directory", () =>
 {
@@ -465,7 +498,7 @@ Test("shortcut startup supports arguments beyond the Run command limit", () =>
     var store = new MemoryStore();
     Check(ElevatedStartup.Apply(StartupOperation.Plain, portableTarget, store).Outcome == StartupOutcome.Applied);
     Check(store.Shortcut == ElevatedStartup.PlainShortcut(portableTarget) && store.Run is null);
-    Check(ElevatedStartup.Request(StartupOperation.Plain, portableTarget, _ => 0, store).Outcome == StartupOutcome.Applied);
+    Check(ElevatedStartup.Request(StartupOperation.Plain, portableTarget, _ => throw new Exception("Unexpected UAC"), store).Outcome == StartupOutcome.Unchanged);
 });
 Test("case-only legacy Run names are the same registry value", () =>
 {
@@ -473,7 +506,7 @@ Test("case-only legacy Run names are the same registry value", () =>
     var store = new MemoryStore { Run = "previous run" };
     Check(ElevatedStartup.Apply(StartupOperation.Plain, sameName, store).Outcome == StartupOutcome.Applied);
     Check(store.Run == ElevatedStartup.PlainCommand(sameName));
-    Check(ElevatedStartup.Request(StartupOperation.Plain, sameName, _ => 0, store).Outcome == StartupOutcome.Applied);
+    Check(ElevatedStartup.Request(StartupOperation.Plain, sameName, _ => throw new Exception("Unexpected UAC"), store).Outcome == StartupOutcome.Unchanged);
 });
 Test("a fresh profile can read or remove an absent Startup folder and create it on demand", () => WithShortcutFiles((directory, _) =>
 {

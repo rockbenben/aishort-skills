@@ -51,14 +51,16 @@ jobs:
           if (-not $ok) { Get-Content $marker -Raw -ErrorAction SilentlyContinue; exit 1 }
           if ($p.ExitCode -and $p.ExitCode -ne 0) { exit 1 }
 
-  release:                         # Build, sign, package and publish directly after tests
+  build-release:
     if: github.ref_type == 'tag'
     needs: test                    # ← 这行就是「测不过发不了版」
     runs-on: windows-latest
     timeout-minutes: 30
     permissions:
-      contents: write
+      contents: read
       id-token: write               # Azure signing OIDC when configured
+    outputs:
+      signing: ${{ steps.package.outputs.signing }}
     env:
       TAG: ${{ github.ref_name }}  # 进 shell 一律走 env，不把 ${{ }} 直接拼进脚本
     steps:
@@ -154,6 +156,32 @@ jobs:
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
+      - name: Smoke installed application and uninstall
+        env:
+          INSTALLER: ${{ steps.installer.outputs.asset }}
+        shell: pwsh
+        run: |
+          # Exercise the per-user installer in a fresh, non-elevated profile.
+          $stage = Join-Path ([Environment]::GetFolderPath('CommonDocuments')) ("Xxx-" + [guid]::NewGuid())
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          Copy-Item -LiteralPath $env:INSTALLER -Destination "$stage/setup.exe"
+          Copy-Item -LiteralPath tools/test-installed-release.ps1,tools/test-release-smoke.ps1 -Destination $stage
+          $expected = (Get-FileHash 'src/Xxx.App/bin/Release/publish-x64/Xxx.exe').Hash
+          $name = 'wpf-' + [guid]::NewGuid().ToString('N').Substring(0, 12)
+          $password = ConvertTo-SecureString ([guid]::NewGuid().ToString('N') + 'aA!4') -AsPlainText -Force
+          $user = New-LocalUser -Name $name -Password $password
+          try {
+            $group = Get-LocalGroup -SID 'S-1-5-32-545'
+            if ($user.SID -notin (Get-LocalGroupMember -Group $group).SID) { Add-LocalGroupMember -Group $group -Member $user }
+            icacls $stage /grant "*$($user.SID):(OI)(CI)RX"
+            if ($LASTEXITCODE) { throw 'Could not grant the test account read access' }
+            $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $password)
+            $log = Join-Path $env:RUNNER_TEMP 'installer-smoke'
+            $arguments = '-NoProfile -NonInteractive -File "./test-installed-release.ps1" -Installer "./setup.exe" -ExpectedHash ' + $expected
+            $test = Start-Process (Get-Command pwsh).Source -Credential $credential -LoadUserProfile -WorkingDirectory $stage -ArgumentList $arguments -WindowStyle Hidden -RedirectStandardOutput "$log.out" -RedirectStandardError "$log.err" -Wait -PassThru
+            Get-Content "$log.out","$log.err"
+            if ($test.ExitCode) { throw "Standard-user installer smoke exited $($test.ExitCode)" }
+          } finally { Remove-LocalUser -SID $user.SID }
       - name: Package + SHA256
         id: package
         shell: pwsh
@@ -164,28 +192,15 @@ jobs:
           ./tools/package-release.ps1 -AppName Xxx -Tag $env:TAG -PublishRoot src/Xxx.App/bin/Release -Installer $env:INSTALLER -RequireSigning:($env:REQUIRE_SIGNING -eq 'true')
           # Set -NativeLibraries for in-process DLLs and -RequiredFiles for resources; configure app-specific
           # -SmokeEnvironment switches to disable shell hooks and redirect custom data paths.
-      - name: Publish release
-        id: upload
-        uses: softprops/action-gh-release@v3
+      - uses: actions/upload-artifact@v7
         with:
-          draft: false
-          make_latest: legacy
-          fail_on_unmatched_files: true
-          files: ${{ steps.package.outputs.files }}
-          body: |
-            **Which package? / 下载哪个？**
-
-            - `…-setup.exe` — Installer, when included in this edition; no admin rights required, desktop shortcut & clean uninstallation. / 提供安装包的版本可选它，支持快捷方式与卸载。
-            - `…-win-x64.zip` — Portable edition with .NET runtime included; unzip and run. / 自包含便携版（含运行环境），解压即用，拿不准就选它。
-            - `…-win-arm64.zip` — Same portable edition for Windows on Arm (Snapdragon / Surface Pro). / 同上，ARM 版 Windows 便携版。
-            - `…-win-{x64,arm64}-needs-dotnet10.zip` — Compact edition (needs .NET 10 Desktop Runtime). / 框架依赖精简版，需已装 .NET 10 桌面运行时。
-
-            Verify / 校验：`sha256sum -c SHA256SUMS.txt`
-            Signing / 签名：${{ steps.package.outputs.signing }}
-          generate_release_notes: true
+          name: release-assets
+          path: ${{ steps.package.outputs.files }}
+          if-no-files-found: error
+          compression-level: 0
 
   verify-arm64:
-    needs: release
+    needs: build-release
     runs-on: windows-11-arm
     timeout-minutes: 15
     permissions:
@@ -199,11 +214,10 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-      - name: Download released ARM64 packages and checksums
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: gh release download "$env:TAG" --pattern "Xxx-$env:TAG-win-arm64*.zip" --pattern SHA256SUMS.txt --dir release-smoke
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-assets
+          path: release-smoke
       - name: Smoke both native ARM64 packages
         shell: pwsh
         working-directory: release-smoke
@@ -228,3 +242,33 @@ jobs:
               throw "Smoke failed: $zip"
             }
           }
+
+  release:
+    needs: [build-release, verify-arm64]
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-assets
+          path: release-assets
+      - name: Publish release
+        id: upload
+        uses: softprops/action-gh-release@v3
+        with:
+          draft: false
+          make_latest: legacy
+          fail_on_unmatched_files: true
+          files: release-assets/*
+          body: |
+            **Which package? / 下载哪个？**
+
+            - `…-setup.exe` — Installer, when included in this edition; no admin rights required, desktop shortcut & clean uninstallation. / 提供安装包的版本可选它，支持快捷方式与卸载。
+            - `…-win-x64.zip` — Portable edition with .NET runtime included; unzip and run. / 自包含便携版（含运行环境），解压即用，拿不准就选它。
+            - `…-win-arm64.zip` — Same portable edition for Windows on Arm (Snapdragon / Surface Pro). / 同上，ARM 版 Windows 便携版。
+            - `…-win-{x64,arm64}-needs-dotnet10.zip` — Compact edition (needs .NET 10 Desktop Runtime). / 框架依赖精简版，需已装 .NET 10 桌面运行时。
+
+            Verify / 校验：`sha256sum -c SHA256SUMS.txt`
+            Signing / 签名：${{ needs.build-release.outputs.signing }}
+          generate_release_notes: true
