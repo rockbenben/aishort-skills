@@ -81,6 +81,13 @@ Release Action 使用 `make_latest: legacy`，按 GitHub 版本规则判断 late
 
 已有安装用户时，用隔离 AppId、安装目录及用户文件哨兵验证 N→N+1：设置与用户文件保留，受管文件和 Shell 注册按产品约定清理。全新安装／卸载与旧版升级后卸载分别验收。
 
+### 卸载时清理自启
+
+- 用户确认卸载后、安装文件移除前，再清理本次安装的自启项。Inno Setup 的 `InitializeUninstall` 先于内置确认框执行。需要在文件移除前清理时，可用 `CurUninstallStepChanged(usUninstall)`。 [Inno Setup 卸载流程源码](https://github.com/jrsoftware/issrc/blob/is-6_7_3/Projects/Src/Setup.Uninstall.pas#L678-L725)
+- 明确清理涉及哪些账户，并按 SID、应用归属和目标路径核对 Run 项、启动快捷方式和计划任务。全用户卸载可能使用另一账户的管理员凭据，`Exec` 继承卸载器的身份，`ExecAsOriginalUser` 在卸载时不可用。若只检查已加载的用户配置，应告知注销账户中可能留下的条目。 [Inno Setup Exec](https://jrsoftware.org/inno-setup/documentation/topic_isxfunc_exec.htm) · [ExecAsOriginalUser](https://jrsoftware.org/inno-setup/documentation/topic_isxfunc_execasoriginaluser.htm)
+- 由卸载器或受保护的组件执行清理。提权卸载避免运行可由普通用户替换的安装目录代码。主程序缺失时仍应允许移除受管文件和卸载登记。清理未完成时记录具体失败。交互卸载给出提示，静默卸载保留可查日志。
+- 用隔离安装验证确认框选「否」后启动项仍在，主程序缺失时仍能卸载，指向另一副本的启动项和用户数据保留。使用含空格及非 ASCII 字符的路径。跨账户 UAC 用标准用户发起、另一管理员账户授权的双账户环境单独验收。
+
 ### 修了卸载规则，旧版升级后仍会删除用户文件
 
 历史安装器卸载日志可能在覆盖升级时沿用。修改清理规则后，确认旧日志的迁移方式，并在上述两条路径分别核对用户文件保留和受管文件清理。
