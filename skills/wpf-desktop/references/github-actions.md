@@ -42,6 +42,8 @@
 
 提供 ARM64 ZIP 时，复制 [ci.yml](../templates/ci.yml) 中三个发布作业的依赖关系。`build-release` 上传同一批安装器、ZIP 和摘要，`verify-arm64` 在 Windows ARM64 上下载该产物、核对两个 ARM64 ZIP 的 SHA256，并分别解包执行 smoke。`release` 只在全部成功后下载同一产物并公开。项目有原生依赖时，在实际 smoke 入口加载它们。日常评审可沿用对应版本的运行记录。[GitHub 托管 runner](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
 
+GitHub 托管 ARM64 Windows 上即使能找到任务栏窗口，也可能拒绝注册通知区域图标。实测 smoke 标记确认是这一故障时，仅在该 runner 的 smoke 进程设置 `WPF_SMOKE_NO_TRAY=1`。应用继续校验托盘图标资源、窗口和原生依赖，只跳过向 Explorer 注册图标。工作流记录这项范围限制及每个 ZIP 的成功日志，实际托盘注册在交互式桌面验证。[Aspire 的 runner 控制实验](https://source.dot.net/Infrastructure.Tests/Pipelines/TrayBundleTests.cs.html)
+
 按用户安装的应用将 [test-installed-release.ps1.txt](../templates/test-installed-release.ps1.txt) 和 [test-release-smoke.ps1.txt](../templates/test-release-smoke.ps1.txt) 复制到 `tools/`，去掉 `.txt` 后缀。替换产品名、实际配置文件路径和烟测标记。在临时 Windows runner 上用独立普通账户执行签名步骤之后的安装包。核对安装文件散列、运行实际程序，从本账户的卸载登记取得卸载命令，再核对应用移除和用户文件保留。独立账户隔离 HKCU、开始菜单和真实用户配置。
 
 | 阶段 | 检查与证据边界 |
