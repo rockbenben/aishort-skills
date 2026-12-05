@@ -582,7 +582,21 @@ if (auditFrameworks) {
       detail: `@tauri-apps/api（${js[0].resolved}）与 tauri（${rust[0].resolved}）的 major.minor 不一致。`, fix: '核对应用实际使用的 JS／Rust 组合，并对齐 major.minor。'});
   }
 }
-// Action pins: latest release and major gap. House style pins major tags, so suggestedPin is `@v<latest major>`.
+const tagPrefix = tag => tag.replace(/\d+(?:\.\d+){0,2}$/, '');
+// Keep the project's pin format. Only suggest refs backed by the collected release and tags.
+function releasePin(current, immutable, latestTag, target, tags) {
+  const version = v => [v.major, v.minor ?? 0, v.patch ?? 0].join('.');
+  if (compare(version(current), version(target)) > 0) return null;
+  const releaseSha = tags.find(tag => tag.name === latestTag)?.commit.sha;
+  if (immutable) return /^[0-9a-f]{40}$/i.test(releaseSha ?? '') ? releaseSha : null;
+  const parts = [target.major];
+  if (current.minor !== null) parts.push(target.minor);
+  if (current.patch !== null) parts.push(target.patch);
+  if (parts.includes(null)) return null;
+  const candidate = tagPrefix(latestTag) + parts.join('.');
+  if (candidate === latestTag) return latestTag;
+  return releaseSha && tags.some(tag => tag.name === candidate && tag.commit.sha === releaseSha) ? candidate : null;
+}
 if (!offline) for (const repository of [...new Set(report.actions.map(a => a.repository))]) await collect(`action:${repository}`, async () => {
   const latest = await get(`https://api.github.com/repos/${repository}/releases/latest`, { allow404: true });
   const tags = await get(`https://api.github.com/repos/${repository}/tags?per_page=100`);
@@ -590,19 +604,23 @@ if (!offline) for (const repository of [...new Set(report.actions.map(a => a.rep
   const majorTags = tags.filter(t => /^v\d+$/.test(t.name)).map(t => Number(t.name.slice(1)));
   const latestMajor = latestVer?.major ?? (majorTags.length ? Math.max(...majorTags) : null);
   for (const a of report.actions.filter(x => x.repository === repository)) {
-    const shaTags = a.immutableReference ? tags.filter(t => t.commit.sha === a.ref).map(t => t.name) : [];
+    const shaTags = a.immutableReference ? tags.filter(t => t.commit.sha.toLowerCase() === a.ref.toLowerCase()).map(t => t.name) : [];
     // dtolnay/rust-toolchain@stable / @1.89.0 names a Rust toolchain, not an action version.
     const toolchainRef = repository === 'dtolnay/rust-toolchain' && /^(stable|beta|nightly|\d+\.\d+(\.\d+)?)$/.test(a.ref);
-    const cur = toolchainRef ? null : a.immutableReference ? refVersion(shaTags.find(n => /\d+\.\d+\.\d+$/.test(n)) ?? shaTags[0] ?? '') : refVersion(a.ref);
+    const versionTags = shaTags.filter(name => refVersion(name));
+    const matchingTags = latestVer ? versionTags.filter(name => tagPrefix(name) === tagPrefix(latestTag)) : versionTags;
+    const currentTag = a.immutableReference ? matchingTags.find(name => refVersion(name).patch !== null) ?? matchingTags[0] ?? versionTags[0] : a.ref;
+    const cur = toolchainRef ? null : refVersion(currentTag);
+    const sameSeries = cur && tagPrefix(currentTag) === (latestVer ? tagPrefix(latestTag) : 'v');
+    let nextRef = toolchainRef ? a.ref : null;
+    if (sameSeries && latestVer) nextRef = releasePin(cur, a.immutableReference, latestTag, latestVer, tags);
     Object.assign(a, { latestReleaseTag: latestTag, latestMajor, currentRefTags: shaTags, currentMajor: cur?.major ?? null, toolchainRef,
-      writeCapable: WRITE_CAPABLE_ACTIONS.has(repository), suggestedPin: toolchainRef ? `${a.action}@${a.ref}` : latestMajor !== null ? `${a.action}@v${latestMajor}` : null, tagListingTruncated: tags.length === 100 });
-    if (cur && latestMajor !== null && cur.major < latestMajor) report.ciFindings.push({ id: 'action-major-behind', severity: 'P1', confidence: 'confirmed', file: a.file, line: a.line,
-      detail: `${a.action}@${a.ref} 落后：当前 major ${cur.major}，最新 release ${latestTag}。\`@v${cur.major}\` 永远不会自动升到新 major。`, fix: `阅读该 Action 的 release notes 后单独升到大版本标签 \`@v${latestMajor}\`（house style：钉大版本标签，不钉 SHA）。` });
-    // house style 钉的就是大版本标签，所以只读 Action 的可移动 ref 不是问题。
-    // 能写产物的那几个是另一类风险：被接管时受影响的正是用户下载到的东西。
-    // 符合 house style，所以是 notice（不计入 P0/P1/P2），只为让人单独看一眼。
+      writeCapable: WRITE_CAPABLE_ACTIONS.has(repository), suggestedPin: nextRef ? `${a.action}@${nextRef}` : null, tagListingTruncated: tags.length === 100 });
+    if (sameSeries && latestMajor !== null && cur.major < latestMajor) report.ciFindings.push({ id: 'action-major-behind', severity: 'P1', confidence: latestVer ? 'confirmed' : 'heuristic', file: a.file, line: a.line,
+      detail: `${a.action}@${a.ref} 当前 major ${cur.major}。${latestVer ? `最新 release 为 ${latestTag}。` : `已采集的标签中有 v${latestMajor}，稳定发布版本待核实。`}`,
+      fix: nextRef ? `阅读迁移说明后更新到 ${a.action}@${nextRef}。` : '核对稳定 release、对应标签及提交，沿用项目的锁定方式更新。' });
     if (!a.immutableReference && a.writeCapable) report.ciFindings.push({ id: 'action-moving-ref', severity: 'notice', confidence: 'confirmed', file: a.file, line: a.line,
-      detail: `${a.action}@${a.ref} 是可移动 ref，而这个 Action 能创建/上传用户安装的产物或证明——被接管时受影响的正是用户下载到的东西。`, fix: `符合 house style（大版本标签），无需动作；要收紧就钉精确版本${latestTag ? `（\`@${latestTag}\`）` : ''}，不钉 SHA。` });
+      detail: `${a.action}@${a.ref} 是可移动 ref，这个 Action 能创建或上传发行产物或证明。`, fix: '按项目策略核对引用和写入权限。要求不可变引用时，使用已核实的 release 提交 SHA。' });
     else if (a.immutableReference && !shaTags.length) report.warnings.push(`${a.file}:${a.line} ${a.action} 钉的 SHA 未在前 100 个 tag 中找到对应版本（当前版本未知，不等于最新）。`);
   }
 });

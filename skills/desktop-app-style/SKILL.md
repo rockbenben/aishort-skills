@@ -4,7 +4,7 @@ description: >-
   Design, implement or review desktop UI for Electron, Tauri and WPF.
   适用于窗口布局、主题与控件、键盘交互、截图评审和实机界面验收。
 metadata:
-  version: "0.1.49"
+  version: "0.1.50"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-style
     files:
@@ -44,6 +44,6 @@ metadata:
 
 **默认界面检查。** 全面走查用项目主语言，从主界面和一组常用显示条件开始。专项任务直接检查指定或受影响的窗口、语言、主题、尺寸和缩放。需要截图时，每个独立界面通常留一张代表图。多个技能并用时按整次任务计，常规全面检查通常在十几张以内。
 
-评审已有截图时，指出可见的窗口和控件状态，例如底部按钮已被裁切。滚动可达性、保存行为和键盘焦点需要操作证据。只读评审可结合源代码及已有录屏或测试记录说明证据来源。
+评审已有截图时，指出可见的窗口和控件状态，例如底部按钮已被裁切。滚动可达性、保存行为和键盘焦点需要操作证据。只读评审可结合指定范围内的源码、录屏和测试记录，缺少操作证据的行为标为待验。
 
-能运行时，在实际宿主从正常入口完成受影响的操作。按布局问题选择窄窗、长译文或较大字号。改动自绘或改色控件时，检查受影响的主题与状态。调整紧凑图标时检查命中区域，改变固定栏或浮层时检查键盘焦点的可见性。报告宿主、窗口、操作、观察到的结果与待实机确认项。[点击目标尺寸](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) · [焦点遮挡](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)
+实施改动或任务包含实机验收时，在实际宿主从正常入口完成受影响的操作。按布局问题选择窄窗、长译文或较大字号。改动自绘或改色控件时，检查受影响的主题与状态。调整紧凑图标时检查命中区域，改变固定栏或浮层时检查键盘焦点的可见性。报告宿主、窗口、操作、观察到的结果与待实机确认项。[点击目标尺寸](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) · [焦点遮挡](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)

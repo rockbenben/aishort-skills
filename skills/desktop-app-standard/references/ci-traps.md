@@ -58,7 +58,7 @@
 
 | 严重度 | ID | 含义 |
 |---|---|---|
-| P1 | `action-major-behind` | Action 落后于最新 release 的 major（在线模式）。`@v7` 永远不会自己升到 v8；读 release notes 后单独一个 PR 升。`dtolnay/rust-toolchain@stable` 这类工具链 ref 不比较。 |
+| P1 | `action-major-behind` | 在线比较 Action 主版本。只有标签线索时标为推断。升级时按[项目的锁定方式](house-style.md#依赖与-action)选择引用。`dtolnay/rust-toolchain@stable` 这类工具链 ref 不比较。 |
 | P1 | `mac-update-needs-zip` | macOS 的打包目标有 dmg/pkg 却没有 zip：electron-updater 的 MacUpdater 只在更新清单里找 zip（`findFile(files,"zip",["pkg","dmg"])` 里的 pkg/dmg 是**排除表**、不是兜底），清单于是指向 .dmg，检查更新抛 `ERR_UPDATER_ZIP_FILE_NOT_FOUND`——Mac 上「检查更新」100% 失败，而构建全绿、清单也在，只有用户点得到。修：mac 的 target 里加 zip（`electron-builder.yml` 的 `mac.target`，或工作流里的 `--mac dmg zip`），并在 publish job 校验 `latest-mac.yml` 指向 `.zip`。 |
 | P2 | `policy-deviation-undocumented` | `.desktop-policy.json` 的偏离缺 reason 或 revisitWhen。 |
 | notice | `action-moving-ref` | 能写产物的 Action（release 创建、上传、attestation、winget）用的是可移动 ref。符合 house style，只提示单独看一眼；只读 Action 不报。 |

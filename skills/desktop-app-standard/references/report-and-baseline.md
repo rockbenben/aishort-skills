@@ -18,7 +18,7 @@
 - 当前版本由锁文件/实际安装/已发布产物分别提供，不以声明下界冒充实际版本。
 - `usageHints` 是代码形字符串命中，不是调用图、漏洞可达性或语义证明；无匹配不等于无影响。
 - `ciFindings` 不能解析完整 YAML（`confidence: heuristic`）；可能命中字符串或脚本文本。必须人工阅读上下文，追踪 reusable workflows。
-- `latestReleaseTag` 取自 `releases/latest`；拿不到时 `latestMajor` 退回前 100 个 Action tags 里最高的 `vN`，**不是确认的最新可用版本**；`tagListingTruncated`（tags 满 100）必须保留。需要时分页核验并读取 action metadata。
+- `latestReleaseTag` 取自 `releases/latest`。缺少可解析的 release 时，`latestMajor` 取前 100 个标签中最高的 `vN`，只作线索。`suggestedPin` 沿用现有 SHA 或标签精度。无法从本批记录确定同形式目标时返回 `null`。标签满 100 个时会标记 `tagListingTruncated`，需要时分页核验。
 - `collectionComplete` 只描述脚本的有界事实采集，不包括插件所有 changelog、CVE 数据库、构建、签名、性能或真实更新测试。
 - `.NET` 的 TFM/EOL 来自官方 release metadata；`global.json` 的 `rollForward` 结论按官方语义（只有 `latest*` 保证选到最新，默认是 `patch`）。脚本不执行 `dotnet`/MSBuild，项目旁最近的 global.json 只是静态线索；CLI 从命令的工作目录向上查找，用实际构建目录里的 `dotnet --version` 核验；`netstandard` 是库 TFM、`net4x` 是 .NET Framework，都不走 .NET 运行时 EOL 数据。
 - 扫描跳过符号链接或不可读目录时，那些子树没有被审计：`collectionComplete` 为 false、退出码 2，文本报告的 Heads-up 会逐条列出（JSON 的 `scan.skipped` 保留完整清单）。

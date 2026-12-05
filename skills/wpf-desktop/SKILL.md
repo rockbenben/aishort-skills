@@ -5,7 +5,7 @@ description: >-
   用于 WPF 原生实现与排障，包括窗口生命周期、多屏 DPI、登录自启、NuGet 和 .NET 10 LTS 发布。
 
 metadata:
-  version: "1.3.62"
+  version: "1.3.63"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
@@ -42,7 +42,7 @@ metadata:
 | 修复具体故障 | 从下表选症状，复现用户操作，再验证受影响的正常入口。 |
 | 修改 XAML 或评审窗口 | 视觉与键盘验收可用 `desktop-app-style`。原生实现见[主题与控件](references/project-setup.md#界面主题与控件库)和[窗口布局](references/window-layout.md)。 |
 | 实现登录自启或修复自启设置 | 按[部署与状态回读](references/startup.md)选已承诺的模式，管理员自启复制[后端与隔离测试](references/startup-template.md)。 |
-| 构建、签名、打包或发布 | 查[发布流程与产物验证](references/github-actions.md)，对实际包型验证安装、升级及卸载。触发公开发布或提交 winget 需要相应授权。 |
+| 构建、签名、打包或发布 | 仅构建时核对目标配置与构建结果。签名、打包或发布时按[发布流程与产物验证](references/github-actions.md)选择对应产物，安装、升级及卸载按涉及的路径和渠道门禁验收。公开发布或提交 winget 按用户授权执行。 |
 | 只读评估 | 使用仓库文件、已有产物、日志和包源。仅查 SDK／TFM 时可用 `desktop-app-standard` 的 `audit.mjs <repo> --dotnet`，也可对照[SDK 与支持期](references/upgrade-dependencies.md#对齐技能指定的大版本)手工核对。 |
 
 用户指定只读时，保持项目、构建产物和系统状态原样。只报告时，可在允许的本地环境复验并说明发现。实施时可复用覆盖当前实现的构建或测试记录作为基线。可写任务按[建议依赖规则](references/upgrade-dependencies.md#已采用的建议依赖必须升级)处理已采用的组件和必要迁移。
@@ -98,4 +98,4 @@ metadata:
 
 常规走查用项目主语言和一组常用显示条件，按[桌面界面验收](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-style/SKILL.md#验收与交付)选取代表窗口。宿主已有截图覆盖本次界面状态和显示条件时可直接复用。需要一次截取多个 WPF 场景时，查[批量截图实现](references/screenshots.md)。
 
-按[开发与验证工具](references/dev-switches.md)选择现有测试、XAML smoke、STA 测试或针对性探针，核对实际执行的用例数。布局与交互在实际 Windows 窗口按出问题的屏幕、缩放和输入方式复验。自启按[验证层级](references/startup.md#验证结果)区分隔离测试、系统回读和真实登录。交付时注明修复的用户路径、实测结果与仍需目标环境验证的部分。
+按[开发与验证工具](references/dev-switches.md)选择现有测试、XAML smoke、STA 测试或针对性探针，核对实际执行的用例数。实施布局与交互修复或进行实机验收时，在实际 Windows 窗口按出问题的屏幕、缩放和输入方式复验。自启按[验证层级](references/startup.md#验证结果)区分隔离测试、系统回读和真实登录。交付时注明修复的用户路径、实测结果与仍需目标环境验证的部分。

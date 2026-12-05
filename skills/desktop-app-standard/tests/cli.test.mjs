@@ -506,6 +506,39 @@ test('Node toolchain pins are checked against the official schedule (EOL, mainte
     assert.ok(out.warnings.some(w => /离线模式未核验/.test(w)));
   } finally { fs.rmSync(root, { recursive: true }); }
 });
+test('Action upgrade suggestions respect pin precision and the available release evidence', t => {
+  const root = temp();
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const oldSha = 'a'.repeat(40), newSha = 'b'.repeat(40);
+  const refs = [oldSha, 'v1.0.2', 'v1.0', 'v1', 'main', 'v8', 'feature42', 'v1.0.2-rc.1', 'other-v1.0.0'];
+  const steps = refs.map(ref => `      - uses: example/tool/run@${ref}`);
+  steps.push('      - uses: example/tags-only@v1', '      - uses: example/exact-only@v1');
+  write(root, '.github/workflows/test.yml', ['jobs:', '  test:', '    steps:', ...steps].join('\n'));
+  const tags = ['v2.1.3', 'v2.1', 'v2', 'v1.0.2', 'v1'].map(name => ({name, commit: {sha: name.startsWith('v2') ? newSha : oldSha}}));
+  write(root, 'responses.mjs', `globalThis.fetch = async url => {
+    const tags = ${JSON.stringify(tags)};
+    if (url.includes('/releases/latest')) {
+      if (url.includes('/tags-only/')) return {ok: false, status: 404};
+      return {ok: true, json: async () => ({tag_name: 'v2.1.3'})};
+    }
+    if (url.includes('/tags?')) return {ok: true, json: async () => url.includes('/exact-only/') ? tags.filter(t => t.name !== 'v2') : tags};
+    throw Error('Unexpected test URL ' + url);
+  };`);
+  const run = spawnSync(process.execPath, ['--import', pathToFileURL(path.join(root, 'responses.mjs')).href,
+    path.join(base, 'scripts/audit.mjs'), root, '--ci-only', '--json'], {encoding: 'utf8'});
+  assert.equal(run.status, 0, run.stderr + run.stdout);
+  const report = JSON.parse(run.stdout);
+  const pins = report.actions.filter(a => a.repository === 'example/tool').map(a => a.suggestedPin);
+  assert.deepEqual(pins, [newSha, 'v2.1.3', 'v2.1', 'v2', null, null, null, null, null].map(ref => ref && 'example/tool/run@' + ref));
+  for (const repository of ['example/tags-only', 'example/exact-only']) {
+    assert.equal(report.actions.find(a => a.repository === repository).suggestedPin, null);
+  }
+  const behind = report.ciFindings.filter(f => f.id === 'action-major-behind');
+  assert.equal(behind.length, 6);
+  assert.equal(behind.filter(f => f.confidence === 'heuristic').length, 1);
+  assert.ok(behind.find(f => f.confidence === 'heuristic').detail.includes('example/tags-only'));
+});
+
 test('online end-to-end with synthetic registry/release responses; since-baseline keeps inventory and CI', () => {
   const root = temp(); try {
     write(root, 'package.json', { devDependencies: { electron: '^45.0.0' } });
@@ -519,7 +552,7 @@ test('online end-to-end with synthetic registry/release responses; since-baselin
       else if (u.includes('releases.electronjs.org')) data = [{ version:'45.0.0' }, { version:'45.1.0' }, { version:'46.0.0' }];
       else if (u.includes('/releases/latest')) data = { tag_name: 'v4.0.0' };
       else if (u.includes('/releases?')) data = [{ tag_name:'v45.1.0', prerelease:false, draft:false, body:'## Features\\n- New \\x60app.makeWindow\\x60 feature', html_url:'https://github.com/electron/electron/releases/tag/v45.1.0' }];
-      else if (u.includes('/tags?')) data = [{ name:'v4.0.0', commit:{sha:'b'.repeat(40)} }, { name:'v1', commit:{sha:'a'.repeat(40)} }];
+      else if (u.includes('/tags?')) data = [{ name:'v4.0.0', commit:{sha:'b'.repeat(40)} }, { name:'v4', commit:{sha:'b'.repeat(40)} }, { name:'v1', commit:{sha:'a'.repeat(40)} }];
       else throw Error('Unexpected test URL');
       return {ok:true, status:200, json:async()=>data};
     };`);

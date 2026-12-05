@@ -80,6 +80,41 @@ test('default desktop workflows publish automatically through gated release jobs
   assert.match(release.steps[upload + 1].run, /publish-release\.ps1 -Phase Publish/);
 });
 
+test('WPF build, package and publication reject the same malformed tags before touching assets', {
+  skip: process.platform !== 'win32' && spawnSync('pwsh', ['-NoProfile', '-Command', 'exit']).error?.code === 'ENOENT',
+}, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-tags-'));
+  try {
+    for (const name of ['package-release', 'publish-release']) {
+      fs.copyFileSync(`skills/wpf-desktop/templates/${name}.ps1.txt`, path.join(root, `${name}.ps1`));
+    }
+    const check = workflow.jobs['build-release'].steps.find(step => step.name === 'Check tag').run;
+    const result = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', `
+      $ErrorActionPreference = 'Stop'
+      $check = { ${check} }
+      $env:TAG = 'v0.10.20'
+      & $check
+      foreach ($tag in @('V1.2.3', 'v01.2.3', 'v1.02.3', 'v1.2.٣', 'v1.2.3-rc.1', "v1.2.3\`n")) {
+        $env:TAG = $tag
+        try { & $check; throw 'Accepted invalid tag' } catch {
+          if ($_.Exception.Message -notlike 'Expected a stable vX.Y.Z tag:*') { throw }
+        }
+        $tasks = @(
+          { ./package-release.ps1 -AppName App -Tag $tag -PublishRoot missing -Installer missing }
+          { ./publish-release.ps1 -AppName App -Tag $tag -Commit ('a' * 40) -AssetDirectory missing -Phase Guard }
+        )
+        foreach ($task in $tasks) {
+          try { & $task; throw 'Accepted invalid tag' } catch [System.Management.Automation.ParameterBindingException] {
+            if ($_.Exception.ParameterName -ne 'Tag') { throw }
+          }
+        }
+      }
+      exit 0
+    `], {cwd: root, encoding: 'utf8'});
+    assert.equal(result.status, 0, result.error?.message || result.stderr);
+  } finally { fs.rmSync(root, {recursive: true, force: true}); }
+});
+
 test('WPF publication validates the artifact, draft, latest and public assets', {
   skip: process.platform !== 'win32' && spawnSync('pwsh', ['-NoProfile', '-Command', 'exit']).error?.code === 'ENOENT',
 }, () => {
@@ -330,8 +365,10 @@ test('WPF package step preserves external resources and runs the unpacked progra
       var x64Cache = DesktopDelivery.UpdatePackage.CacheDirectory("cache", "1.2.3", System.Runtime.InteropServices.Architecture.X64);
       var armCache = DesktopDelivery.UpdatePackage.CacheDirectory("cache", "1.2.3", System.Runtime.InteropServices.Architecture.Arm64);
       if (x64Cache == armCache || armCache == Path.Combine("cache", "1.2.3")) return 3;
-      try { DesktopDelivery.UpdatePackage.CacheDirectory("cache", "../old", System.Runtime.InteropServices.Architecture.Arm64); return 5; }
-      catch (ArgumentException) { }
+      foreach (var invalid in new[] { "../old", "01.2.3", "v1.02.3", "V1.2.3", "1.2.٣", "1.2.3\\n" }) {
+        try { DesktopDelivery.UpdatePackage.CacheDirectory("cache", invalid, System.Runtime.InteropServices.Architecture.Arm64); return 5; }
+        catch (ArgumentException) { }
+      }
       try { DesktopDelivery.UpdatePackage.Cpu(System.Runtime.InteropServices.Architecture.X86); return 6; }
       catch (PlatformNotSupportedException) { }
       var smokeRoot = Directory.GetParent(Path.TrimEndingDirectorySeparator(Path.GetTempPath()))!.FullName;

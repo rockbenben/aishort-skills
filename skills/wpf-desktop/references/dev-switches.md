@@ -161,13 +161,21 @@ EnumWindows((h, _) => {
 | .NET 10 MTP | 按[项目配置](project-setup.md#sdk-固定globaljson-一处说了算)选择 MTP，再运行 `dotnet test --project tests/Xxx.Core.Tests -c Release --minimum-expected-tests 1`；下限改为该项目实际预期数量。 |
 | VSTest | 保留项目原调用，输出 TRX 并检查实际测试数；多目标项目各用独立结果路径并汇总全部目标。 |
 
-VSTest 示例：
+VSTest 示例。把目标框架列表换成本项目本次需要测试的全部 TFM。每次运行写入新的结果目录，分别核对各目标的结果。
 
 ```powershell
-dotnet test tests/Xxx.Core.Tests -c Release --logger "trx;LogFileName=results.trx"
-if ($LASTEXITCODE) { exit $LASTEXITCODE }
-[xml]$result = Get-Content tests/Xxx.Core.Tests/TestResults/results.trx
-if ([int]$result.TestRun.ResultSummary.Counters.executed -lt 1) { throw 'No tests executed' }
+$project = (Resolve-Path -LiteralPath 'tests/Xxx.Core.Tests').ProviderPath
+$run = Join-Path $project "TestResults/$([guid]::NewGuid())"
+foreach ($tfm in @('net10.0')) {
+    $dir = Join-Path $run $tfm
+    dotnet test $project -c Release -f $tfm --results-directory $dir --logger 'trx;LogFileName=results.trx'
+    if ($LASTEXITCODE) { throw "VSTest failed for $tfm" }
+    [xml]$result = Get-Content -LiteralPath (Join-Path $dir 'results.trx') -Raw -ErrorAction Stop
+    $summary = $result.TestRun.ResultSummary
+    if ($summary.outcome -notin 'Completed', 'Passed' -or [int]$summary.Counters.executed -lt 1) {
+        throw "Incomplete test run for $tfm"
+    }
+}
 ```
 
 检查运行是否完整结束及错误／跳过原因；宿主初始化失败可能使部分测试未执行，即使失败数为零也不能判绿。需要前台的真实发键测试抢不到前台时记为跳过，并注明接收端待验证。
