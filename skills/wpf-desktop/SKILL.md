@@ -5,7 +5,7 @@ description: >-
   用于 WPF 原生实现与排障，包括窗口生命周期、多屏 DPI、登录自启、NuGet 和 .NET 10 LTS 发布。
 
 metadata:
-  version: "1.3.61"
+  version: "1.3.62"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
@@ -96,6 +96,6 @@ metadata:
 
 ## 验证与交付
 
-**默认界面检查。** 用项目主语言从主界面查起，主题、窗口尺寸和缩放各用一个常用设置。任务指定或受影响的界面、语言优先。主界面及设置页、托盘菜单等独立界面，可按需各截一张代表图。常规全面检查的截图通常控制在十几张以内。涉及多语言、主题、窗口尺寸或 DPI 时，只补与任务相关的场景。一次截取多个场景时查[批量截图指南](references/screenshots.md)。
+常规走查用项目主语言和一组常用显示条件，按[桌面界面验收](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-style/SKILL.md#验收与交付)选取代表窗口。宿主已有截图覆盖本次界面状态和显示条件时可直接复用。需要一次截取多个 WPF 场景时，查[批量截图实现](references/screenshots.md)。
 
 按[开发与验证工具](references/dev-switches.md)选择现有测试、XAML smoke、STA 测试或针对性探针，核对实际执行的用例数。布局与交互在实际 Windows 窗口按出问题的屏幕、缩放和输入方式复验。自启按[验证层级](references/startup.md#验证结果)区分隔离测试、系统回读和真实登录。交付时注明修复的用户路径、实测结果与仍需目标环境验证的部分。

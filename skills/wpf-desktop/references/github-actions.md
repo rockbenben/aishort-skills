@@ -25,7 +25,7 @@
 
 ## 共用打包入口
 
-将 [package-release.ps1.txt](../templates/package-release.ps1.txt) 复制为 `tools/package-release.ps1`，本地和 CI 调用同一脚本，要求 PowerShell 7.4+。`.txt` 后缀用于让 skill 发布包保留脚本原文。构建 profile 和安装器后运行，例如：
+将[打包脚本](../templates/package-release.ps1.txt)和[烟测脚本](../templates/test-release-smoke.ps1.txt)一起复制到 `tools/`，去掉 `.txt` 后缀。已有打包脚本的项目升级时也同步这两个文件。构建产物、安装版和解包后的 ZIP 都通过 `test-release-smoke.ps1` 启动，要求 PowerShell 7.4+。构建 profile 和安装器后运行，例如：
 
 ```powershell
 ./tools/package-release.ps1 -AppName Xxx -Tag v1.2.3 -PublishRoot src/Xxx.App/bin/Release -Installer artifacts/Xxx-v1.2.3-setup.exe -OutputDirectory artifacts/release -NativeLibraries e_sqlite3.dll
@@ -35,7 +35,7 @@
 | --- | --- |
 | `RequiredFiles` | 声明需要随包发出的普通资源、托管程序集或独立工具，按相对路径检查存在性。 |
 | `NativeLibraries` | 声明当前进程按目标架构加载的外置原生 DLL。模板在发布目录和最终解压的四款 ZIP 中核对 EXE 及这些 DLL 的 PE Machine。将最小依赖操作接入包内 smoke，例如用 SQLite 打开临时库；ARM64 原生加载在相应架构上另验。 |
-| `SmokeEnvironment`／`SmokeMarker` | 脚本为子进程设置 TEMP/TMP/APPDATA/LOCALAPPDATA，并使用独立解包目录。应用在共用的 [`--smoke` 入口](dev-switches.md#--smokeci-里防-xaml-错误带到发版)选择隔离的数据与备份路径，跳过无关的热键、启动项和右键菜单注册。打包专用参数可补充应用开关和 marker 名。 |
+| `SmokeEnvironment`／`SmokeMarker` | 打包脚本将这两个参数传给共用烟测脚本。应用自定义的标记名可在烟测脚本的默认值配置一次。应用在 [`--smoke` 入口](dev-switches.md#--smokeci-里防-xaml-错误带到发版)使用隔离的数据与备份路径，跳过无关的系统注册。 |
 | ZIP 与摘要 | 从干净的 publish 目录打包，开发数据在构建阶段排除。打包脚本递归排除 `*.pdb`，保留其余发行资源及原生库。`SHA256SUMS.txt` 使用 LF；摘要和上传来自同一明确资产列表，`fail_on_unmatched_files: true` 使缺资产失败。 |
 
 ## 产物验证
@@ -46,13 +46,13 @@ GitHub 托管 ARM64 Windows 上即使能找到任务栏窗口，也可能拒绝�
 
 只需复验候选提交时，可在获准的验证分支复用构建和 ARM64 job，以显式测试版本打包。验证工作流保持只读且省略签名和发布 job，记录两个 ZIP 的成功日志及 Actions 链接。
 
-按用户安装的应用将 [test-installed-release.ps1.txt](../templates/test-installed-release.ps1.txt) 和 [test-release-smoke.ps1.txt](../templates/test-release-smoke.ps1.txt) 复制到 `tools/`，去掉 `.txt` 后缀。替换产品名、实际配置文件路径和烟测标记。在临时 Windows runner 上用独立普通账户执行签名步骤之后的安装包。核对安装文件散列、运行实际程序，从本账户的卸载登记取得卸载命令，再核对应用移除和用户文件保留。独立账户隔离 HKCU、开始菜单和真实用户配置。
+按用户安装的应用另将 [test-installed-release.ps1.txt](../templates/test-installed-release.ps1.txt) 复制为 `tools/test-installed-release.ps1`，替换产品名和实际配置文件路径。在临时 Windows runner 上用独立普通账户执行签名步骤之后的安装包。核对安装文件散列、运行实际程序，从本账户的卸载登记取得卸载命令，再核对应用移除和用户文件保留。独立账户隔离 HKCU、开始菜单和真实用户配置。
 
 | 阶段 | 检查与证据边界 |
 | --- | --- |
 | 脚本回归 | 用临时目录调用同一打包入口，覆盖缺安装器、缺外置资源、架构错误和已要求签名却签名无效；安装器编译覆盖带空格路径。控制台夹具只证明打包与进程启动。 |
 | 发布包运行 | 从独立解包目录运行 x64 自包含／框架依赖包，smoke 实际读取资源并完成 WPF 窗口布局。ARM64 用可用 runner／设备验证启动、原生库与更新；沿用对应构建的原生运行结果。需要验证新包而缺环境时，注明缺少的设备证据。 |
-| GitHub 送达 | 检查 PR 门禁和同一 tag 的 release run，沿 needs 追踪测试、构建、签名、打包与上传。公开后从干净目录下载实际资产，与本次构建清单、SHA256、所选架构及 latest／下载入口核对，并按上行复验下载包。 |
+| GitHub 送达 | 公开后从干净目录下载实际资产，核对 Latest、资产清单和 SHA256。下载件与已烟测产物逐字节相同时，引用该批产物的运行记录。需要验证浏览器下载后的系统提示或实际客户端升级时，从相应入口实测。 |
 | 安装与更新 | 按[项目约定的向导语言](project-setup.md#inno-setup-6-最佳实践配置要点)核验安装和卸载，再执行下文升级卸载或应用内更新检查。 |
 
 交付记录区分本地检查、hosted runner 与设备运行，注明 release run、所选包和待验项。
@@ -61,7 +61,7 @@ GitHub 托管 ARM64 Windows 上即使能找到任务栏窗口，也可能拒绝�
 
 按实际资产说明安装器、便携包与框架依赖包的选择，注明适用架构、所需 Desktop Runtime、签名状态和 SHA256 校验入口。
 
-需要起草或审阅正文时，使用可用的 `release-notes` 技能并交付可粘贴的 Markdown。用户明确要求更新 GitHub Release 时，按目标 tag 写入并回读确认。CI 模板继续生成更新记录和下载说明。
+CI 模板生成变更记录和下载说明。人工撰稿可用 `release-notes`，按用户要求交付草稿或更新指定 tag 的正文并回读。
 
 ## 选择发布模式和运行时
 
@@ -117,4 +117,4 @@ SDK 来源及 `global.json` 配置见[项目起手](project-setup.md#sdk-固定g
 
 下载与缓存可采用 [UpdatePackage.cs](../templates/UpdatePackage.cs)：按 `ProcessArchitecture` 精确选择自包含 ZIP，以架构和版本隔离缓存，拒绝未知架构及非法版本。模板只负责选包和路径，不联网、验签、提取或替换；接入层在解包前校验 SHA256，成功提取后才标记缓存完成，并处理失败清理与重试。中断、并发及缓存复用故障见 [更新缓存排查](packaging-issues.md#更新缓存里有-exe却可能是上次中断留下的半成品)。
 
-使用 `desktop-app-standard` 的 `audit.mjs <应用目录> --dotnet --ci-only` 可检查 SDK、已知缓存、打包和安装器语言配置，再以上述运行与交付验收核对实际行为。
+使用 `desktop-app-standard` 的 `audit.mjs <应用目录> --dotnet` 可检查 SDK、已知缓存、打包和安装器语言配置，再以上述运行与交付验收核对实际行为。

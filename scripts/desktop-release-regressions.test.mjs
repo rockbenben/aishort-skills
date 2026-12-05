@@ -334,11 +334,12 @@ test('WPF package step preserves external resources and runs the unpacked progra
       catch (ArgumentException) { }
       try { DesktopDelivery.UpdatePackage.Cpu(System.Runtime.InteropServices.Architecture.X86); return 6; }
       catch (PlatformNotSupportedException) { }
-      if (!(Environment.GetEnvironmentVariable("APPDATA") ?? "").Contains("wpf-package-")) return 4;
+      var smokeRoot = Directory.GetParent(Path.TrimEndingDirectorySeparator(Path.GetTempPath()))!.FullName;
+      if (Environment.GetEnvironmentVariable("APPDATA") != Path.Combine(smokeRoot, "data")) return 4;
       var resource = Path.Combine(AppContext.BaseDirectory, "resources", "required.txt");
       if (!File.Exists(resource) || File.ReadAllText(resource) != "required payload") return 1;
       File.AppendAllText(Environment.GetEnvironmentVariable("SMOKE_LOG"), AppContext.BaseDirectory + "\\n");
-      File.WriteAllText(Path.Combine(Path.GetTempPath(), "${markerName}"), "OK");
+      File.WriteAllText(Path.Combine(Path.GetTempPath(), "${markerName}"), Environment.GetEnvironmentVariable("SMOKE_RESULT") ?? "OK");
       return 0;
     `);
     const build = run('dotnet', ['build', 'Xxx.csproj', '-c', 'Release', '-o', 'fixture']);
@@ -362,6 +363,7 @@ test('WPF package step preserves external resources and runs the unpacked progra
     const packageStep = workflow.jobs['build-release'].steps.find(step => step.id === 'package');
     fs.mkdirSync(path.join(root, 'tools'));
     fs.copyFileSync('skills/wpf-desktop/templates/package-release.ps1.txt', path.join(root, 'tools/package-release.ps1'));
+    fs.copyFileSync('skills/wpf-desktop/templates/test-release-smoke.ps1.txt', path.join(root, 'tools/test-release-smoke.ps1'));
     fs.copyFileSync(path.join(fixture, 'Xxx.exe'), path.join(root, 'Xxx-v1.2.3-setup.exe'));
     fs.writeFileSync(path.join(root, 'unrelated.zip'), 'not a release asset');
     fs.writeFileSync(path.join(root, 'package.ps1'), '$ErrorActionPreference = "Stop"\n' + packageStep.run.replace('-RequireSigning:', `-SmokeMarker '${markerName}' -NativeLibraries required-native.dll -RequiredFiles Xxx.dll -RequireSigning:`));
@@ -389,6 +391,9 @@ test('WPF package step preserves external resources and runs the unpacked progra
         assert.doesNotMatch(listing.stdout, /\.pdb$/im);
       }
     }
+    const lowercase = run('pwsh', ['-NoProfile', '-File', 'package.ps1'], {...env, SMOKE_RESULT: 'ok'});
+    assert.notEqual(lowercase.status, 0);
+    assert.match(lowercase.stdout + lowercase.stderr, /Smoke failed:.*ok/s);
     // A missing external resource must make the same production smoke step fail.
     fs.unlinkSync(path.join(root, 'src/Xxx.App/bin/Release/publish-x64/resources/required.txt'));
     env.RUNNER_TEMP = path.join(root, 'runner-broken');

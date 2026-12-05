@@ -57,9 +57,7 @@ private void RunSmoke()
 }
 ```
 
-CI 里判成功以**它写的 marker**为准，退出码只做辅助：PowerShell 经 `Start-Process -PassThru` 读 GUI 进程的 `ExitCode` 有已知的读空坑（拿到 `$null`），而且 marker 顺带证明了应用真跑到了「所有窗口都布局完、走到写文件」那一步——这正是这个开关要验的事。所以成败看 marker，退出码只在**明确非零**时才判失败。
-
-[CI 模板](../templates/ci.yml)的 `Smoke (parse every window's XAML)` 步骤包含定位 exe 和输出异常的示例，接入时对齐项目的路径与 smoke 退出约定。
+[共用烟测脚本](../templates/test-release-smoke.ps1.txt)在本次运行的临时目录读取标记。进程须按时退出，标记去除首尾空白后须为大写 `OK`，明确非零的退出码一律失败。接入时让程序完成窗口布局和该包需要的资源、原生依赖检查后再写成功标记。
 
 ## 布局与交互验证
 

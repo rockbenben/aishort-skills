@@ -1,5 +1,5 @@
 #Requires -Version 7.4
-# Copy to tools/package-release.ps1. Use the same entry point locally and in CI.
+# Copy beside test-release-smoke.ps1 in tools/. Use the same entry point locally and in CI.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9._-]+$')][string]$AppName,
@@ -9,11 +9,14 @@ param(
     [string]$OutputDirectory = '.',
     [string[]]$RequiredFiles = @(), # e.g. resources/defaults.json
     [hashtable]$SmokeEnvironment = @{}, # app-specific data / shell-integration overrides
-    [string]$SmokeMarker = 'xxx-smoke.txt',
+    [string]$SmokeMarker,
     [switch]$RequireSigning,
     [string[]]$NativeLibraries = @() # in-process DLLs, e.g. e_sqlite3.dll
 )
 $ErrorActionPreference = 'Stop'
+$smokeScript = (Resolve-Path -LiteralPath "$PSScriptRoot/test-release-smoke.ps1").ProviderPath
+$smokeOptions = @{ SmokeEnvironment = $SmokeEnvironment }
+if ($PSBoundParameters.ContainsKey('SmokeMarker')) { $smokeOptions.SmokeMarker = $SmokeMarker }
 function Test-PackageFiles([string]$Directory, [string]$Arch) {
     $native = @("$AppName.exe") + $NativeLibraries
     $prefix = [IO.Path]::GetFullPath($Directory) + [IO.Path]::DirectorySeparatorChar
@@ -76,17 +79,9 @@ foreach ($arch in 'x64', 'arm64') {
             if ($LASTEXITCODE) { throw "Unpack failed: $zip" }
             Test-PackageFiles $unpacked $arch
             if ($arch -eq 'x64') {
-                $temp = Join-Path $sandbox 'temp'
-                $data = Join-Path $sandbox 'data'
-                New-Item -ItemType Directory -Path $temp,$data -Force | Out-Null
-                # The app's --smoke entry also redirects its own storage and backups before opening them.
-                $environment = @{} + $SmokeEnvironment
-                $environment.TEMP = $temp; $environment.TMP = $temp
-                $environment.APPDATA = $data; $environment.LOCALAPPDATA = $data
-                $process = Start-Process -FilePath "$unpacked/$AppName.exe" -WorkingDirectory $unpacked -ArgumentList '--smoke' -Environment $environment -WindowStyle Hidden -PassThru
-                if (-not $process.WaitForExit(60000)) { $process.Kill(); $process.WaitForExit(); throw "Packaged smoke timed out: $zip" }
-                $marker = Join-Path $temp $SmokeMarker
-                if (-not (Test-Path -LiteralPath $marker) -or (Get-Content -LiteralPath $marker -Raw).Trim() -ne 'OK' -or $process.ExitCode) { throw "Packaged smoke failed: $zip" }
+                try {
+                    & $smokeScript -Executable (Join-Path $unpacked "$AppName.exe") @smokeOptions
+                } catch { throw "Packaged smoke failed: $zip. $_" }
             }
             $assets += $zip
         } finally {

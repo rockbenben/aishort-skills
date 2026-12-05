@@ -226,21 +226,10 @@ jobs:
             $zip = "Xxx-$env:TAG-win-arm64$form.zip"
             $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
             if ($checksums -cnotcontains "$hash  $zip") { throw "Checksum mismatch: $zip" }
-            $root = [IO.Directory]::CreateTempSubdirectory('wpf-smoke-').FullName
-            $app = Join-Path $root 'app'
+            $app = Join-Path $env:RUNNER_TEMP ("wpf-arm64-" + [guid]::NewGuid())
             Expand-Archive -LiteralPath $zip -DestinationPath $app
-            $temp = (New-Item -ItemType Directory -Path (Join-Path $root 'temp')).FullName
-            $data = (New-Item -ItemType Directory -Path (Join-Path $root 'data')).FullName
-            $environment = @{ TEMP=$temp; TMP=$temp; APPDATA=$data; LOCALAPPDATA=$data; DOTNET_BUNDLE_EXTRACT_BASE_DIR=(Join-Path $root 'bundle') }
-            # Set portable or no-shell mode if needed. For a confirmed hosted tray limitation,
-            # opt the smoke entry into WPF_SMOKE_NO_TRAY=1 and keep the tray resource assertions.
-            $process = Start-Process (Join-Path $app 'Xxx.exe') -ArgumentList '--smoke' -WorkingDirectory $app -Environment $environment -PassThru -WindowStyle Hidden
-            if (-not $process.WaitForExit(90000)) { $process.Kill(); throw "Smoke timed out: $zip" }
-            $marker = Join-Path $temp 'xxx-smoke.txt'
-            $report = if (Test-Path -LiteralPath $marker -PathType Leaf) { (Get-Content -LiteralPath $marker -Raw).Trim() } else { '<missing>' }
-            if ($process.ExitCode -or $report -cne 'OK') {
-              throw "Smoke failed: $zip (exit $($process.ExitCode), marker: $report)"
-            }
+            # For a confirmed hosted tray limitation, pass -SmokeEnvironment @{ WPF_SMOKE_NO_TRAY='1' }.
+            ../tools/test-release-smoke.ps1 -Executable (Join-Path $app 'Xxx.exe') -TimeoutMilliseconds 90000
             Write-Host "PASS native ARM64 smoke: $zip (SHA256: $hash)"
           }
 
