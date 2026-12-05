@@ -79,7 +79,7 @@ foreach ($arch in 'x64', 'arm64') {
                 $temp = Join-Path $sandbox 'temp'
                 $data = Join-Path $sandbox 'data'
                 New-Item -ItemType Directory -Path $temp,$data -Force | Out-Null
-                # Process-local overrides prevent touching real settings or sharing smoke markers.
+                # The app's --smoke entry also redirects its own storage and backups before opening them.
                 $environment = @{} + $SmokeEnvironment
                 $environment.TEMP = $temp; $environment.TMP = $temp
                 $environment.APPDATA = $data; $environment.LOCALAPPDATA = $data

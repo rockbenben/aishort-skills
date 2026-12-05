@@ -9,6 +9,26 @@ import * as yaml from 'js-yaml';
 
 const workflow = yaml.load(fs.readFileSync('skills/wpf-desktop/templates/ci.yml', 'utf8'));
 
+test('WPF manifest keeps the default execution level when enabling per-monitor DPI', {
+  skip: process.platform !== 'win32',
+}, () => {
+  const result = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', `
+    $ErrorActionPreference = 'Stop'
+    [xml]$manifest = Get-Content -Raw -LiteralPath 'skills/wpf-desktop/templates/app.manifest.xml'
+    $ns = [System.Xml.XmlNamespaceManager]::new($manifest.NameTable)
+    $ns.AddNamespace('asm', 'urn:schemas-microsoft-com:asm.v1')
+    $ns.AddNamespace('trust', 'urn:schemas-microsoft-com:asm.v2')
+    $ns.AddNamespace('win', 'urn:schemas-microsoft-com:asm.v3')
+    $ns.AddNamespace('dpi', 'http://schemas.microsoft.com/SMI/2016/WindowsSettings')
+    $security = '(/asm:assembly/trust:trustInfo/trust:security | /asm:assembly/win:trustInfo/win:security)'
+    $execution = $manifest.SelectSingleNode("$security/win:requestedPrivileges/win:requestedExecutionLevel", $ns)
+    $dpiMode = $manifest.SelectSingleNode('/asm:assembly/win:application/win:windowsSettings/dpi:dpiAwareness', $ns)
+    if ($execution.level -cne 'asInvoker' -or $execution.uiAccess -cne 'false') { throw 'Unexpected UAC declaration' }
+    if ($dpiMode.InnerText -ne 'PerMonitorV2,PerMonitor') { throw 'Unexpected DPI modes' }
+  `], {encoding: 'utf8'});
+  assert.equal(result.status, 0, result.error?.message || result.stderr);
+});
+
 test('default desktop workflows publish automatically through gated release jobs', () => {
   const tauri = yaml.load(fs.readFileSync('skills/desktop-app-standard/templates/workflows/release-tauri.yml', 'utf8'));
   const electron = yaml.load(fs.readFileSync('skills/desktop-app-standard/templates/workflows/release-electron.yml', 'utf8'));

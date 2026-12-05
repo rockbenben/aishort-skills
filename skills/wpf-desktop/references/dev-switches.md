@@ -4,15 +4,17 @@
 
 在 `OnStartup` 先识别烟测参数，再初始化配置、单实例转发和系统集成。烟测进程先解析隔离的数据与备份位置，加载窗口所需资源，然后独立退出。日常 CI 和包内烟测使用同一入口。临时探针只在定位具体故障时使用。
 
-使用 `StartupUri` 自动开主窗口的项目，将这一步移入正常启动分支，烟测分支只打开列入烟测的窗口。
+使用 `StartupUri` 自动开主窗口的项目，将这一步移入正常启动分支，烟测分支只打开列入烟测的窗口。下例的 `InitializeSmokeServices` 代表应用已有的配置和备份服务初始化入口。将两个路径传到实际读写层，覆盖便携模式及自定义备份位置。随附的启动脚本为每次运行建立并清理独立临时目录。
 
 ```csharp
 protected override void OnStartup(StartupEventArgs e)
 {
     if (e.Args.Contains("--smoke"))
     {
-        // 此处先选择隔离档案和备份目录，再加载需要的配置、主题和测试服务。
+        InSmoke = true;
         ShutdownMode = ShutdownMode.OnExplicitShutdown; // 关闭第一扇测试窗口后仍能布局下一扇
+        var data = Directory.CreateTempSubdirectory("xxx-smoke-data-");
+        InitializeSmokeServices(data.FullName, Path.Combine(data.FullName, "backups"));
         // 等消息循环可处理布局后再执行，避免验证未初始化的窗口。
         Dispatcher.BeginInvoke(() => RunSmoke(), DispatcherPriority.ApplicationIdle);
         return;
@@ -30,7 +32,6 @@ protected override void OnStartup(StartupEventArgs e)
 ```csharp
 private void RunSmoke()
 {
-    InSmoke = true;                       // App 上的 static bool；窗口定位/居中逻辑判它跳过，别乱动
     string report = Path.Combine(Path.GetTempPath(), "xxx-smoke.txt");
     try
     {
@@ -62,10 +63,10 @@ CI 里判成功以**它写的 marker**为准，退出码只做辅助：PowerShel
 
 ## 布局与交互验证
 
-按[默认界面范围](../SKILL.md#验证与交付)检查。任务涉及混合缩放副屏、RTL 或条件性字段时，补验对应场景。可用本机 `desktop-app-style` 查窗口验收方法。
+按[默认界面范围](../SKILL.md#验证与交付)走受影响的正常入口。以下测量按故障选择，已有记录覆盖的条件可直接引用。
 
-- 布局依赖列表内容时，使用一组已知记录。先按记录 ID 核对可见目标行的数量和显示文字（如复选框旁的动作名），再测量行边界。移走预期记录后重跑，确认此检查能发现缺少目标。空列表另用空状态提示作为断言。
-- 从正常入口打开窗口，覆盖显示器探测成功与失败。将标题栏和主按钮的屏幕矩形与所在显示器的 `rcWork` 比较，确认操作区可达。工作区高度的近似值可由屏幕物理高度除以缩放比例再减去任务栏占用的 DIP 得出。例如 1366×768 @150% 且任务栏占 48 DIP 时，工作区约 464 DIP。实际验收使用该显示器的工作区。
+- 布局依赖列表内容时，使用已知记录，先核对目标行的标识和文字再测量边界。新建或修改测试断言时，移走预期记录确认检查会失败。空列表另用空状态提示作为断言。
+- 改了工作区探测或窗口定位时，从正常入口打开窗口，覆盖探测成功与失败。将标题栏和主按钮的屏幕矩形与所在显示器的 `rcWork` 比较，确认操作区可达。工作区高度的近似值可由屏幕物理高度除以缩放比例再减去任务栏占用的 DIP 得出。例如 1366×768 @150% 且任务栏占 48 DIP 时，工作区约 464 DIP。实际验收使用该显示器的工作区。
 - 窄窗跨 DPI 复验用实际显示缩放，例如 100% 和受支持的 200%。每次记录窗口的 `ActualWidth` / `ActualHeight`、`VisualTreeHelper.GetDpi` 和该屏幕的 `rcWork`。排查原生命中或窗口边界时，可另用 `GetDpiForWindow` 核对 HWND 的 DPI。相同的外窗 DIP 尺寸也要逐档确认内容区实际布局。
 - 打开会占用空间的工具栏、查找替换或条件字段，测量正文或编辑区实际可见高度，再检查可见行数、滚动及关键按钮能否操作。报告每个已测缩放和窗口状态，注明未测项。
 - 结合绑定、祖先约束与实际布局核对覆盖，确认用户能操作目标控件。

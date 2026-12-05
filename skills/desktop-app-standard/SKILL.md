@@ -5,7 +5,7 @@ description: >-
   用于桌面整体验收（含 WPF）和 .NET SDK／TFM 静态审计。
 
 metadata:
-  version: "0.9.50"
+  version: "0.9.51"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"
@@ -59,7 +59,7 @@ metadata:
 | 局部功能或故障 | 从受影响的用户路径取证，按宿主指南核对实现。例如处理安装版图标时，在相应的[打包产物](references/verification-performance.md#最小验证矩阵)验证。 |
 | CI、发布、资产或 winget | 用 `--ci-only` 排查[具体 job 与发现 ID](references/ci-traps.md)。实施查[模板适配](references/bootstrap.md#适配已有应用的-workflow)和[发布流程](references/release-flow.md)。 |
 | .NET SDK／TFM 静态审计 | 用 `--dotnet` 核对 TFM、SDK pin、支持期与 CI。按[报告解读](references/report-and-baseline.md#事实与推断)区分静态线索与实际构建环境。 |
-| 性能评估或优化 | 在相同构建、设备与数据上[建立基线并复测](references/verification-performance.md#性能测量约定)。 |
+| 性能评估或优化 | 用相同设备、数据和构建配置[对比改动前后的版本](references/verification-performance.md#性能测量约定)。 |
 
 **操作范围。** 只读任务使用文件、上游元数据与已有运行证据。只报告或制定计划时，可在授权范围内做本地验证，保持源码与依赖原状。实施任务遵循[项目约束与默认策略](references/house-style.md#优先级)，包括局部修复在内的 Tauri／Electron 可写任务按[已采用的建议依赖](references/upgrade-dependencies.md#已采用的建议依赖必须升级)处理必要升级。推送 tag、触发公开 Release、配置 secrets 和提交 winget 按用户授权执行。
 

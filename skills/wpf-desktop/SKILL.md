@@ -5,7 +5,7 @@ description: >-
   用于 WPF 原生实现与排障，包括窗口生命周期、多屏 DPI、登录自启、NuGet 和 .NET 10 LTS 发布。
 
 metadata:
-  version: "1.3.60"
+  version: "1.3.61"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
@@ -49,7 +49,7 @@ metadata:
 
 ## 通用方案优先
 
-按任务采用下列做法。已有等效实现可复用相应回归记录，首次接入从应用正常入口确认结果。只读任务指出实现差异。发现模板本身需要通用修正时，在模板及其回归用例中修正后再同步应用。
+按任务采用下列做法。模板的隔离回归可直接引用。首次接入从本应用的正常入口确认参数、绑定及结果，后续复用覆盖该接入的运行记录。只读任务指出实现差异。发现模板本身需要通用修正时，在模板及其回归用例中修正后再同步应用。
 
 ### 窗口、设置与测试入口
 
