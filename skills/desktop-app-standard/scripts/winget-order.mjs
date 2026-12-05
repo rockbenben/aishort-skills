@@ -1,42 +1,10 @@
 import {load} from './vendor/js-yaml.mjs';
+import {runPublication, submitsWinget} from './winget-commands.mjs';
 
 const wingetTool = /\b(?:wingetcreate|winget-releaser|komac)\b/i;
 
-// Keep quoted '#' characters, but remove shell comments before joining continued lines.
-function commandLines(script) {
-  if (typeof script !== 'string') return [];
-  return script.replace(/"(?:\\.|[^"\\\r\n])*"|'[^'\r\n]*'|(?:^|[ \t])#[^\r\n]*/gm,
-    part => part.trimStart().startsWith('#') ? '' : part)
-    .replace(/[\\`]\r?\n[ \t]*/g, ' ').split(/\r?\n/).map(line => line.trim());
-}
-
-function runsPublishCommand(run) {
-  return commandLines(run).some(line => {
-    // Inspect the RHS of a command capture, never a command example passed to echo.
-    const capture = /^(?:export\s+)?[A-Za-z_]\w*=(?:"\$\((.+)\)"|\$\((.+)\))$/.exec(line);
-    const cmd = capture?.[1] ?? capture?.[2] ?? line;
-    const words = (cmd.match(/(?:[^\s'"]|"(?:\\.|[^"\\])*"|'[^']*')+/g) ?? [])
-      .map(word => word.replace(/"((?:\\.|[^"\\])*)"|'([^']*)'/g, (_, double, single) => double ?? single));
-    const [program, subcommand, operation] = words;
-    if (program === 'gh' && subcommand === 'release' && operation === 'create')
-      return !words.some(word => /^(?:-d|--draft)(?:$|=(?!false$))/.test(word));
-    if (program === 'gh' && (subcommand === 'api' || (subcommand === 'release' && operation === 'edit')))
-      return words.some((word, i) => word === '--draft=false' ||
-        (word === 'draft=false' && ['-F', '-f', '--field', '--raw-field'].includes(words[i - 1])));
-    return /^(?:node\s+\S*release-state\.mjs\s+publish\b|(?:&\s+|(?:pwsh|powershell)\s+(?:-File\s+)?)?\S*publish-release\.ps1\s+.*-Phase\s+Publish\b)/i.test(cmd);
-  });
-}
-
-function submitsWinget(step) {
-  if (wingetTool.test(step.uses)) return true;
-  const scripts = [step.run];
-  if (/^nick-fields\/retry@/i.test(step.uses))
-    scripts.push(step.with?.command, step.with?.on_retry_command, step.with?.new_command_on_retry);
-  return scripts.some(script => commandLines(script).some(line => wingetTool.test(line)));
-}
-
-function stepPublication(step) {
-  if (typeof step.run === 'string') return runsPublishCommand(step.run) ? 'public' : 'none';
+function stepPublication(step, job, workflow) {
+  if (typeof step.run === 'string') return runPublication(step, job, workflow);
   let draft;
   if (/^(?:softprops\/action-gh-release|ncipollo\/release-action)@/i.test(step.uses)) draft = step.with?.draft;
   else if (/^tauri-apps\/tauri-action@/i.test(step.uses) && step.with?.tagName) draft = step.with.releaseDraft;
@@ -74,10 +42,12 @@ function jobReachability(jobs) {
   return reachable;
 }
 
-const hasStatusCondition = condition => /\b(?:always|cancelled|failure|success)\s*\(/i.test(condition);
+const hasStatusCondition = condition => /\b(?:always|cancelled|failure|success)\s*\(/i
+  .test(String(condition).replace(/'(?:''|[^'])*'/g, "''"));
 const requiresSuccess = node => literalBoolean(node['continue-on-error'] ?? false) === false;
 
-function publication(jobs, resolveCall, dependent) {
+function publication(workflow, resolveCall, dependent) {
+  const jobs = workflow.jobs;
   const reachable = jobReachability(jobs);
   const candidates = dependent ? upstreamJobs(dependent, jobs) : Object.values(jobs).map(job => [job, true]);
   let result = 'none';
@@ -94,7 +64,7 @@ function publication(jobs, resolveCall, dependent) {
     for (const step of job.steps ?? []) {
       const enabled = literalBoolean(step.if ?? true);
       if (enabled === false) continue;
-      const status = stepPublication(step);
+      const status = stepPublication(step, job, workflow);
       if (status === 'public' && required && enabled === true && requiresSuccess(step)) return status;
       if (status !== 'none') result = 'unknown';
     }
@@ -102,15 +72,46 @@ function publication(jobs, resolveCall, dependent) {
   return result;
 }
 
+// A predicate is mandatory in a conjunction, or when every alternative requires it.
+// Treat strings and function arguments as opaque so examples cannot prove ordering.
+function guardsSuccess(condition, jobName) {
+  function required(expression) {
+    const and = [], or = [];
+    let depth = 0, outerEnd = -1;
+    for (const {0: token, index} of expression.matchAll(/'(?:''|[^'])*'|\(|\)|&&|\|\|/g)) {
+      if (token === '(') depth++;
+      if (token === ')') {
+        depth--;
+        if (depth === 0 && outerEnd < 0) outerEnd = index;
+      }
+      if (!depth && token === '&&') and.push(index);
+      if (!depth && token === '||') or.push(index);
+    }
+    const splits = or.length ? or : and;
+    if (splits.length) {
+      const terms = [...splits, expression.length].map((end, i) =>
+        expression.slice(i ? splits[i - 1] + 2 : 0, end).trim());
+      return or.length ? terms.every(required) : terms.some(required);
+    }
+    if (expression.startsWith('(') && outerEnd === expression.length - 1)
+      return required(expression.slice(1, -1).trim());
+    if (/^success\s*\(\s*\)$/i.test(expression)) return true;
+    const match = /^(?:'success'\s*==\s*(.+)|(.+?)\s*==\s*'success')$/i.exec(expression);
+    const dep = /^(?:needs\.([\w-]+)|needs\[\s*'([\w-]+)'\s*\])\.result$/i.exec(match?.[1] ?? match?.[2]);
+    return !!dep && (dep[1] ?? dep[2]).toLowerCase() === jobName.toLowerCase();
+  }
+  return required(String(condition).trim().replace(/^\$\{\{\s*([\s\S]*?)\s*\}\}$/, '$1'));
+}
+
 // An always()/failure() consumer can run even if its upstream publication failed.
 // A second, success-dependent path to the same job can still establish ordering.
 function upstreamJobs(dependent, jobs) {
   const upstream = new Map();
   function visit(job, successRequired) {
-    const required = successRequired && !/\b(?:always|cancelled|failure)\s*\(/i.test(job.if);
     for (const name of [job.needs ?? []].flat()) {
       if (!Object.hasOwn(jobs, name)) continue;
       const parent = jobs[name];
+      const required = successRequired && (!hasStatusCondition(job.if) || guardsSuccess(job.if, name));
       if (upstream.has(parent) && (upstream.get(parent) || !required)) continue;
       upstream.set(parent, required);
       visit(parent, required);
@@ -122,7 +123,8 @@ function upstreamJobs(dependent, jobs) {
 
 export function wingetOrder(source, workflows) {
   if (!wingetTool.test(source)) return null;
-  const jobs = load(source)?.jobs ?? {};
+  const workflow = load(source);
+  const jobs = workflow?.jobs ?? {};
   const resolved = new Map();
   function resolveCall(uses) {
     if (!/^\.\/\.github\/workflows\/[^/]+\.ya?ml$/.test(uses)) return 'unknown';
@@ -132,7 +134,7 @@ export function wingetOrder(source, workflows) {
     if (target) {
       try {
         const called = load(target);
-        if (called?.jobs) resolved.set(uses, publication(called.jobs, resolveCall));
+        if (called?.jobs) resolved.set(uses, publication(called, resolveCall));
       } catch { /* An unresolved call is reported at its caller. */ }
     }
     return resolved.get(uses);
@@ -140,8 +142,8 @@ export function wingetOrder(source, workflows) {
 
   let unresolved = null;
   for (const [name, job] of Object.entries(jobs)) {
-    if (!job?.steps?.some(submitsWinget)) continue;
-    const status = publication(jobs, resolveCall, job);
+    if (!job?.steps?.some(step => submitsWinget(step, job, workflow))) continue;
+    const status = publication(workflow, resolveCall, job);
     if (status === 'public') continue;
     // Flow mappings and aliases may have no distinct job line. The detail always names the job.
     const headers = /^[\w-]+$/.test(name) ? [...source.matchAll(new RegExp(`^ +['"]?${name}['"]?:[ \\t]*$`, 'gm'))] : [];

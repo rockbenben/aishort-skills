@@ -272,6 +272,79 @@ const wingetWorkflow = upstream => [
 ].join('\n');
 const warnsWinget = workflow => scan(workflow).includes('winget-before-publish');
 
+const publicationScript = command => wingetWorkflow('      - run: |\n          ' + command);
+const wingetSeverity = workflow => runTraps([{file: 'release.yml', text: workflow}], defaultContext())
+  .find(f => f.id === 'winget-before-publish')?.severity;
+
+test('winget regression: export masks release command failure', () => {
+  const command = 'url=$(gh release create v1 app.zip)';
+  assert.equal(wingetSeverity(publicationScript('export ' + command)), 'notice');
+  assert.equal(wingetSeverity(publicationScript(command)), undefined);
+  assert.equal(wingetSeverity(publicationScript('url=$(gh release create v1; echo done)')), 'notice');
+  assert.equal(wingetSeverity(publicationScript('export ' + command + '\n          gh release create v2')), undefined);
+});
+
+test('winget regression: command separators terminate release arguments', () => {
+  for (const [command, expected] of [
+    ['gh release create v1 --draft; echo complete', 'P1'],
+    ['gh release edit v1 --draft=false; echo complete', undefined],
+    ['gh release create v1 --title "release; candidate" --draft', 'P1'],
+    ['echo "example; gh release create v1"', 'P1'],
+    ['gh release create v1 && echo complete', undefined],
+    ['echo ready && gh release create v1', undefined],
+    ['gh release create v1 2>&1; echo complete', undefined],
+    ['gh release create v1 && echo complete; echo done', 'notice'],
+    ['gh release create v1 || echo skipped', 'notice'],
+  ]) assert.equal(wingetSeverity(publicationScript(command)), expected, command);
+});
+
+test('winget regression: hash comments follow the effective shell', () => {
+  const workflow = publicationScript('gh release create v1 --title #1 --draft');
+  const cmdDefault = 'defaults: {run: {shell: cmd}}';
+  for (const cmd of [workflow.replace('- run:', '- shell: cmd\n        run:'),
+    workflow.replace('  package:', '  package:\n    ' + cmdDefault), cmdDefault + '\n' + workflow]) {
+    assert.equal(wingetSeverity(cmd), 'P1');
+  }
+  const comment = publicationScript('gh release create v1 # optional --draft');
+  for (const shell of ['bash', 'pwsh']) assert.equal(wingetSeverity(cmdDefault + '\n' +
+    comment.replace('- run:', '- shell: ' + shell + '\n        run:')), undefined);
+});
+
+test('winget regression: draft-like option values are release metadata', () => {
+  for (const [command, expected] of [
+    ["gh release edit v1 --notes '--draft=false'", 'P1'],
+    ["gh release create v1 --notes '--draft'", undefined],
+    ["gh release edit v1 -t '--draft=false' --draft=false", undefined],
+    ["gh release create v1 --title='--draft' --draft", 'P1'],
+    ['gh release edit v1 -- --draft=false', 'P1'],
+  ]) assert.equal(wingetSeverity(publicationScript(command)), expected, command);
+});
+
+test('winget regression: retry requires an executable submission command', () => {
+  const retry = 'jobs:\n  submit:\n    runs-on: windows-latest\n    steps:\n      - uses: nick-fields/retry@v3\n        with:\n          command: |\n            ';
+  for (const [command, expected] of [
+    ['echo "komac update App --submit"', undefined], ['komac --version', undefined],
+    ['komac update App --help --submit', undefined], ['wingetcreate update App', undefined],
+    ['echo ready; komac update App --submit', 'P1'], ['wingetcreate submit manifests', 'P1'],
+    ['komac update App --version 2.0 -s', 'P1'], ['wingetcreate update App --version 2.0 --submit', 'P1'],
+    ['& "C:\\Program Files\\komac.exe" update App --submit', 'P1'],
+  ]) assert.equal(wingetSeverity(retry + command), expected, command);
+});
+
+test('winget regression: explicit success guards apply to individual needs', () => {
+  const workflow = publicationScript('gh release create v1')
+    .replace('  winget:', '  verify:\n    steps: []\n  winget:')
+    .replace('    needs: package', '    needs: [package, verify]\n    if: ');
+  for (const [condition, expected] of [
+    ["always() && needs.package.result == 'success'", undefined],
+    ["${{ always() && ('success' == needs['package'].result) }}", undefined],
+    ["always() && needs.verify.result == 'success'", 'notice'],
+    ["always() && (needs.package.result == 'success' || inputs.force)", 'notice'],
+    ["always() && !(needs.package.result == 'success')", 'notice'],
+    ["contains('always()', 'always')", undefined],
+  ]) assert.equal(wingetSeverity(workflow.replace('if: ', 'if: ' + condition)), expected, condition);
+});
+
 test('winget checks action inputs in flow and block mappings', () => {
   for (const draft of [true, false]) {
     for (const inputs of ['        with: {draft: ' + draft + '}', '        with:\n          draft: ' + draft]) {
