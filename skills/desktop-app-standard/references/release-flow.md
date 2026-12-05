@@ -55,7 +55,7 @@ macOS 更新需要应用签名及适用的公证；Windows 可用 Azure Artifact
 
 需要起草或审阅正文时，使用可用的 `release-notes` 技能并交付可粘贴的 Markdown。用户明确要求更新 GitHub Release 时，按目标 tag 写入并回读确认。CI 模板继续生成更新记录和下载说明。
 
-按目标 tag 和源码提交跟踪 workflow。通用发布脚本公开后按 tag 回读 Release ID、资产集合和摘要，并核对 Latest。交付验收再确认安装包和 feed 可下载，公开仓匿名验证，核对真实文件及签名。应用内更新从 N 安装版实测到 N+1，核对下载、验签、重启与数据保留。按 [报告指南](report-and-baseline.md#按任务交付) 记录托管运行与设备验收。多个应用共用发布仓时，由一个协调 workflow 汇总各应用文件，使用带应用前缀的 tag（如 `appA-v1.2.3`）及独立资产名称，从 tag 推导应用和版本。
+按目标 tag 和源码提交跟踪 workflow。通用发布脚本公开后按 tag 回读 Release ID、资产集合和摘要，并核对 Latest。交付验收从实际分发入口下载本批文件，公开仓使用匿名访问，核对资产及渠道要求的签名。提供更新 feed 时检查客户端能取得它。应用内更新按[当前包型的更新方式](verification-performance.md#按更新方式验收)走到对应终点。按 [报告指南](report-and-baseline.md#按任务交付) 记录托管运行与设备验收。多个应用共用发布仓时，由一个协调 workflow 汇总各应用文件，使用带应用前缀的 tag（如 `appA-v1.2.3`）及独立资产名称，从 tag 推导应用和版本。
 
 ## 适配既有分发
 

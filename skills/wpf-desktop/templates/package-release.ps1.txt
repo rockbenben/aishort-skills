@@ -11,7 +11,8 @@ param(
     [hashtable]$SmokeEnvironment = @{}, # app-specific data / shell-integration overrides
     [string]$SmokeMarker,
     [switch]$RequireSigning,
-    [string[]]$NativeLibraries = @() # in-process DLLs, e.g. e_sqlite3.dll
+    [string[]]$NativeLibraries = @(), # in-process DLLs, e.g. e_sqlite3.dll
+    [ValidateNotNullOrEmpty()][string]$ExpectedProductVersion = $Tag.Substring(1)
 )
 $ErrorActionPreference = 'Stop'
 $smokeScript = (Resolve-Path -LiteralPath "$PSScriptRoot/test-release-smoke.ps1").ProviderPath
@@ -24,6 +25,12 @@ function Test-PackageFiles([string]$Directory, [string]$Arch) {
         $file = [IO.Path]::GetFullPath((Join-Path $Directory $relative))
         if (-not $file.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { throw "Required file outside profile: $relative" }
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing published file: $file" }
+        if ($relative -eq "$AppName.exe") {
+            $productVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($file).ProductVersion
+            if (($productVersion -split '\+', 2)[0] -cne $ExpectedProductVersion) {
+                throw "Expected product version $ExpectedProductVersion in $file, got '$productVersion'"
+            }
+        }
         if ($relative -notin $native) { continue }
         $stream = [IO.File]::OpenRead($file)
         try {
@@ -43,11 +50,8 @@ $Installer = (Resolve-Path -LiteralPath $Installer).Path
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $outputRoot = (Resolve-Path -LiteralPath $OutputDirectory).Path
 $installerAsset = Join-Path $outputRoot "$AppName-$Tag-setup.exe"
-$sameBytes = (Test-Path -LiteralPath $installerAsset -PathType Leaf) -and ((Get-FileHash -LiteralPath $Installer).Hash -eq (Get-FileHash -LiteralPath $installerAsset).Hash)
-if (-not $sameBytes) { Copy-Item -LiteralPath $Installer -Destination $installerAsset -Force }
-$Installer = $installerAsset
-$assets = @($Installer)
-$executables = @($Installer)
+$assets = @($installerAsset)
+$executables = @($installerAsset)
 $forms = '', '-needs-dotnet10'
 foreach ($arch in 'x64', 'arm64') {
     foreach ($form in $forms) {
@@ -56,7 +60,9 @@ foreach ($arch in 'x64', 'arm64') {
         $executables += Join-Path $directory "$AppName.exe"
     }
 }
-# Check the exact four applications and installer before packing or hashing.
+$sameBytes = (Test-Path -LiteralPath $installerAsset -PathType Leaf) -and ((Get-FileHash -LiteralPath $Installer).Hash -eq (Get-FileHash -LiteralPath $installerAsset).Hash)
+if (-not $sameBytes) { Copy-Item -LiteralPath $Installer -Destination $installerAsset -Force }
+# Check the exact four applications and staged installer before packing or hashing.
 $signatures = @($executables | Get-AuthenticodeSignature)
 $signedCount = @($signatures | Where-Object Status -eq Valid).Count
 if ($RequireSigning -and $signedCount -ne $executables.Count) { throw 'Configured signing did not produce valid signatures for every executable' }

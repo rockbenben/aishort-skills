@@ -19,7 +19,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0           # 浅克隆不带 tag，csproj 里从 git tag 取版本的 target 会拿不到
           persist-credentials: false   # 后面没有 git push，令牌别留在 .git/config 里给后续步骤读
       - uses: actions/setup-dotnet@v6
         with:
@@ -63,7 +62,6 @@ jobs:
       - uses: actions/checkout@v7
         id: source
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:

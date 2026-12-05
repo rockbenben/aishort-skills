@@ -346,7 +346,7 @@ test('WPF CI accepts only stable .NET 10 SDK and matching publish profiles', {sk
   } finally { fs.rmSync(root, {recursive: true, force: true}); }
 });
 
-test('WPF package step preserves external resources and runs the unpacked program', {
+test('WPF package step checks the EXE version, preserves resources and runs the unpacked program', {
   skip: process.platform !== 'win32', timeout: 120000,
 }, () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-package-regression-'));
@@ -379,9 +379,9 @@ test('WPF package step preserves external resources and runs the unpacked progra
       File.WriteAllText(Path.Combine(Path.GetTempPath(), "${markerName}"), Environment.GetEnvironmentVariable("SMOKE_RESULT") ?? "OK");
       return 0;
     `);
-    const build = run('dotnet', ['build', 'Xxx.csproj', '-c', 'Release', '-o', 'fixture']);
+    const build = run('dotnet', ['build', 'Xxx.csproj', '-c', 'Release', '-p:Version=1.2.3', '-p:InformationalVersion=1.2.3+fixture', '-o', 'fixture']);
     assert.equal(build.status, 0, build.error?.message || build.stdout + build.stderr);
-    const armBuild = run('dotnet', ['publish', 'Xxx.csproj', '-c', 'Release', '-r', 'win-arm64', '--self-contained', 'false', '-o', 'arm-fixture']);
+    const armBuild = run('dotnet', ['publish', 'Xxx.csproj', '-c', 'Release', '-p:Version=1.2.3', '-r', 'win-arm64', '--self-contained', 'false', '-o', 'arm-fixture']);
     assert.equal(armBuild.status, 0, armBuild.stdout + armBuild.stderr);
     const fixture = path.join(root, 'fixture');
     fs.mkdirSync(path.join(fixture, 'resources'));
@@ -427,6 +427,12 @@ test('WPF package step preserves external resources and runs the unpacked progra
         assert.match(listing.stdout, /\.hidden-resource/);
         assert.doesNotMatch(listing.stdout, /\.pdb$/im);
       }
+    }
+    const stale = run('pwsh', ['-NoProfile', '-File', 'package.ps1'], {...env, TAG: 'v1.2.4'});
+    assert.notEqual(stale.status, 0, 'An older EXE was packaged under a newer tag');
+    assert.match(stale.stdout + stale.stderr, /Expected product version 1\.2\.4[\s\S]*1\.2\.3\+fixture/);
+    for (const name of ['Xxx-v1.2.4-setup.exe', 'Xxx-v1.2.4-win-x64.zip']) {
+      assert.equal(fs.existsSync(path.join(root, name)), false, name);
     }
     const lowercase = run('pwsh', ['-NoProfile', '-File', 'package.ps1'], {...env, SMOKE_RESULT: 'ok'});
     assert.notEqual(lowercase.status, 0);

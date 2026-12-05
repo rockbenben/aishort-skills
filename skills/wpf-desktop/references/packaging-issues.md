@@ -20,25 +20,9 @@
 
 ## 版本号发出去还是上一版
 
-发布物的版本号别写死在 csproj 里，手写的字面量一定会忘记改。从 git tag 取：
+发布版本从本次已校验的 tag（或定版 job 输出）取一次。所有 profile 共用 `dotnet publish -p:Version=$v`，同一个值传给安装器和资产命名。日常构建直接使用项目的开发版本。默认模板不需要查 Git 历史。已有版本工具依赖历史时，保留它需要的 checkout 深度，仅让一个入口负责发布版本。
 
-```xml
-<Target Name="VersionFromGitTag" BeforeTargets="GetAssemblyVersion"
-        Condition="'$(Version)' == '$(VersionFallback)'">
-  <Exec Command="git describe --tags --abbrev=0" ConsoleToMSBuild="true"
-        IgnoreExitCode="true" StandardOutputImportance="low">
-    <Output TaskParameter="ConsoleOutput" PropertyName="_GitTag"/>
-    <Output TaskParameter="ExitCode" PropertyName="_GitTagExit"/>
-  </Exec>
-  <PropertyGroup Condition="'$(_GitTagExit)' == '0'">
-    <Version>$(_GitTag.TrimStart('v'))</Version>
-  </PropertyGroup>
-</Target>
-```
-
-两道 `Condition` 都是承重的，但**不是**因为「Target 内部的 PropertyGroup 会覆盖命令行传进来的全局属性」：`-p:` 传进来的是全局属性，工程内的赋值盖不掉它（除非在 `<Project>` 上写 `TreatAsLocalProperty`），所以「旧 tag 顶掉新版本号」这件事本来就不会发生。它们各自防的是别的：外层 `'$(Version)' == '$(VersionFallback)'` 让 CI 传了 `-p:Version` 时整个 Target 跳过，省掉白跑的一趟 `git describe`；内层 `'0'` 管没有 tag 的场合，少了它 `_GitTag` 就是空串，`<Version>` 被赋成空值，csproj 里那个 `$(VersionFallback)` 当场作废。
-
-`IgnoreExitCode` 也别写成 `ContinueOnError`，后者只是把失败降级成警告，仍然每次构建刷两条 MSB3073，而仓库里没有 tag 是 CI 的常态，浅克隆默认就不带 tag。CI 里记得给 checkout 加 `fetch-depth: 0`，否则拿不到 tag。
+`git describe --tags --abbrev=0` 可能返回祖先提交上的 tag。遇到版本错位，先核对本次发布提交与传给 publish 的值，再看最终 EXE 的产品版本。共用打包脚本会在生成 ZIP 前检查每个 profile 的 EXE，并在解包后做同一检查。项目使用独立产品版本格式时，见[打包参数](github-actions.md#共用打包入口)。[Git describe](https://git-scm.com/docs/git-describe) · [.NET SDK 源修订号](https://learn.microsoft.com/en-us/dotnet/core/project-sdk/msbuild-props#includesourcerevisionininformationalversion)
 
 ## XAML 写错了却一路带到发版
 
@@ -46,11 +30,11 @@
 
 ## 更新缓存里有 exe，却可能是上次中断留下的半成品
 
-直接解压到最终版本目录，下次只凭 `File.Exists` 命中缓存，会把未完成提取的文件报告成可用。并发检查也可能互相覆盖暂存文件。另一个容易混淆的分支是把所有 HTTP 404 都当作「没有新版」：元数据不存在与发布资产缺失应分别处理。
+直接解压到最终版本目录，下次只凭 `File.Exists` 命中缓存，会把未完成提取的文件报告成可用。并发检查也可能互相覆盖暂存文件。
 
-在同卷唯一暂存目录内完成下载、校验与提取，确认预期 exe 后再移动到最终目录。既有缓存需要完成标记及内容核验；本地摘要能检查意外损坏，不能代替可信来源验证。替换无效旧缓存时保留恢复路径，失败后清理本次暂存目录。进程内并发用互斥保护；它不覆盖多进程竞争，先核对应用的单实例边界。
+在同卷唯一暂存目录内下载，按所选资产的可信 SHA256 校验后再提取，确认预期 exe 后再移动到最终目录。既有缓存需要完成标记及内容核验；本地摘要能检查意外损坏，不能代替可信来源验证。替换无效旧缓存时保留恢复路径，失败后清理本次暂存目录。进程内并发用互斥保护；它不覆盖多进程竞争，先核对应用的单实例边界。
 
-用 HTTP 替身与临时目录覆盖中断缓存、篡改、提取失败后的重试、并发调用及不同阶段的 404。不要在测试中执行下载内容，或覆盖用户正在运行的 exe。
+用 HTTP 替身与临时目录覆盖中断缓存、篡改、提取失败后的重试和并发调用。更新接口的错误语义见[应用内更新](github-actions.md#应用内更新)。不要在测试中执行下载内容，或覆盖用户正在运行的 exe。
 
 ## 安装后应用名称在系统列表中带有「version xx」
 

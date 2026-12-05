@@ -66,12 +66,11 @@ electron-builder 的 NSIS 安装 GUID 默认从 appId 派生。变更 appId 时�
 - Windows 常见 `latest.yml`、macOS `latest-mac.yml`、Linux `latest-linux.yml`；beta 等使用对应 channel。provider 可能有其他布局，不能只 grep 一个文件名断定没有更新。
 - 上传 manifest 指向的全部真实产物和所需 blockmap；核验 `files[].url`/散列/大小、架构、版本和权限。不同架构不要互相覆盖同名清单。
 - 模板处理已公开版本时按 [版本与重跑](release-flow.md#版本与重跑) 发新版本。项目明确允许手工替换已公开资产、仓库允许修改资产且用户已授权时，先校验并保留旧资产以供回退。暂存新安装包、blockmap、更新清单及覆盖全部附件的 `SHA256SUMS`，校验后一并切换正式文件名。回读下载和摘要，记录重建的源码 SHA。同版本通常不会触发更新，应告知已安装用户重新下载并覆盖安装。
-- macOS 打包/更新通常需要 dmg+zip，不是“只有 dmg 即更新完整”。
 - Windows portable exe/zip 不能直接套用 NSIS 安装更新链；要么明确不支持自更新，要么验证实际便携更新实现。
 - 核对 electron-builder 与 electron-updater 各自的 npm dist-tags、版本和 release notes，使用已经发布到源的稳定版本。
 - 检查 provider、updater metadata schema 与已发布旧 updater 的兼容范围；新 builder 生成了新字段不代表旧安装版能读。
 - 不把 PAT/CI token 打包给终端用户。私有更新使用适当的用户认证/代理/受控签名 URL，并验证跨源凭证处理。
-- 大版本升级、签名身份变化、安装路径变化和 schema 迁移都要从 N 安装版实测，不只在开发模式检查更新事件。
+- 签名身份、安装路径或数据格式有变化时，在[旧版升级验证](verification-performance.md#按更新方式验收)中选用受影响的旧版本和数据。
 
 ## 多平台打包（house style）
 

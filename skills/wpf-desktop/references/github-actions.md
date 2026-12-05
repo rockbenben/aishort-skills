@@ -15,7 +15,7 @@
 
 需要 CI 定版时，用可信主分支 push 通过 test 后的计划 job 替换模板的手动 tag 入口。检出完整历史，从最近公开的稳定版开始，按 Conventional Commits 取最高升幅（破坏性变更、feat、fix / perf）；纯维护提交跳过发布。裸 tag 和其他草稿占用的号码要避开。计划输出稳定版本、tag 和已测试的提交 SHA。
 
-`build-release` 依赖计划结果并检出该 SHA。将模板的 TAG 改为计划输出，用同一版本执行每个 profile 的 `dotnet publish -p:Version=$v`，并传给安装器、便携包、更新清单及 Release。项目文件保留开发默认值。按稳定通道串行发布，在公开前复核候选与 SHA；重跑只补齐本次产物，保护已公开的版本。
+`build-release` 依赖计划结果并检出该 SHA。将模板的 TAG 改为计划输出，沿用[版本注入与产物回读](packaging-issues.md#版本号发出去还是上一版)。按稳定通道串行发布，在公开前复核候选与 SHA；重跑只补齐本次产物，保护已公开的版本。
 
 ## 签名
 
@@ -34,6 +34,7 @@
 | 参数／行为 | 接入要求 |
 | --- | --- |
 | `RequiredFiles` | 声明需要随包发出的普通资源、托管程序集或独立工具，按相对路径检查存在性。 |
+| `ExpectedProductVersion` | 默认将应用 EXE 的 `ProductVersion` 与 tag 去掉 `v` 后的版本比较，忽略 `+` 后的构建元数据。项目使用独立的产品版本格式时，从本次定版结果按原约定映射后传入，例如 `1.2.3.0`。 |
 | `NativeLibraries` | 声明当前进程按目标架构加载的外置原生 DLL。模板在发布目录和最终解压的四款 ZIP 中核对 EXE 及这些 DLL 的 PE Machine。将最小依赖操作接入包内 smoke，例如用 SQLite 打开临时库；ARM64 原生加载在相应架构上另验。 |
 | `SmokeEnvironment`／`SmokeMarker` | 打包脚本将这两个参数传给共用烟测脚本。应用自定义的标记名可在烟测脚本的默认值配置一次。应用在 [`--smoke` 入口](dev-switches.md#--smokeci-里防-xaml-错误带到发版)使用隔离的数据与备份路径，跳过无关的系统注册。 |
 | ZIP 与摘要 | 从干净的 publish 目录打包，开发数据在构建阶段排除。打包脚本递归排除 `*.pdb`，保留其余发行资源及原生库。`SHA256SUMS.txt` 使用 LF；摘要和上传来自同一明确资产列表，`fail_on_unmatched_files: true` 使缺资产失败。 |
@@ -50,7 +51,7 @@ GitHub 托管 ARM64 Windows 上即使能找到任务栏窗口，也可能拒绝�
 
 | 阶段 | 检查与证据边界 |
 | --- | --- |
-| 脚本回归 | 用临时目录调用同一打包入口，覆盖缺安装器、缺外置资源、架构错误和已要求签名却签名无效；安装器编译覆盖带空格路径。控制台夹具只证明打包与进程启动。 |
+| 脚本回归 | 用临时目录调用同一打包入口，覆盖缺安装器、缺外置资源、架构或 EXE 产品版本错误，以及要求签名却签名无效；安装器编译覆盖带空格路径。控制台夹具只证明打包与进程启动。 |
 | 发布包运行 | 从独立解包目录运行 x64 自包含／框架依赖包，smoke 实际读取资源并完成 WPF 窗口布局。ARM64 用可用 runner／设备验证启动、原生库与更新；沿用对应构建的原生运行结果。需要验证新包而缺环境时，注明缺少的设备证据。 |
 | GitHub 送达 | 公开后从干净目录下载实际资产，核对 Latest、资产清单和 SHA256。下载件与已烟测产物逐字节相同时，引用该批产物的运行记录。需要验证浏览器下载后的系统提示或实际客户端升级时，从相应入口实测。 |
 | 安装与更新 | 按[项目约定的向导语言](project-setup.md#inno-setup-6-最佳实践配置要点)核验安装和卸载，再执行下文升级卸载或应用内更新检查。 |
@@ -113,8 +114,8 @@ SDK 来源及 `global.json` 配置见[项目起手](project-setup.md#sdk-固定g
 
 ## 应用内更新
 
-按产品实际能力验收：打开 Release 页提示、下载校验后手动替换、安装器自动升级和纯离线手动更新分别处理；离线应用不引入更新服务。使用 `releases/latest` 时核对它指向已公开的预期稳定版，不以草稿或预发布代替。
+先按[本包型的更新方式](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-standard/references/verification-performance.md#按更新方式验收)选择验收终点。使用 GitHub `releases/latest` 时，将公开稳定版 tag 与本机运行版本按版本号比较。仅在远端版本较新时提示升级。若应用自行下载，区分查询发布信息失败与已找到新版但缺少当前架构的资产。
 
-下载与缓存可采用 [UpdatePackage.cs](../templates/UpdatePackage.cs)：按 `ProcessArchitecture` 精确选择自包含 ZIP，以架构和版本隔离缓存，拒绝未知架构及非法版本。模板只负责选包和路径，不联网、验签、提取或替换；接入层在解包前校验 SHA256，成功提取后才标记缓存完成，并处理失败清理与重试。中断、并发及缓存复用故障见 [更新缓存排查](packaging-issues.md#更新缓存里有-exe却可能是上次中断留下的半成品)。
+下载自包含 ZIP 时，复用 [UpdatePackage.cs](../templates/UpdatePackage.cs) 按进程架构选包和构造版本缓存路径。接入层按[缓存提交与恢复](packaging-issues.md#更新缓存里有-exe却可能是上次中断留下的半成品)核验可信摘要、解包和处理失败重试。
 
 使用 `desktop-app-standard` 的 `audit.mjs <应用目录> --dotnet` 可检查 SDK、已知缓存、打包和安装器语言配置，再以上述运行与交付验收核对实际行为。

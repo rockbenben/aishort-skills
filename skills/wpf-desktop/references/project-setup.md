@@ -106,8 +106,7 @@ tests/Xxx.Core.Tests/ net10.0, OutputType=Exe   xunit.v3
     <Nullable>enable</Nullable>
     <AssemblyName>Xxx</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <VersionFallback>0.0.1</VersionFallback>
-    <Version>$(VersionFallback)</Version>
+    <Version>0.0.1</Version>
   </PropertyGroup>
 </Project>
 ```
@@ -116,7 +115,7 @@ tests/Xxx.Core.Tests/ net10.0, OutputType=Exe   xunit.v3
 
 - 新项目将 [DPI 清单模板](../templates/app.manifest.xml) 复制到应用项目的 `app.manifest`，把 `Xxx.App` 换为应用标识。模板保留 C# 默认的 `asInvoker` 执行级别。已有清单只合并适用的 DPI 声明，保留原有 `assemblyIdentity`、UAC 执行级别、兼容性和其他 Windows 设置。项目若依赖特定 DPI 模式，迁移时按[多屏坐标](window-layout.md#副屏上窗口位置算错)复验。[C# 应用清单](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/compiler-options/resources#win32manifest)
 - `AssemblyName` 决定产物叫 `Xxx.exe` 而不是 `Xxx.App.exe`：默认取工程名，不设这行发版脚本里的文件名全对不上。
-- `VersionFallback` 是示例的开发版本。发布模板通过 `-p:Version` 注入已验证的 tag 版本。已有工程使用 MSBuild 读取 tag 时，见[版本注入排查](packaging-issues.md#版本号发出去还是上一版)。
+- `Version` 用于日常构建。发布时由工作流传入本次版本，详见[版本注入与产物回读](packaging-issues.md#版本号发出去还是上一版)。
 - 这里故意没有 `RuntimeIdentifier(s)`、`SelfContained`、`PublishSingleFile`（全在 pubxml），锁文件按下文「NuGet 锁文件与单文件发布」选择。
 
 将不依赖 Windows API、WPF 或 Windows 专用包的业务逻辑放在普通 net10.0 库，便于跨平台测试；平台边界按实际 API/包依赖判断，不只看命名空间。UI 行为需要 Windows/WPF 宿主测试，见 [自查工具](dev-switches.md)。

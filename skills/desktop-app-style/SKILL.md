@@ -4,7 +4,7 @@ description: >-
   Design, implement or review desktop UI for Electron, Tauri and WPF.
   适用于窗口布局、主题与控件、键盘交互、截图评审和实机界面验收。
 metadata:
-  version: "0.1.53"
+  version: "0.1.54"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-style
     files:
@@ -29,7 +29,7 @@ metadata:
 | 菜单、工具栏与快捷键 | 同一动作共用命令、作用对象和可用状态。快捷键提示取自当前绑定。[菜单、命令与工具栏](references/commands.md) |
 | 表单与设置 | 需要提交的表单从已保存的值初始化草稿，异步回填保留已编辑字段，切换模式保留各自输入，保存时只合并改动。[表单与设置](references/forms.md) |
 | 列表、搜索与拖拽 | 选择和命令使用稳定的条目标识。异步搜索与预览只接收当前请求的结果。拖动调整顺序时提供可用键盘操作的等效入口。[列表、搜索与拖拽](references/content.md) |
-| 反馈与浮层 | 区分首次空库、筛选无结果与读取失败。按实际完成的步骤提示结果，确认或重试沿用对应对象。[反馈与浮层](references/feedback.md) |
+| 反馈与浮层 | 区分首次空库、筛选无结果与读取失败。按任务实际完成的步骤提示结果，重试前核对上次操作是否已生效。[反馈与浮层](references/feedback.md) |
 
 对有公开 GitHub 仓库的应用，界面中至少有一处带 GitHub 图标、可访问名称的可点击入口，直接打开已确认的项目仓库主页。它可以是唯一的支持入口。
 
