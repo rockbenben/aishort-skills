@@ -1,6 +1,8 @@
 // Include in [Code] for a per-user installation. Define CleanupExe and CleanupArgs
 // for the app's existing, path-scoped cleanup entry point.
+#ifndef DispatchCleanupByScope
 <event('CurUninstallStepChanged')>
+#endif
 procedure CleanPerUserIntegration(Step: TUninstallStep);
 var
   Exe, Detail: String;

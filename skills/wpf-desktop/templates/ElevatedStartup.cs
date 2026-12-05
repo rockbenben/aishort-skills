@@ -754,12 +754,30 @@ internal sealed class StartupShortcutStore(string directory)
                 shellLink.SetWorkingDirectory(shortcut.WorkingDirectory);
                 ((System.Runtime.InteropServices.ComTypes.IPersistFile)shellLink).Save(temporary, false);
             }
-            File.Move(temporary, path, overwrite: true);
+            MoveOverwritingWithRetry(temporary, path);
         }
         finally
         {
             Release(link);
             File.Delete(temporary);
+        }
+    }
+
+    private static void MoveOverwritingWithRetry(string stagedPath, string destination)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                File.Move(stagedPath, destination, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (attempt < 4 &&
+                ex.HResult is unchecked((int)0x80070005) or unchecked((int)0x80070020) or unchecked((int)0x80070021))
+            {
+                // Windows can briefly deny a rename while another handle has the file open.
+                Thread.Sleep(25 * (attempt + 1));
+            }
         }
     }
 

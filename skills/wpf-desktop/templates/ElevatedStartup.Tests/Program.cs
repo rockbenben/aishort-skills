@@ -542,6 +542,23 @@ Test("native shortcut absence is distinct from a corrupt or locked file", () => 
     }
     Check(store.ReadShortcut(options.AppId) is { } snapshot && snapshot with { FileContentsBase64 = null } == previous);
 }));
+Test("native shortcut replacement waits for a transient file lock and preserves a locked destination", () => WithShortcutFiles((directory, store) =>
+{
+    var entry = new StartupShortcut(Environment.ProcessPath!, "--first", directory);
+    var shortcuts = store.ShortcutFiles!;
+    shortcuts.Write(options.AppId, entry);
+    var path = Path.Combine(directory, options.AppId + ".lnk");
+    var replacement = entry with { Arguments = "--second" };
+    using (var locked = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+    {
+        var release = Task.Run(async () => { await Task.Delay(75); locked.Dispose(); });
+        shortcuts.Write(options.AppId, replacement);
+        release.GetAwaiter().GetResult();
+    }
+    using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        Error(() => shortcuts.Write(options.AppId, entry));
+    Check(shortcuts.Read(options.AppId)?.Arguments == replacement.Arguments);
+}));
 Test("native shortcut reads preserve long Unicode arguments and whitespace", () => WithShortcutFiles((_, store) =>
 {
     foreach (int length in new[] { 258, 259, 260, 300, 4096 })
