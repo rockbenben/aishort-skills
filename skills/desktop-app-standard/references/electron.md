@@ -53,11 +53,9 @@ Yarn PnP 等不使用 `node_modules` 的项目沿用包管理器的本地 bin �
 
 ## Windows 图标排查与验收
 
-- **先核对正在运行的安装版。** 记录安装来源、运行进程的 EXE 路径和构建摘要。同版本覆盖后也要核对摘要，版本号不足以区分产物。分别检查界面资源、托盘和窗口的运行时图标、已安装 EXE 的嵌入图标、快捷方式和任务栏分组、安装向导图标。开发进程可能因单实例锁接管启动，先核对进程路径再判断修复是否生效。
-- **在实际安装路径验收。** 解包、读取 `WM_GETICON` 或回读 `setAppDetails` 设置的属性只能验证各自的数据来源。用实际安装包覆盖受影响版本，从开始菜单快捷方式打开，观察对应任务栏按钮和其他受影响位置。涉及固定图标时也验证固定与取消固定。无法观察任务栏时，请用户确认该按钮，记录尚未目视验收的项目。[Electron 窗口图标与任务栏属性](https://www.electronjs.org/docs/latest/api/browser-window#winsetappdetailsoptions-windows)
-- **任务栏仍显示旧图时，先隔离标识变量。** 核对进程和窗口 AppUserModelID、快捷方式目标及标识、任务栏重新启动图标路径。资源均正确时，在隔离配置里用同一 EXE、同一路径与图标，仅切换原标识和临时标识，观察实际按钮。只有对照支持旧标识关联异常时才考虑迁移。开发态与安装版可使用不同标识，避免共享任务栏分组。[Windows AppUserModelID](https://learn.microsoft.com/en-us/windows/win32/shell/appids)
-- **标识迁移须验证原地升级。** 让新版进程、窗口与保留的快捷方式使用同一 Windows 标识。NSIS 默认由 appId 派生安装 GUID，迁移时用 `nsis.guid` 保留已有值。核对旧登录项和通知仍能工作，检查快捷方式、固定项、安装目录、卸载注册与用户数据。Electron 若保留旧 Windows 登录项值名，读回时按已有条目核对，当前标识的 `openAtLogin` 可能不包含它。[electron-builder NSIS 配置](https://www.electron.build/v26/docs/nsis/#guid-vs-application-name) · [Electron 登录项 API](https://www.electronjs.org/docs/latest/api/app#appgetloginitemsettingsoptions-macos-windows)
-- **安装向导整体模糊时查 DPI。** 如果图标和文字一起模糊，检查安装器 EXE 自身的 DPI manifest 和运行窗口的 DPI。NSIS 可用 `ManifestDPIAware true` 避免系统整体位图放大。改后在默认缩放和受影响缩放下打开向导，检查图标、文字、自定义位图与插件布局。[NSIS ManifestDPIAware](https://nsis.sourceforge.io/Reference/ManifestDPIAware)
+按[Windows 安装版图标](verification-performance.md#windows-安装版图标)选择受影响入口。Electron 可回读窗口图标和 `setAppDetails` 设置的任务栏属性。[Electron 窗口属性](https://www.electronjs.org/docs/latest/api/browser-window#winsetappdetailsoptions-windows)
+
+electron-builder 的 NSIS 安装 GUID 默认从 appId 派生。变更 appId 时用 `nsis.guid` 保留原安装身份。若旧登录项保留原值名，按该条目回读，当前标识的 `openAtLogin` 可能查不到它。[electron-builder NSIS 配置](https://www.electron.build/v26/docs/nsis/#guid-vs-application-name) · [Electron 登录项 API](https://www.electronjs.org/docs/latest/api/app#appgetloginitemsettingsoptions-macos-windows)
 
 ## 自动更新与分发
 

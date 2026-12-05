@@ -5,7 +5,7 @@ description: >-
   用于 WPF 原生实现与排障，包括窗口生命周期、多屏 DPI、登录自启、NuGet 和 .NET 10 LTS 发布。
 
 metadata:
-  version: "1.3.63"
+  version: "1.3.64"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
@@ -55,6 +55,7 @@ metadata:
 
 | 场景 | 默认实现 | 何时需要专项验证 |
 | --- | --- | --- |
+| 单实例应用启动 | 先分流隔离烟测，再在正式初始化前取得[单实例锁](references/window-lifecycle.md#双击-exe-之后忙碌光标长时间旋转)。普通重复启动复用已有转发入口。 | 转发或重启交接发生变化时，分别核对请求送达和接管结果。 |
 | 反复打开工具窗口 | 调用 `Close()` 后，下次打开时创建新实例。需要复用同一窗口时用 `Hide()`。托盘和快捷键共用打开入口，非模态窗口显式绑定取消命令。[窗口生命周期](references/window-lifecycle.md#di-容器里的窗口注册成单例关闭后第二次打开必崩) | 改变关闭、隐藏或退出策略时，走一次关闭、重开和真正退出。 |
 | 主题与布局 | 运行时换色引用语义画刷并使用 `DynamicResource`。可变长正文用有限宽度的列承载，操作区单独留位。[主题与控件](references/project-setup.md#界面主题与控件库) · [窗口布局](references/window-layout.md#德语界面上控件被挤没) | 自绘模板、原生标题栏或最小窗口约束变化时，复验受影响的主题或尺寸。 |
 | 多屏 DPI | 新项目复制 [DPI 清单](templates/app.manifest.xml) 为 `app.manifest`，已有清单合并 DPI 设置。窗口按目标显示器的工作区布局。[项目接入](references/project-setup.md#按边界组织工程与测试) | 更改 DPI 感知模式、跨屏定位或像素与 DIP 换算时，在相应缩放组合复验。 |

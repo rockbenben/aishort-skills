@@ -4,24 +4,20 @@
 
 打包 / Store 应用可能没有可直接选择的 exe 或快捷方式。应用选择器还需考虑 AUMID。
 
-它们能被 `ShellExecute` 启动，写法是 `shell:AppsFolder\<AUMID>`。名字和 AUMID 从 shell 命名空间里枚举：
+通过 Shell 命名空间枚举显示名称和启动目标。
 
 ```csharp
 dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));
 foreach (dynamic item in shell.NameSpace("shell:AppsFolder").Items())
 {
     string name = item.Name;      // 显示名
-    string aumid = item.Path;     // 打包应用形如 Family!AppId
+    string target = item.Path;   // 打包应用可返回 Family!AppId，其他条目按实际目标处理
 }
 ```
 
-三个实际会咬人的细节：
+先保存快捷方式的启动目标、参数和工作目录，再用 AppsFolder 补充应用。只有能确认两条记录指向同一启动行为时才合并，优先保留带图标和启动参数的快捷方式。同名或同一 EXE 可以有不同的参数或工作目录。等价性不明时保留两项，用来源或路径区分，列表选择和命令都使用条目标识。
 
-- **先扫 `.lnk`、后补 AppsFolder，顺序不能反。** 经典程序两边都有，而快捷方式带着参数、工作目录和图标，比一串 AUMID 完整得多；反过来几百个经典程序会被 AUMID 版本先占住名字。按显示名去重即可，AppsFolder 只补那些 `.lnk` 里没有的。
-- **AppsFolder 里混着 `.url` 条目**，它们的「AUMID」本身就是一条网址。套上 `shell:AppsFolder\` 前缀只会做出一个打不开的目标；含 `://` 就原样当网址用。
-- **这串东西不是路径也不是 URL**：`Path.IsPathRooted` 认不出（冒号在第 6 位不是第 2 位），从它也推导不出进程名——所以「已在运行则激活窗口」这类优化会自动空转，正好是想要的。
-
-顺带一提，执行侧本来就没有后缀白名单：`UseShellExecute = true` 意味着凡是资源管理器双击能打开的都能开（exe、bat、lnk、文档、文件夹、`ms-settings:` 这类协议、有关联的脚本）。唯一需要特判的是 `.ps1`——它的默认关联是**编辑**不是运行，直接 ShellExecute 会打开记事本，得显式 `powershell.exe -File`。所以「支持的后缀太少」这种反馈，多半问题不在后缀。
+按条目实际类型打开目标。已识别的打包应用使用 `shell:AppsFolder\<AUMID>`，网址使用原 URI，快捷方式交给 Shell 打开以保留参数和工作目录。文档按系统关联打开；产品提供“运行脚本”命令时，再按该命令选择脚本宿主。
 
 ## 整个桌面点不动，只有杀掉桌面窗口管理器才恢复
 
@@ -43,7 +39,7 @@ Explorer 读取 EXE 的 Win32 PE 图标，XAML 窗口 Icon 不会补上该资源
 1. `SHGetFileInfo` 默认会尝试真实访问磁盘以获取属性，带来同步磁盘/网络 I/O 阻塞；
 2. 提取出来的 Win32 原生 `HICON`（句柄）通过 `Imaging.CreateBitmapSourceFromHIcon` 转换为 WPF 位图后，若未显式调用 `DestroyIcon`，会造成底层 GDI/USER 句柄泄漏（Windows 单进程上限为 10,000 个）。
 
-改法：采用合成虚拟路径并加上标志 `SHGFI_USEFILEATTRIBUTES` 配合 `FILE_ATTRIBUTE_NORMAL`。此标志让 Shell 按提供的文件属性查关联图标，目标文件可以不存在。首次加载图标和 Shell 扩展仍可能耗时，在后台线程查询并缓存结果。在 `finally` 中销毁句柄并 `Freeze()` 缓存位图：
+只需要扩展名对应的类型图标时，可采用合成路径并加上标志 `SHGFI_USEFILEATTRIBUTES` 配合 `FILE_ATTRIBUTE_NORMAL`。此标志让 Shell 按提供的文件属性查关联图标，目标文件可以不存在。若要显示 EXE 自带图标或快捷方式指定的图标，则按实际条目查询并区分缓存键。首次加载图标和 Shell 扩展仍可能耗时，在后台线程查询并缓存结果。在 `finally` 中销毁句柄并 `Freeze()` 缓存位图：
 
 ```csharp
 [DllImport("shell32.dll", CharSet = CharSet.Auto)]
@@ -107,15 +103,15 @@ RegisterHotKey(hwnd, id, modifiers | MOD_NOREPEAT, vk);
 
 ## 升级后已解绑的快捷键又出现，或改绑后仍触发旧动作
 
-分别加载三份旧配置。缺少绑定字段时走该版本的迁移规则，显式解绑时保留空位，已有自定义绑定时保留用户选择。另用全新配置核对出厂默认值。
+沿用应用现有的键名解析器，用同一份有效绑定驱动录制控件、命令和 Win32 注册。`Control+K` 和 `Ctrl+K` 等项目支持的别名在同一作用域参加冲突检查。改绑先处理用户确认和注册结果，再更新持久化值；注册失败时按实际仍生效的绑定显示。字段缺失按旧版本迁移，显式解绑和自定义值应保留。
 
-在同一快捷键作用域内，把已绑定的组合用项目接受的另一种写法（如 `Control+K` 与 `Ctrl+K`）改绑给新动作。保存并重启后实际按键，确认只触发新动作，原动作已解绑。再尝试录入无效组合，确认已有的有效绑定仍可用。
+若本次改了 Win32 注册，以正常入口确认改绑后只有目标命令收到热键。涉及配置迁移时，同时保存、重启并核对旧绑定。表单反馈和菜单提示可在这次操作中观察。[自定义快捷键](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-style/references/commands.md#应用菜单与右键菜单)
 
 ## 切换开机启动方式后，设置和系统实际状态不一致
 
 本应用普通／管理员自启切换，统一按 [注册交互式管理员任务](startup.md#注册交互式管理员任务) 检查事务、系统回读、取消与回滚；模板结果映射见 [接入步骤](startup-template.md#接入步骤)。
 
-接管外部启动项到自己的启动清单时，先确认清单真正保存成功，再禁用原项；`void Save()` 返回并不能证明落盘成功。禁用失败时撤销本次新增或启用变更，保存回滚结果；回滚保存也失败时如实报告。按启动类型、目标、参数和工作目录判断等价，避免把同一程序的不同启动方式吞成一条。
+接管外部启动项到自己的启动清单时，先确认清单真正保存成功，再禁用原项；`void Save()` 返回并不能证明落盘成功。禁用失败时撤销本次新增或启用变更，保存回滚结果；回滚保存也失败时如实报告。启动项的合并沿用[应用选择器的身份判断](#要启动的应用没有-exe-路径也没有快捷方式)，并区分启动类型。
 
 ## 提权重试进程在跑，却没有可操作的确认框
 

@@ -104,23 +104,36 @@ void WarmMainWindow()
 
 ## 双击 exe 之后忙碌光标长时间旋转
 
-单实例用具名 `Mutex` 判断，`_mutex` 必须是字段，写成局部变量的话方法一返回它就成了垃圾，GC 收走时锁跟着释放，第二个实例照样能启动，而且这种 bug 只在 Release 下偶发。名字前缀决定作用域：`Local\` 或不带前缀是每个登录会话各一个实例，`Global\` 是整机一个。托盘小工具通常要前者（快速切换用户时第二个会话还能开自己的），要跨会话碰全局资源的应用才需要 `Global\`。
+普通重复启动时，将请求交给已有实例并退出。只有显式安排重启、需要接管正在退出的旧实例时，才按项目的交接时限等待。用于显示窗口的 `--show` 也可能来自普通快捷方式，应独立于接管信号。
 
-检查第二个实例是否在等待仍存活的主实例释放互斥体。普通重复启动只需通知已有窗口，可采用较短等待；应用重启接管则需给旧实例退出留出时间。示例超时按目标机器复测。
-
-还有一条顺序问题：叫醒老实例的信号要发在等互斥体**之前**，反过来写常态路径就是先空等满超时才去叫窗口。
-
-但超时不能一刀切。还有两类进程会撞上同一段代码：切换界面语言后重开自己、以管理员身份重开自己。这两条恰恰相反，接管一个正在退出的实例是它们唯一的目的，而且失败后果不对称：双击失败只是再点一次，这两条路上老实例已经在退了，新实例再一退就一个都不剩，用户切完语言发现应用没了。
-
-按「本进程是被谁启动的」分档。重启路径本来就会带一个 `--show` 之类的参数（用来忽略「启动时最小化」强制显示窗口），正好当判据：
+应用已有单实例服务时沿用该入口。新接 WPF 具名互斥锁时，在 UI 线程启动期间调用下例一次，使所有权保持到正常退出和清理完成。名称沿用应用已有的标识和作用域，`Local\` 表示每个 Windows 登录会话各一份。正常启动及烟测分流见[启动示例](dev-switches.md)。
 
 ```csharp
-var takeover = e.Args.Contains("--show")
-    ? TimeSpan.FromSeconds(3)          // 被重启路径派出来顶替，接管是唯一目的，给足余量
-    : TimeSpan.FromMilliseconds(250);  // 用户双击，老实例还在，等待必然走满，越短越好
+private Mutex? _instanceMutex;
+private bool _ownsInstance;
+
+private bool TryOwnInstance(TimeSpan wait)
+{
+    _instanceMutex = new Mutex(false, @"Local\Xxx.App");
+    try { _ownsInstance = _instanceMutex.WaitOne(wait); }
+    catch (AbandonedMutexException) { _ownsInstance = true; }
+    return _ownsInstance;
+}
+
+protected override void OnExit(ExitEventArgs e)
+{
+    try { base.OnExit(e); }
+    finally
+    {
+        if (_ownsInstance) _instanceMutex!.ReleaseMutex();
+        _instanceMutex?.Dispose();
+    }
+}
 ```
 
-`dev-switches.md` 里那句 `_mutex = new Mutex(true, …, out bool isFirst)` 后面用 `// …` 省掉的 `!isFirst` 分支，就是 `takeover` 的去处：`_mutex.WaitOne(takeover)`，按上面那条顺序先叫醒老实例再等。等到了说明老实例已经放手，本进程接着当唯一实例；等不到就自己退出。
+`WaitOne` 报告互斥锁被遗弃时，调用线程已经取得所有权。如果应用有中断写入的恢复流程，在继续使用相应数据前执行它。正常退出时由获得锁的线程释放。[.NET Mutex](https://learn.microsoft.com/en-us/dotnet/api/system.threading.mutex)
+
+普通重复启动若早于首个实例的接收端就绪，沿用有时限的转发或重试，以接收结果判定是否送达。显式重启接管超时时报告交接失败。改动这两条路径时，分别核对重复打开只执行一次请求、旧实例退出后只有一个新实例进入初始化。
 
 ## 冷启动慢，耗时却不在磁盘
 

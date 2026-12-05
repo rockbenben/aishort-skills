@@ -30,11 +30,10 @@
 
 ## Windows 应用图标与任务栏
 
-按[实际安装版验收与标识对照](electron.md#windows-图标排查与验收)核对 Windows 通用项。Tauri 另查三处：
+按[Windows 安装版图标](verification-performance.md#windows-安装版图标)检查实际入口。Tauri 还需注意两处实现差异。
 
-- **核对安装产物。** 确认增量构建会随源图标重建 EXE 资源。单独核对 NSIS 的安装器、卸载器和快捷方式图标。同版本覆盖安装时，Tauri 的 NSIS 打包可能把 EXE 的安装类型标记从 `UNK` 改为 `NSS`。比较其余字节再判断实际运行的构建。
-- **核对任务栏实际画面。** 用新版 NSIS 原地覆盖，从原开始菜单快捷方式启动，查看任务栏按钮。安装版 EXE 提取出的图标、`WM_GETICON` 和标题栏均可作为分层证据。任务栏按钮仍旧时，在隔离配置里用同一 EXE、同一路径和图标，仅切换原 AppUserModelID 与临时标识，比较画面。
-- **仅在标识对照支持时迁移。** 单独迁移 Windows 任务栏标识，保留 Tauri `identifier`。进程在创建窗口前设置新标识，NSIS 同步更新应用快捷方式的标识和图标路径。原地升级后核对安装位置、卸载注册、配置、更新链及已有固定项，再从原快捷方式目视确认。[Microsoft 应用标识说明](https://learn.microsoft.com/en-us/windows/win32/shell/appids)
+- 替换图标后，确认增量构建更新了相应的 EXE 或 NSIS 资源。同版本覆盖时，NSIS 可能把 EXE 的安装类型标记从 `UNK` 改为 `NSS`。摘要不一致时先定位字节差异，只有已知标记的改变可按该机制解释。
+- 迁移任务栏标识时保留 Tauri `identifier`，在创建窗口前设置 Windows 标识，并同步 NSIS 快捷方式的标识和图标路径。
 
 ## 自动更新
 
