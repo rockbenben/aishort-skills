@@ -5,7 +5,7 @@ description: >-
   用于桌面整体验收（含 WPF）和 .NET SDK／TFM 静态审计。
 
 metadata:
-  version: "0.9.49"
+  version: "0.9.50"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"
@@ -63,11 +63,11 @@ metadata:
 
 **操作范围。** 只读任务使用文件、上游元数据与已有运行证据。只报告或制定计划时，可在授权范围内做本地验证，保持源码与依赖原状。实施任务遵循[项目约束与默认策略](references/house-style.md#优先级)，包括局部修复在内的 Tauri／Electron 可写任务按[已采用的建议依赖](references/upgrade-dependencies.md#已采用的建议依赖必须升级)处理必要升级。推送 tag、触发公开 Release、配置 secrets 和提交 winget 按用户授权执行。
 
+**实施默认。** 新接窗口、原生命令、测试启动入口或分发流程时，直接采用对应的[通用方案](references/house-style.md#通用方案)，按应用的入口、路径和支持范围适配。已有等效实现沿用原接入。界面交互可查 `desktop-app-style`，WPF 的窗口、系统集成和安装分发可查 `wpf-desktop`。
+
 ## 桌面整体验收
 
 收到“桌面整体验收”时，按[跨框架验收流程](references/desktop-acceptance.md)识别每个应用、对比依赖、实施兼容更新并复验。用户限定只报告或只读时沿用该范围。“全面检查”按用户点名的对象和目标选择入口。
-
-按[通用方案](references/house-style.md#通用方案)直接复制或同步宿主模板，只适配应用参数。WPF 的系统集成和分发流程由 `wpf-desktop` 负责。已有兼容要求用实际旧版或渠道证据确认后记录。多个 skill 同时使用时，系统集成只走一次宿主流程。
 
 ## 审计与证据
 

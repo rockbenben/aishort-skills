@@ -2,14 +2,16 @@
 
 这里集中维护 smoke、布局与交互验收、临时探针和测试结果判定；按症状定位修复方法见[原生故障排查](../SKILL.md#原生故障排查)。
 
-将 XAML smoke 挂在 `OnStartup` 里、**且放在单实例互斥体检查之前**，这样托盘里正在用的实例照常工作，检查进程可以独立启动并退出。临时探针用完即移除。
+在 `OnStartup` 先识别烟测参数，再初始化配置、单实例转发和系统集成。烟测进程先解析隔离的数据与备份位置，加载窗口所需资源，然后独立退出。日常 CI 和包内烟测使用同一入口。临时探针只在定位具体故障时使用。
+
+使用 `StartupUri` 自动开主窗口的项目，将这一步移入正常启动分支，烟测分支只打开列入烟测的窗口。
 
 ```csharp
 protected override void OnStartup(StartupEventArgs e)
 {
-    // …读配置、上主题…
     if (e.Args.Contains("--smoke"))
     {
+        // 此处先选择隔离档案和备份目录，再加载需要的配置、主题和测试服务。
         ShutdownMode = ShutdownMode.OnExplicitShutdown; // 关闭第一扇测试窗口后仍能布局下一扇
         // 等消息循环可处理布局后再执行，避免验证未初始化的窗口。
         Dispatcher.BeginInvoke(() => RunSmoke(), DispatcherPriority.ApplicationIdle);
@@ -17,7 +19,7 @@ protected override void OnStartup(StartupEventArgs e)
     }
 
     _mutex = new Mutex(true, @"Local\Xxx.App", out bool isFirst);   // ← 之后才是单实例；Local\ 每会话一实例，要整机唯一才用 Global\
-    // …
+    // …正常启动：加载用户配置和主题，接入托盘、热键等…
 }
 ```
 

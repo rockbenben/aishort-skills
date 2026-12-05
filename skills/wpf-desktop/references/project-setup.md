@@ -114,6 +114,7 @@ tests/Xxx.Core.Tests/ net10.0, OutputType=Exe   xunit.v3
 
 配置要点：
 
+- 新项目将 [DPI 清单模板](../templates/app.manifest.xml) 复制到应用项目的 `app.manifest`，把 `Xxx.App` 换为应用标识。已有清单只合并适用的 DPI 声明，保留原有 `assemblyIdentity`、UAC 执行级别、兼容性和其他 Windows 设置。项目若依赖特定 DPI 模式，迁移时按[多屏坐标](window-layout.md#副屏上窗口位置算错)复验。
 - `AssemblyName` 决定产物叫 `Xxx.exe` 而不是 `Xxx.App.exe`：默认取工程名，不设这行发版脚本里的文件名全对不上。
 - `VersionFallback` 是示例的开发版本。发布模板通过 `-p:Version` 注入已验证的 tag 版本。已有工程使用 MSBuild 读取 tag 时，见[版本注入排查](packaging-issues.md#版本号发出去还是上一版)。
 - 这里故意没有 `RuntimeIdentifier(s)`、`SelfContained`、`PublishSingleFile`（全在 pubxml），锁文件按下文「NuGet 锁文件与单文件发布」选择。

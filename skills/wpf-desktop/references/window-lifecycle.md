@@ -211,11 +211,9 @@ private void OnCancel(object sender, RoutedEventArgs e)
 症状：开机后首次打开「设置」或「历史」窗口一切正常，点击右上角 `X` 或「取消」关闭窗口后，再次从托盘菜单或快捷键打开该窗口时，程序直接抛出未捕获异常崩溃：
 `InvalidOperationException: Cannot call Show on a window after it has closed.`
 
-根因：WPF 的 `Window.Close()` 会永久销毁 Win32 原生窗口句柄（HWND），**已被 Closed 的 Window 实例绝不可再次调用 Show**。若在依赖注入（DI）容器中把二级窗口注册为 `AddSingleton<SettingsWindow>()`，关闭后该窗口虽然脱离了可视树，但在 DI 容器中仍然活着；第二次调用 `GetRequiredService<SettingsWindow>()` 拿到的是已销毁 HWND 的死对象，调用 `.Show()` 必崩。
+窗口关闭后，再次从 DI 容器解析 `AddSingleton<SettingsWindow>()` 仍会得到已关闭的实例。需要保留该实例时，拦截普通关闭操作并隐藏窗口，明确退出应用时再关闭。需要每次重新加载设置时，通过工厂或 transient 注册创建窗口。[WPF 窗口的关闭与隐藏](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/windows/how-to-close-window-dialog-box)
 
-改法：
-1. **按生命周期注册**：会 `Close()` 的窗口使用 transient 或工厂创建新实例；需要单例复用的窗口采用取消关闭并 `Hide()` 的生命周期。
-2. **防重复实例的打开封装**：
+同类窗口只允许打开一份时，托盘和快捷键共用一个入口。以下示例使用已有的 DI 容器：
 
 ```csharp
 private void OpenWindow<TWindow>() where TWindow : Window

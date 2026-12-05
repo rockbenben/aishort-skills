@@ -5,7 +5,7 @@ description: >-
   用于 WPF 原生实现与排障，包括窗口生命周期、多屏 DPI、登录自启、NuGet 和 .NET 10 LTS 发布。
 
 metadata:
-  version: "1.3.59"
+  version: "1.3.60"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
@@ -15,6 +15,7 @@ metadata:
       - project-setup.md
       - pitfalls.md
       - github-actions.md
+      - templates/app.manifest.xml
       - templates/ci.yml
       - templates/setup-x64.isi
       - templates/per-user-uninstall.isi
@@ -44,11 +45,25 @@ metadata:
 | 构建、签名、打包或发布 | 查[发布流程与产物验证](references/github-actions.md)，对实际包型验证安装、升级及卸载。触发公开发布或提交 winget 需要相应授权。 |
 | 只读评估 | 使用仓库文件、已有产物、日志和包源。仅查 SDK／TFM 时可用 `desktop-app-standard` 的 `audit.mjs <repo> --dotnet`，也可对照[SDK 与支持期](references/upgrade-dependencies.md#对齐技能指定的大版本)手工核对。 |
 
-用户指定只读时，保持项目、构建产物和系统状态原样。只报告时，可在允许的本地环境复验并说明发现。实施时，先用既有构建或测试建立基线，再按任务范围修改。可写任务按[建议依赖规则](references/upgrade-dependencies.md#已采用的建议依赖必须升级)处理已采用的组件和必要迁移。
+用户指定只读时，保持项目、构建产物和系统状态原样。只报告时，可在允许的本地环境复验并说明发现。实施时可复用覆盖当前实现的构建或测试记录作为基线。可写任务按[建议依赖规则](references/upgrade-dependencies.md#已采用的建议依赖必须升级)处理已采用的组件和必要迁移。
 
 ## 通用方案优先
 
-安装分发与 Windows 登录集成默认直接复制下表对应的模板、配置和测试。已接入的副本对照模板同步差异。发现差异时先判断模板是否漏掉了适用于其他应用的行为。将可复用的修正连同回归用例补进 skill，再同步应用。已满足同一行为的接入沿用已有验证结果。应用名、路径、参数、包身份、隔离开关和成功标记是接入参数。可写任务中将通用设置落到应用仓库，只复验变化的接入点；只读任务给出应同步的具体差异。
+按任务采用下列做法。已有等效实现可复用相应回归记录，首次接入从应用正常入口确认结果。只读任务指出实现差异。发现模板本身需要通用修正时，在模板及其回归用例中修正后再同步应用。
+
+### 窗口、设置与测试入口
+
+| 场景 | 默认实现 | 何时需要专项验证 |
+| --- | --- | --- |
+| 反复打开工具窗口 | 调用 `Close()` 后，下次打开时创建新实例。需要复用同一窗口时用 `Hide()`。托盘和快捷键共用打开入口，非模态窗口显式绑定取消命令。[窗口生命周期](references/window-lifecycle.md#di-容器里的窗口注册成单例关闭后第二次打开必崩) | 改变关闭、隐藏或退出策略时，走一次关闭、重开和真正退出。 |
+| 主题与布局 | 运行时换色引用语义画刷并使用 `DynamicResource`。可变长正文用有限宽度的列承载，操作区单独留位。[主题与控件](references/project-setup.md#界面主题与控件库) · [窗口布局](references/window-layout.md#德语界面上控件被挤没) | 自绘模板、原生标题栏或最小窗口约束变化时，复验受影响的主题或尺寸。 |
+| 多屏 DPI | 新项目复制 [DPI 清单](templates/app.manifest.xml) 为 `app.manifest`，已有清单合并 DPI 设置。窗口按目标显示器的工作区布局。[项目接入](references/project-setup.md#按边界组织工程与测试) | 更改 DPI 感知模式、跨屏定位或像素与 DIP 换算时，在相应缩放组合复验。 |
+| 配置与设置回填 | 初始化与用户编辑分开，异步回读只更新所属字段。读取已有配置失败时，在公共写入入口保护原文件。[配置保护](references/data-settings.md#配置损坏后自动保存把原文件覆盖成默认配置) · [回填与保存](references/dev-switches.md#设置回归回填与保存) | 改变绑定、迁移或保存路径时，用含非默认值的隔离配置保存并重读。 |
+| XAML 烟测 | 复用 [`--smoke` 入口](references/dev-switches.md#--smokeci-里防-xaml-错误带到发版)和[启动脚本](templates/test-release-smoke.ps1.txt)。应用提供窗口工厂、隔离数据路径和成功标记。 | 新增窗口时加入现有烟测。需要判断焦点、原生命中或实际上屏效果时，再走相应交互。 |
+
+### 安装与分发
+
+按已承诺的包型和权限模式，复制或同步相应模板、配置与测试。应用名、路径、包身份、启动参数和成功标记由项目提供。
 
 | 场景 | 优先复用 | 应用接入时核对 |
 | --- | --- | --- |
@@ -56,6 +71,7 @@ metadata:
 | 登录自启与 UAC | [ElevatedStartup 与随附隔离测试](references/startup-template.md) | 按产品已有模式选择 Run、快捷方式或管理员任务；保留旧名称迁移、入口参数、SID、取消回读和保存行为。只有用户需要管理员自启的产品才接入提权部分。 |
 | x64／ARM64 分发 | [打包脚本与 CI](references/github-actions.md#产物验证) | 发布前在原生 ARM64 runner 验证同一批自包含与框架依赖 ZIP，通过后才公开。应用提供实际 ZIP 名、烟测入口、成功标记及原生库探针。 |
 | CI 与 GitHub Releases | [CI 模板与发布脚本](references/github-actions.md#github-release-发布门槛) | 复用 PR 验证和草稿发布流程。锁定同一批产物，公开前核对草稿清单和摘要，保护已公开版本，发布后回读 Latest 和下载文件。 |
+| 应用内下载自包含 ZIP | 按随附命名规则发布时复用 [UpdatePackage.cs](templates/UpdatePackage.cs)，按进程架构选包，按架构和版本隔离缓存。 | 应用提供资产名、可信摘要来源和解包入口。更改命名、包型或更新协议时，按[应用内更新](references/github-actions.md#应用内更新)从相应旧版验证。 |
 
 改了安装身份、清理逻辑、自启事务、登录入口或原生依赖，就针对该变化补验。界面改动可复用未受影响的发布和自启记录。隔离测试、系统回读与真实登录各自说明已验证的行为；明确要求真实 UAC、登录或 ARM64 运行时，使用对应账户或设备的结果。
 
@@ -66,8 +82,6 @@ metadata:
 | 已发布的安装身份、历史任务名、Run 名或旧版文件布局涉及存量用户 | 保留原标识和迁移代码，在模板入口接入，沿用旧版到新版的隔离回归。 |
 | 全用户安装、可切换安装范围，或卸载可能由另一账户提权 | 使用卸载器内置或受保护的清理组件；按账户与目标路径识别本次安装的条目。按用户安装的 helper 只适用于原账户的普通权限卸载器。 |
 | 产品明确仅提供便携包、普通权限登录或特定架构 | 只复制承诺的包型和权限模式对应的部分。 |
-
-发现新的具体例外时，在此记录触发条件、偏离的设置和验证方法，其余通用设置继续照搬。
 
 ## 原生故障排查
 

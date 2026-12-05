@@ -2,29 +2,7 @@
 
 ## 副屏上窗口位置算错
 
-`app.manifest` 里必须声明 PerMonitorV2：
-
-`dotnet new wpf` **不会生成这个文件**，要自己建 `app.manifest` 并在 csproj 里用 `<ApplicationManifest>` 指过去（见 `project-setup.md` 的 csproj 片段）。层级贴错一层不报错、清单被静默忽略，正好就是这一节要防的 bug，所以给完整文件：
-
-```xml
-<?xml version="1.0" encoding="utf-8"?>
-<assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity type="win32" name="Xxx.App" version="1.0.0.0" processorArchitecture="*"/>
-  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
-    <application>
-      <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/>
-    </application>
-  </compatibility>
-  <application xmlns="urn:schemas-microsoft-com:asm.v3">
-    <windowsSettings>
-      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
-      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">permonitorv2,permonitor</dpiAwareness>
-    </windowsSettings>
-  </application>
-</assembly>
-```
-
-清单需符合 schema：先放 `assemblyIdentity`，声明目标 Windows 的 compatibility，再设置 `windowsSettings`。不要把物理像素直接当成 DIP；按窗口所在屏幕的 DPI 换算，移动到不同缩放的屏幕后复验。
+按[项目接入说明](project-setup.md#按边界组织工程与测试)采用 PerMonitorV2 清单。跨屏位置异常时，先核对实际 EXE 嵌入的清单和 DPI 声明的命名空间，再沿坐标来源检查物理像素与窗口所在屏幕的 DIP 换算。[Windows DPI 清单说明](https://learn.microsoft.com/en-us/windows/win32/hidpi/setting-the-default-dpi-awareness-for-a-process)
 
 两个配套的坑。一是同时开了 `UseWindowsForms` 的混合工程（用 WinForms 托盘图标或剪贴板时会这样），WinForms 的分析器会对清单里这两行报 `WFO0003` 让你改用 `ApplicationHighDpiMode`。那条建议只对真正的 WinForms 应用成立，它作用于 WinForms 生成的 `Main` 里那句 `Application.SetHighDpiMode`，而 WPF 应用的 `Main` 不经过那里。清单才是 WPF 的正规途径，直接 `<NoWarn>$(NoWarn);WFO0003</NoWarn>` 并在旁边写清理由。
 
