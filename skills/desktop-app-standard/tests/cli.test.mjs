@@ -72,6 +72,24 @@ test('audit applies the declared Tauri, Electron and Inno languages and reports 
   assert.deepEqual(drift(), ['package.json']);
 });
 
+test('unreadable Windows overlay leaves only that application’s installer language unverified', t => {
+  const root = temp();
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const drift = {bundle: {targets: ['nsis'], windows: {nsis: {languages: ['SimpChinese']}}}};
+  write(root, 'one/tauri.conf.json', drift);
+  write(root, 'two/tauri.conf.json', drift);
+  write(root, 'one/tauri.windows.conf.json', '{ // Windows\n "bundle": {"targets": ["msi"]} }');
+  const result = run('audit.mjs', [root, '--ci-only', '--json']);
+  assert.equal(result.status, 2, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.collectionComplete, false);
+  assert.ok(report.warnings.some(w => w.startsWith('one/tauri.windows.conf.json:')));
+  const findings = report.ciFindings.filter(f => f.id.startsWith('installer-'));
+  assert.deepEqual(findings.map(f => [f.id, f.file]).sort(), [
+    ['installer-config-unverified', 'one/tauri.windows.conf.json'], ['installer-ui-language', 'two/tauri.conf.json'],
+  ]);
+});
+
 test('multiple Tauri apps keep updater settings, workflow steps and findings separate', () => {
   const root = temp();
   assert.equal(path.dirname(root), path.resolve(os.tmpdir()));

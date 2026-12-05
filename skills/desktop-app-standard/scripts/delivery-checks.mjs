@@ -35,25 +35,37 @@ function tauriUsesNsis(bundle) {
 function matchesTauriNsisLanguage(bundle, expected) {
   const nsis = bundle?.windows?.nsis;
   const languages = nsis?.languages ?? [defaultLanguage.tauri];
-  const selector = nsis?.displayLanguageSelector ?? false;
   return Array.isArray(languages) && languages.length === 1
-    && languages[0] === expected && selector === false;
+    && languages[0] === expected && (nsis?.displayLanguageSelector ?? false) === false
+    && (nsis?.['display-language-selector'] ?? false) === false;
+}
+
+// Tauri selects the base file and the Windows overlay independently, in this order.
+const tauriBaseFiles = ['tauri.conf.json', 'tauri.conf.json5', 'Tauri.toml'];
+const tauriWindowsFiles = ['tauri.windows.conf.json', 'tauri.windows.conf.json5', 'Tauri.windows.toml'];
+
+function parseTauriConfig(file, text) {
+  if (file.endsWith('.json')) {
+    try {
+      const config = JSON.parse(String(text).replace(/^\uFEFF/, ''));
+      if (config && typeof config === 'object' && !Array.isArray(config)) return config;
+    } catch (cause) {
+      throw new Error(file + ': invalid JSON; provide the resolved JSON configuration', {cause});
+    }
+  }
+  throw new Error(file + ': provide the resolved JSON configuration');
 }
 
 export function assertTauriNsisLanguage(file, text, expected = defaultLanguage.tauri) {
-  if (/\.json5$|\.toml$/i.test(file)) {
-    throw new Error('Tauri JSON5/TOML installer checks require a resolved JSON configuration');
-  }
-  const parsed = JSON.parse(String(text).replace(/^\uFEFF/, ''));
+  const parsed = parseTauriConfig(file, text);
   const dir = path.dirname(file);
-  const baseName = path.basename(file);
+  const isOverlay = tauriWindowsFiles.includes(path.basename(file));
+  const companion = (isOverlay ? tauriBaseFiles : tauriWindowsFiles)
+    .map(name => path.join(dir, name)).find(name => fs.existsSync(name));
   let merged = parsed;
-  if (baseName === 'tauri.conf.json') {
-    const winFile = path.join(dir, 'tauri.windows.conf.json');
-    if (fs.existsSync(winFile)) merged = mergePatch(parsed, JSON.parse(fs.readFileSync(winFile, 'utf8').replace(/^\uFEFF/, '')));
-  } else if (baseName === 'tauri.windows.conf.json') {
-    const baseFile = path.join(dir, 'tauri.conf.json');
-    if (fs.existsSync(baseFile)) merged = mergePatch(JSON.parse(fs.readFileSync(baseFile, 'utf8').replace(/^\uFEFF/, '')), parsed);
+  if (companion) {
+    const other = parseTauriConfig(companion, fs.readFileSync(companion, 'utf8'));
+    merged = isOverlay ? mergePatch(other, parsed) : mergePatch(parsed, other);
   }
   if (tauriUsesNsis(merged?.bundle) && !matchesTauriNsisLanguage(merged?.bundle, expected)) {
     throw new Error(`Tauri NSIS requires bundle.windows.nsis.languages: ["${expected}"] and displayLanguageSelector: false`);
@@ -154,22 +166,25 @@ export function deliveryFindings(files, language = defaultLanguage) {
           fix: '在应用依赖安装后运行 delivery-checks.mjs --installer <配置路径>，动态配置需提供实际生效的 builder JSON。'});
       }
     }
-    if (/(^|\/)tauri(?:\.windows)?\.conf\.json$/.test(file)) {
+    const name = path.posix.basename(file);
+    if (tauriBaseFiles.includes(name) || tauriWindowsFiles.includes(name)) {
       const dir = path.posix.dirname(file);
-      const entry = tauriDirs.get(dir) ?? {};
-      try {
-        const parsed = JSON.parse(String(text).replace(/^\uFEFF/, ''));
-        if (file.endsWith('tauri.windows.conf.json')) entry.windows = {file, data: parsed};
-        else entry.base = {file, data: parsed};
-        tauriDirs.set(dir, entry);
-      } catch { /* Handled by unreadable-config checks in audit.mjs. */ }
-    } else if (/(^|\/)(?:tauri(?:\.windows)?\.conf\.json5|Tauri(?:\.windows)?\.toml)$/.test(file) && /\bnsis\b/m.test(text)) {
-      findings.push({id: 'installer-config-unverified', file, line: null, severity: 'notice', confidence: 'unknown',
-        detail: 'Tauri JSON5/TOML 安装器配置需人工核对或提供生效的 JSON；静态扫描不判定安装语言错误。',
-        fix: '核对合并后的 bundle.windows.nsis.languages 与 displayLanguageSelector，或在发布前校验生效配置。'});
+      if (!tauriDirs.has(dir)) tauriDirs.set(dir, new Map());
+      tauriDirs.get(dir).set(name, {file, text});
     }
   }
-  for (const {base, windows} of tauriDirs.values()) {
+  for (const configs of tauriDirs.values()) {
+    const base = configs.get(tauriBaseFiles.find(name => configs.has(name)));
+    const windows = configs.get(tauriWindowsFiles.find(name => configs.has(name)));
+    for (const entry of [base, windows].filter(Boolean)) {
+      try { entry.data = parseTauriConfig(entry.file, entry.text); }
+      catch {
+        findings.push({id: 'installer-config-unverified', file: entry.file, line: null, severity: 'notice', confidence: 'unknown',
+          detail: '无法解析此 Tauri 配置，合并后的 Windows 安装器语言未核验。',
+          fix: '提供生效的 JSON，核对 bundle.windows.nsis.languages 与 displayLanguageSelector。'});
+      }
+    }
+    if ((base && !base.data) || (windows && !windows.data)) continue;
     const merged = base && windows ? mergePatch(base.data, windows.data) : (base?.data ?? windows?.data);
     if (!merged || !tauriUsesNsis(merged.bundle) || matchesTauriNsisLanguage(merged.bundle, language.tauri)) continue;
     const targetFile = windows && (windows.data?.bundle?.windows?.nsis !== undefined || windows.data?.bundle?.targets !== undefined || !base)

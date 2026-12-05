@@ -76,9 +76,15 @@ internal static class WindowBounds
         bool maximized = false;
         bool restoringMaximized = false;
 
-        if (initial is SavedWindowBounds saved && IsValidRect(new Rect(saved.Left, saved.Top, saved.Width, saved.Height)) && workAreas.Count > 0)
+        if (initial is SavedWindowBounds saved && workAreas.Count > 0 &&
+            IsValidBounds(saved.Left, saved.Top, saved.Width, saved.Height))
         {
             normal = Clamp(new Rect(saved.Left, saved.Top, saved.Width, saved.Height), workAreas, new Size(window.MinWidth, window.MinHeight));
+            // WPF enforces these limits during layout, even after Width and Height are set.
+            if (window.MinWidth > normal.Width)
+                window.SetCurrentValue(Window.MinWidthProperty, normal.Width);
+            if (window.MinHeight > normal.Height)
+                window.SetCurrentValue(Window.MinHeightProperty, normal.Height);
             window.WindowStartupLocation = WindowStartupLocation.Manual;
             window.Left = normal.Left;
             window.Top = normal.Top;
@@ -131,8 +137,9 @@ internal static class WindowBounds
     }
 
     private static bool IsValidRect(Rect rect)
-        => !rect.IsEmpty &&
-           double.IsFinite(rect.Left) && double.IsFinite(rect.Top) &&
-           double.IsFinite(rect.Width) && double.IsFinite(rect.Height) &&
-           rect.Width > 0 && rect.Height > 0;
+        => IsValidBounds(rect.Left, rect.Top, rect.Width, rect.Height);
+
+    private static bool IsValidBounds(double left, double top, double width, double height)
+        => double.IsFinite(left) && double.IsFinite(top) &&
+           double.IsFinite(width) && width > 0 && double.IsFinite(height) && height > 0;
 }

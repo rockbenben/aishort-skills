@@ -304,6 +304,16 @@ test('desktop release jobs install with the tag version even when the source ver
       cwd: root, encoding: 'utf8', env: {...process.env, APP_VERSION: '1.2.3'},
     });
     assert.equal(matched.status, 0, matched.stderr);
+    for (const enabled of [true, false]) {
+      write('src-tauri/tauri.windows.conf.json', {bundle: {targets: ['nsis'], windows: {nsis: {
+        languages: ['SimpChinese'], 'display-language-selector': enabled,
+      }}}});
+      const alias = spawnSync(process.execPath, ['.github/scripts/release-version.mjs', 'apply', 'tauri'], {
+        cwd: root, encoding: 'utf8', env: {...process.env, APP_VERSION: '1.2.3'},
+      });
+      assert.equal(alias.status, enabled ? 1 : 0, alias.stderr);
+      if (enabled) assert.match(alias.stderr, /Tauri NSIS requires languages/);
+    }
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

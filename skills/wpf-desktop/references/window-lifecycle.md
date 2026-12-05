@@ -44,6 +44,11 @@ DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, out int cloaked, sizeof(int));
 
 ## 面板刚唤出就消失
 
+在同一次唤出中按时间记录 `Show()`、`IsVisibleChanged`、`Deactivated` 和调用 `Hide()` 的位置，同时读取内容根元素的有效 `Opacity` 与当前前台 HWND。
+
+- 窗口一直可见，但内容透明度从 1 回到 0 时，查入场动画是否在 `Show()` 后才设置起点。即时面板可直接显示最终状态。若需保留渐入，在显示前设置起点，分别复验首次和再次显示。
+- 若记录到了 `Hide()`，沿触发它的失焦事件追查。已有前台切换保护的面板，应在 `Show()` 之前启用保护。处理排队的前台变更通知和结束保护时，用 `GetForegroundWindow()` 核对当前前台。复验面板能接收键盘输入，以及用户随即切换到其他应用时仍会按预期收起。
+
 ## 托盘图标不见了，快捷键仍能唤出窗口
 
 1. **按可执行文件路径生成稳定的托盘 GUID。** Windows 会把托盘 GUID 绑定到注册它的 exe 路径。安装版、便携版和预览版共用写死的 GUID 时，换路径运行可能注册失败。使用 H.NotifyIcon 时，可保留 `TaskbarIcon` 默认按进程路径生成的 `Id`，同一路径重启仍可沿用通知区域设置。[微软文档](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-notifyicondataw#troubleshooting)

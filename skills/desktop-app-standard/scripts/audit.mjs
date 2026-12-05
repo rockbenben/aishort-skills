@@ -281,9 +281,14 @@ if (isTauri || hasElectron || dotnet) {
   }
 }
 report.ciFindings.push(...policyNotes);
-report.ciFindings.push(...deliveryFindings(scan.files
+const delivery = deliveryFindings(scan.files
   .filter(file => /\.cs$|\.iss$|(?:release|publish)[^/]*\.(?:[cm]?js|ps1)$|(?:^|\/)package\.json$|electron-builder\.(?:json5?|ya?ml)$|(?:^|\/)(?:tauri(?:\.windows)?\.conf\.json5?|Tauri(?:\.windows)?\.toml)$/.test(file))
-  .map(file => ({file, text: text(file) ?? ''})), language));
+  .map(file => ({file, text: text(file) ?? ''})), language);
+report.ciFindings.push(...delivery);
+for (const finding of delivery) {
+  if (finding.id === 'installer-config-unverified' && finding.file.endsWith('.json'))
+    incomplete(finding.file + ': ' + finding.detail);
+}
 
 // ---------------- Node toolchain pins ----------------
 const nodePins = [], nodePinSeen = new Set();

@@ -41,8 +41,8 @@ function checkWindowsInstaller(version, base, windows, expectedLanguage = 'Engli
   if (targets.some(target => ['all', 'nsis'].includes(target))) {
     const nsis = bundle.windows?.nsis;
     const languages = nsis?.languages ?? ['English'];
-    const selector = nsis?.displayLanguageSelector ?? false;
-    if (!Array.isArray(languages) || languages.length !== 1 || languages[0] !== expectedLanguage || selector !== false) {
+    if (!Array.isArray(languages) || languages.length !== 1 || languages[0] !== expectedLanguage ||
+        (nsis?.displayLanguageSelector ?? false) !== false || (nsis?.['display-language-selector'] ?? false) !== false) {
       throw new Error(`Tauri NSIS requires languages: ["${expectedLanguage}"] and displayLanguageSelector: false`);
     }
   }

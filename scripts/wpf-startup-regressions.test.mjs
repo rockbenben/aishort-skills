@@ -5,6 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 
+test('the disappearing-panel troubleshooting section covers animation and focus-triggered hiding', () => {
+  const guide = fs.readFileSync('skills/wpf-desktop/references/window-lifecycle.md', 'utf8');
+  const section = guide.split(/^## 面板刚唤出就消失\r?$/m)[1]?.split(/^## /m)[0] ?? '';
+  for (const signal of ['Opacity', 'IsVisibleChanged', 'Deactivated', 'Hide()', 'GetForegroundWindow()'])
+    assert.ok(section.includes(signal), 'Missing diagnostic in the linked section: ' + signal);
+});
+
 test('WPF guide measures the initial content and restores a minimized tool window to its prior state', {
   skip: process.platform !== 'win32', timeout: 90000,
 }, t => {
@@ -245,6 +252,30 @@ test('WindowBounds clamps into multi-monitor work areas and preserves pre-maximi
 
         var small = WindowBounds.Clamp(new Rect(50, 50, 800, 600), new[] { new Rect(0, 0, 640, 480) }, new Size(900, 700));
         if (small != new Rect(0, 0, 640, 480)) throw new Exception("Failed small work area clamp: " + small);
+
+        foreach (var invalid in new[] {
+          new SavedWindowBounds(0, 0, -1, 400, true), new SavedWindowBounds(0, 0, 400, -1, true),
+          new SavedWindowBounds(double.NaN, 0, 400, 300, true), new SavedWindowBounds(0, 0, double.PositiveInfinity, 300, true)
+        }) {
+          var fallback = new Window { Width = 320, Height = 240, WindowStartupLocation = WindowStartupLocation.CenterScreen };
+          WindowBounds.Track(fallback, invalid, areas, _ => {});
+          if (fallback.WindowStartupLocation != WindowStartupLocation.CenterScreen || fallback.Width != 320 ||
+              fallback.Height != 240 || fallback.WindowState != WindowState.Normal)
+            throw new Exception("Invalid saved bounds changed startup layout");
+          fallback.Close();
+        }
+
+        var constrained = new Window { MinWidth = 900, MinHeight = 700, ShowActivated = false, ShowInTaskbar = false };
+        SavedWindowBounds? resized = null;
+        WindowBounds.Track(constrained, new SavedWindowBounds(50, 50, 800, 600, false),
+          new[] { new Rect(0, 0, 640, 480) }, b => resized = b);
+        constrained.Show();
+        Pump(constrained);
+        if (Math.Abs(constrained.ActualWidth - 640) > 1 || Math.Abs(constrained.ActualHeight - 480) > 1)
+          throw new Exception("Window exceeds its work area after layout");
+        constrained.Close();
+        if (resized is not SavedWindowBounds fit || Math.Abs(fit.Width - 640) > 1 || Math.Abs(fit.Height - 480) > 1)
+          throw new Exception("Saved bounds exceed work area: " + resized);
 
         SavedWindowBounds? persisted = null;
         var w1 = new Window { MinWidth = 200, MinHeight = 150, ShowActivated = false, ShowInTaskbar = false };

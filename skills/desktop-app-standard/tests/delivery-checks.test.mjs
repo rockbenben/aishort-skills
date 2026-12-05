@@ -154,4 +154,38 @@ test('Tauri NSIS language checks support default English, platform overrides, po
   assert.equal(run(base).status, 0);
   fs.writeFileSync(win, JSON.stringify({bundle: {windows: {nsis: {languages: ['SimpChinese'], displayLanguageSelector: true}}}}));
   assert.equal(run(base).status, 1);
+  for (const enabled of [false, true]) {
+    const override = JSON.stringify({bundle: {windows: {nsis: {languages: ['SimpChinese'], 'display-language-selector': enabled}}}});
+    fs.writeFileSync(win, override);
+    assert.equal(run(base).status, enabled ? 1 : 0);
+    const findings = deliveryFindings([{file: 'tauri.windows.conf.json', text: override}], {tauri: 'SimpChinese'});
+    assert.deepEqual(findings.map(f => f.id), enabled ? ['installer-ui-language'] : []);
+  }
+});
+
+test('Tauri installer CLI and audit respect the selected base and Windows file formats', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tauri-formats-'));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const script = fileURLToPath(new URL('../scripts/delivery-checks.mjs', import.meta.url));
+  for (const [input, other, text] of [
+    ['tauri.conf.json', 'tauri.windows.conf.json5', '{ bundle: { targets: ["msi"] } }'],
+    ['tauri.conf.json', 'Tauri.windows.toml', '[bundle]\ntargets = ["msi"]'],
+    ['tauri.windows.conf.json', 'tauri.conf.json5', '{ bundle: { targets: ["msi"] } }'],
+    ['tauri.windows.conf.json', 'Tauri.toml', '[bundle]\ntargets = ["msi"]'],
+  ]) {
+    const dir = fs.mkdtempSync(path.join(root, 'app-'));
+    const files = [{file: input, text: '{}'}, {file: other, text}];
+    for (const item of files) fs.writeFileSync(path.join(dir, item.file), item.text);
+    const run = () => spawnSync(process.execPath, [script, '--installer', input], {cwd: dir, encoding: 'utf8'});
+    const result = run();
+    assert.equal(result.status, 1);
+    assert.ok(result.stderr.includes(other), result.stderr);
+    assert.match(result.stderr, /resolved JSON/);
+    assert.deepEqual(deliveryFindings(files).map(f => [f.id, f.file]), [['installer-config-unverified', other]]);
+
+    const preferred = input === 'tauri.conf.json' ? 'tauri.windows.conf.json' : 'tauri.conf.json';
+    fs.writeFileSync(path.join(dir, preferred), '{}');
+    assert.equal(run().status, 0);
+    assert.deepEqual(deliveryFindings([...files, {file: preferred, text: '{}'}]), []);
+  }
 });

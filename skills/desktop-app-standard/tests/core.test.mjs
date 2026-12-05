@@ -244,6 +244,28 @@ test('winget must follow publish; release:published is flagged (GITHUB_TOKEN doe
   const bad = "on:\n  release:\n    types: [published]\njobs:\n  w:\n    steps:\n      - run: komac update X --submit\n";
   const ids = scan(bad); assert.ok(ids.includes('winget-before-publish')); assert.ok(ids.includes('release-event-github-token'));
 });
+
+test('winget follows exact job dependencies to a public release', () => {
+  const workflow = [
+    'jobs:', '  build-release:', '    steps:', '      - run: gh release create v1 --draft',
+    '  release:', '    needs: build-release', '    steps:', '      - run: ./tools/publish-release.ps1 -Phase Publish',
+    '  ready:', '    needs:', "      - 'release'", '    steps: []',
+    '  winget:', '    needs: [build-release, ready]', '    steps:', '      - uses: vendor/winget-releaser@v2',
+  ].join('\n');
+  const warned = text => scan(text).includes('winget-before-publish');
+  assert.equal(warned(workflow), false);
+  assert.equal(warned(workflow.replace('[build-release, ready]', 'build-release')), true);
+  assert.equal(warned(workflow.replace('-Phase Publish', '-Phase Guard')), true);
+  const publishStep = 'run: ./tools/publish-release.ps1 -Phase Publish';
+  for (const [step, expected] of [
+    ['run: gh release create v1', false],
+    ['run: |\n          gh release create v1 \\\n            --draft', true],
+    ['run: gh release upload v1 app.exe', true],
+    ['uses: softprops/action-gh-release@v3\n        with:\n          draft: true', true],
+    ['uses: softprops/action-gh-release@v3\n        with:\n          draft: false', false],
+  ]) assert.equal(warned(workflow.replace(publishStep, step)), expected, step);
+  assert.equal(warned(workflow.replace('  ready:', '  early:\n    needs: build-release\n    steps:\n      - run: komac update App --submit\n  ready:')), true);
+});
 test('platform coverage uses house-style default (all three OS) and the bundled templates are clean', async () => {
   const fs = await import('node:fs'); const path = await import('node:path'); const { fileURLToPath } = await import('node:url');
   const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../templates/workflows');
