@@ -4,7 +4,7 @@ description: >-
   Design, implement or review desktop UI for Electron, Tauri and WPF.
   适用于窗口布局、主题与控件、键盘交互、截图评审和实机界面验收。
 metadata:
-  version: "0.1.45"
+  version: "0.1.46"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-style
     files:
@@ -39,6 +39,8 @@ metadata:
 - **WPF。** 复用 XAML 资源、控件模板、命令和自动化语义。窗口非客户区的命中测试、DPI 换算和系统贴靠可查 `wpf-desktop` 的窗口布局指南。
 
 ## 验收与交付
+
+设置页涉及登录自启或更新时，系统行为照搬宿主技能的通用设置及例外。样式评审覆盖用户能操作的控件、焦点及成功、取消、失败后的反馈，复用已有的系统回读和产物验收证据。仅调整布局或文字时，复测该窗口即可。
 
 **默认界面检查。** 用项目主语言从主界面查起，主题、窗口尺寸和缩放各用一个常用设置。任务指定或受影响的界面、语言优先。主界面及设置页、托盘菜单等独立界面，可按需各截一张代表图。常规全面检查的截图通常控制在十几张以内。涉及多语言、主题、窗口尺寸或 DPI 时，只补与任务相关的场景。
 

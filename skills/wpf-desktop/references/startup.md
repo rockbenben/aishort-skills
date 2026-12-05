@@ -89,7 +89,7 @@
 
 ## 采用可复用模板
 
-缺少合适实现时，使用 [ElevatedStartup.cs](../templates/ElevatedStartup.cs)，按 [模板接入与隔离测试](startup-template.md) 接入。该页集中说明 helper 分流、事务切换、API 结果、配置参数和隔离 runner。
+管理员自启直接使用 [ElevatedStartup.cs](../templates/ElevatedStartup.cs)，按[模板接入与隔离测试](startup-template.md)同步 helper 分流、事务切换、状态回读与隔离 runner。历史任务迁移等差异按[例外](../SKILL.md#例外)处理。
 
 新任务后端优先采用 `TaskScheduler` 的托管接口，保留严格查询、应用归属、模式切换和回滚。按[库选型](startup-template.md#库选型与已知边界)验证快捷方式适配器的长参数和失败恢复能力。
 

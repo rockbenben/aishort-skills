@@ -1,6 +1,6 @@
 # WPF CI 与直接发布
 
-本页适用于 GitHub Releases。新建、通用维护与整体采用先按[三轨分发矩阵](project-setup.md#发布包组织三轨分发矩阵安装包--便携-zip--框架依赖精简版)确认产物及明确例外；专项修复检查受影响的发布路径。缺少合适工作流时，将 [ci.yml](../templates/ci.yml) 复制到 `.github/workflows/ci.yml` 并适配。默认 Windows test → release：测试通过后构建、签名、打包，再由 `softprops/action-gh-release` 以 `draft: false` 直接公开。审批、草稿、provenance 和 SBOM 按项目要求配置。
+本页适用于 GitHub Releases。新建、通用维护与整体采用先按[三轨分发矩阵](project-setup.md#发布包组织三轨分发矩阵安装包--便携-zip--框架依赖精简版)确认产物及明确例外；专项修复检查受影响的发布路径。新项目复制 [ci.yml](../templates/ci.yml)，存量项目将对应 job 或步骤同步到现用工作流，差异按[例外](../SKILL.md#例外)处理。默认 Windows test → release：测试通过后构建、签名、打包，再由 `softprops/action-gh-release` 以 `draft: false` 直接公开。审批、草稿、provenance 和 SBOM 按项目要求配置。
 
 沿用现有项目结构、测试框架、安装器与可用的 reusable workflow，并追溯复用实现及源 revision。版本迁移统一按[依赖升级](upgrade-dependencies.md)执行。适配入口如下：
 
@@ -40,10 +40,12 @@ release job 依赖计划结果并检出该 SHA。将模板的 TAG 改为计划�
 
 ## 产物验证
 
+提供 ARM64 ZIP 时，默认复制 [ci.yml](../templates/ci.yml) 的 `verify-arm64`。直接公开的项目按 tag 下载两种实际 ZIP，与发布清单核对散列，在 Windows ARM64 上解包执行各自的 smoke。沿用项目的隔离开关、原生依赖探针和成功标记。项目已有发布前作业时，直接消费同一轮打包的 artifact 并保留发布依赖关系。日常评审引用对应版本的运行记录。x64 机器上的 PE、ZIP 和散列校验属于产物检查。[GitHub 托管 runner](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+
 | 阶段 | 检查与证据边界 |
 | --- | --- |
 | 脚本回归 | 用临时目录调用同一打包入口，覆盖缺安装器、缺外置资源、架构错误和已要求签名却签名无效；安装器编译覆盖带空格路径。控制台夹具只证明打包与进程启动。 |
-| 发布包运行 | 从独立解包目录运行 x64 自包含／框架依赖包，smoke 实际读取资源并完成 WPF 窗口布局。ARM64 用可用 runner／设备验证启动、原生库与更新；交叉构建和 PE 检查不算设备运行，缺环境记为待验。 |
+| 发布包运行 | 从独立解包目录运行 x64 自包含／框架依赖包，smoke 实际读取资源并完成 WPF 窗口布局。ARM64 用可用 runner／设备验证启动、原生库与更新；沿用对应构建的原生运行结果。需要验证新包而缺环境时，注明缺少的设备证据。 |
 | GitHub 送达 | 检查 PR 门禁和同一 tag 的 release run，沿 needs 追踪测试、构建、签名、打包与上传。公开后从干净目录下载实际资产，与本次构建清单、SHA256、所选架构及 latest／下载入口核对，并按上行复验下载包。 |
 | 安装与更新 | 按[项目约定的向导语言](project-setup.md#inno-setup-6-最佳实践配置要点)核验安装和卸载，再执行下文升级卸载或应用内更新检查。 |
 
@@ -82,6 +84,8 @@ Release Action 使用 `make_latest: legacy`，按 GitHub 版本规则判断 late
 已有安装用户时，用隔离 AppId、安装目录及用户文件哨兵验证 N→N+1：设置与用户文件保留，受管文件和 Shell 注册按产品约定清理。全新安装／卸载与旧版升级后卸载分别验收。
 
 ### 卸载时清理自启
+
+按用户安装且已有按安装路径清理的应用入口时，复制 [per-user-uninstall.isi](../templates/per-user-uninstall.isi) 到安装脚本目录，在 `[Code]` 中定义 `#define CleanupExe "MyApp.exe"`、`#define CleanupArgs "--prepare-uninstall"` 并 `#include "per-user-uninstall.isi"`。该参数应指向项目已有的清理命令。模板在确认后调用它，失败时保留安装以便重试，主程序缺失时提示可能残留的集成项并继续卸载。全用户安装或支持切换账户的安装器，沿用卸载器内置的受保护清理实现。
 
 - 用户确认卸载后、安装文件移除前，再清理本次安装的自启项。Inno Setup 的 `InitializeUninstall` 先于内置确认框执行。需要在文件移除前清理时，可用 `CurUninstallStepChanged(usUninstall)`。 [Inno Setup 卸载流程源码](https://github.com/jrsoftware/issrc/blob/is-6_7_3/Projects/Src/Setup.Uninstall.pas#L678-L725)
 - 明确清理涉及哪些账户，并按 SID、应用归属和目标路径核对 Run 项、启动快捷方式和计划任务。全用户卸载可能使用另一账户的管理员凭据，`Exec` 继承卸载器的身份，`ExecAsOriginalUser` 在卸载时不可用。若只检查已加载的用户配置，应告知注销账户中可能留下的条目。 [Inno Setup Exec](https://jrsoftware.org/inno-setup/documentation/topic_isxfunc_exec.htm) · [ExecAsOriginalUser](https://jrsoftware.org/inno-setup/documentation/topic_isxfunc_execasoriginaluser.htm)

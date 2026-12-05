@@ -475,6 +475,20 @@ Test("case-only legacy Run names are the same registry value", () =>
     Check(store.Run == ElevatedStartup.PlainCommand(sameName));
     Check(ElevatedStartup.Request(StartupOperation.Plain, sameName, _ => 0, store).Outcome == StartupOutcome.Applied);
 });
+Test("a fresh profile can read or remove an absent Startup folder and create it on demand", () => WithShortcutFiles((directory, _) =>
+{
+    string startup = Path.Combine(directory, "Startup");
+    var shortcuts = new StartupShortcutStore(startup);
+    Check(shortcuts.Read(options.AppId) is null);
+    shortcuts.Write(options.AppId, null);
+    Check(!Directory.Exists(startup));
+
+    var intended = new StartupShortcut(Environment.ProcessPath!, "--tray", directory);
+    shortcuts.Write(options.AppId, intended);
+    var actual = shortcuts.Read(options.AppId);
+    Check(actual is not null && (actual with { FileContentsBase64 = null }) == intended);
+}));
+
 Test("native shortcut absence is distinct from a corrupt or locked file", () => WithShortcutFiles((directory, store) =>
 {
     string path = Path.Combine(directory, options.AppId + ".lnk");

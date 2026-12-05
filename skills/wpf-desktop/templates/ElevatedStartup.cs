@@ -609,7 +609,8 @@ public sealed class WindowsStartupStore : IStartupStore
             key.SetValue(valueName, command, RegistryValueKind.String);
         }
     }
-    private readonly StartupShortcutStore shortcuts = new(Environment.GetFolderPath(Environment.SpecialFolder.Startup));
+    private readonly StartupShortcutStore shortcuts = new(Environment.GetFolderPath(
+        Environment.SpecialFolder.Startup, Environment.SpecialFolderOption.DoNotVerify));
     public StartupShortcut? ReadShortcut(string name) => shortcuts.Read(name);
     public void WriteShortcut(string name, StartupShortcut? shortcut) => shortcuts.Write(name, shortcut);
 }
@@ -672,6 +673,7 @@ internal sealed class StartupShortcutStore(string directory)
             catch (DirectoryNotFoundException) { /* The startup directory itself is absent. */ }
             return;
         }
+        Directory.CreateDirectory(directory);
         string temporary = Path.Combine(directory, $".{Guid.NewGuid():N}.tmp");
         object? link = null;
         try

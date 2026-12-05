@@ -15,7 +15,7 @@
 | 编辑器扩展 | 先用 IDE 已有能力 | 按实际缺口增加，例如多语言资源管理。 |
 | MVVM       | `CommunityToolkit.Mvvm`                       | 窗口少、状态简单的小工具，直接 code-behind 也成立                     |
 | 托盘图标   | `H.NotifyIcon.Wpf`                            | 工程本来就开了 `UseWindowsForms` 时，用内建的 NotifyIcon              |
-| 登录自启 | 新任务后端优先 `TaskScheduler`；普通 Run 使用系统注册表 API，便携快捷方式使用已验证的严格适配器 | 已有合格实现优先复用；第三方库也需通过[自启行为回归](startup-template.md#库选型与已知边界)，保留应用的切换、回滚及状态反馈。 |
+| 登录自启 | 管理员自启随模板使用 `TaskScheduler`；普通 Run 使用系统注册表 API，便携快捷方式使用模板适配器 | 复制[后端和隔离回归](startup-template.md)，适配应用入口、历史迁移和状态反馈。 |
 | 界面主题 | 优先复用现有主题，新项目可试自带 Fluent | 有额外控件或导航需求时，见[界面主题与控件库](#界面主题与控件库)。 |
 | 代码编辑器 | 需要代码编辑时可考虑 AvalonEdit | 自定义 `.xshd` 作为 EmbeddedResource 发布，并在安装版验证加载。 |
 | 配置文件 | 默认 System.Text.Json | 已有格式和迁移兼容性优先。 |
@@ -203,7 +203,7 @@ arm64 两份是上面两份的复制，只改两行：
 
 #### Inno Setup 6 最佳实践配置要点
 
-写 `.iss` 脚本时有以下配置要点：
+自包含 x64 安装器将 [setup-x64.isi](../templates/setup-x64.isi) 复制到安装脚本目录，在 `[Setup]` 下用 `#include "setup-x64.isi"` 引入架构、升级时关闭应用与快捷方式组设置。AppId、安装范围、安装路径、发行文件清单和语言按项目填写。原生 ARM64 安装器按其 payload 设置架构。
 
 1. **按权限需求选择安装范围**：普通按用户安装可免提权：
    ```ini

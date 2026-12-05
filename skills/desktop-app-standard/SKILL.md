@@ -5,7 +5,7 @@ description: >-
   用于桌面整体验收（含 WPF）和 .NET SDK／TFM 静态审计。
 
 metadata:
-  version: "0.9.46"
+  version: "0.9.47"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"
@@ -66,6 +66,8 @@ metadata:
 ## 桌面整体验收
 
 收到“桌面整体验收”时，按[跨框架验收流程](references/desktop-acceptance.md)识别每个应用、对比依赖、实施兼容更新并复验。用户限定只报告或只读时沿用该范围。“全面检查”按用户点名的对象和目标选择入口。
+
+通用设置按实际宿主直接复制或同步模板，只适配应用参数。Tauri／Electron 使用各自的[工作流模板](references/bootstrap.md#适配已有应用的-workflow)。WPF 的安装升级、卸载、登录自启、UAC 和 ARM64 分发按 `wpf-desktop` 的「通用方案优先」执行。特殊部署、兼容或发布要求按宿主技能列明的例外处理。多个 skill 同时使用时，系统集成只走一次宿主流程。
 
 ## 审计与证据
 

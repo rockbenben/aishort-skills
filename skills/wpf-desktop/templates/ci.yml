@@ -183,3 +183,48 @@ jobs:
             Verify / 校验：`sha256sum -c SHA256SUMS.txt`
             Signing / 签名：${{ steps.package.outputs.signing }}
           generate_release_notes: true
+
+  verify-arm64:
+    needs: release
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Download released ARM64 packages and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release download "$env:TAG" --pattern "Xxx-$env:TAG-win-arm64*.zip" --pattern SHA256SUMS.txt --dir release-smoke
+      - name: Smoke both native ARM64 packages
+        shell: pwsh
+        working-directory: release-smoke
+        run: |
+          if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'Arm64') { throw 'Expected native ARM64 Windows' }
+          $checksums = Get-Content -LiteralPath SHA256SUMS.txt
+          foreach ($form in '', '-needs-dotnet10') {
+            $zip = "Xxx-$env:TAG-win-arm64$form.zip"
+            $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($checksums -cnotcontains "$hash  $zip") { throw "Checksum mismatch: $zip" }
+            $root = [IO.Directory]::CreateTempSubdirectory('wpf-smoke-').FullName
+            $app = Join-Path $root 'app'
+            Expand-Archive -LiteralPath $zip -DestinationPath $app
+            $temp = (New-Item -ItemType Directory -Path (Join-Path $root 'temp')).FullName
+            $data = (New-Item -ItemType Directory -Path (Join-Path $root 'data')).FullName
+            $environment = @{ TEMP=$temp; TMP=$temp; APPDATA=$data; LOCALAPPDATA=$data; DOTNET_BUNDLE_EXTRACT_BASE_DIR=(Join-Path $root 'bundle') }
+            # Set the application's portable or no-shell mode here if needed.
+            $process = Start-Process (Join-Path $app 'Xxx.exe') -ArgumentList '--smoke' -WorkingDirectory $app -Environment $environment -PassThru -WindowStyle Hidden
+            if (-not $process.WaitForExit(90000)) { $process.Kill(); throw "Smoke timed out: $zip" }
+            $marker = Join-Path $temp 'xxx-smoke.txt'
+            if ($process.ExitCode -or -not (Test-Path -LiteralPath $marker) -or (Get-Content -LiteralPath $marker -Raw).Trim() -ne 'OK') {
+              throw "Smoke failed: $zip"
+            }
+          }
