@@ -7,7 +7,7 @@
 - Electron 和 Tauri 的标题栏实现查本机 `desktop-app-standard` 对应框架指南。[Electron 标题栏](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-standard/references/electron.md#自定义标题栏) · [Tauri 标题栏](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-standard/references/tauri.md#自定义标题栏)
 - WPF 的标题栏实现查本机 `wpf-desktop` 的窗口排障。[WPF 标题栏](https://github.com/rockbenben/aishort-skills/blob/main/skills/wpf-desktop/references/window-layout.md#windowchrome-自定义标题栏上的按钮点不动命中测试被吃掉)
 
-改造已有窗口时，沿用窗口尺寸和位置的保存恢复逻辑，让自绘按钮保留原有窗口命令和关闭到托盘等产品行为。自定义顶栏或系统按钮背景取色时，按[主题指南](appearance.md#主题与滚动条)接入现有主题，并在窗口打开时验证主题切换。顶栏内的搜索行为见[搜索与命中高亮](content.md#搜索与命中高亮)。
+改造已有窗口时，沿用窗口尺寸和位置的保存恢复逻辑，让自绘按钮保留原有窗口命令和关闭到托盘等产品行为。自定义顶栏或系统按钮背景取色时，沿用[现有主题来源及其验收](appearance.md#主题与滚动条)。顶栏内的搜索行为见[搜索与命中高亮](content.md#搜索与命中高亮)。
 
 Windows 11 上改动窗口尺寸限制、非客户区或最大化按钮时，按受影响入口验收边缘贴靠或悬停布局。[Windows 11 贴靠布局](https://learn.microsoft.com/zh-cn/windows/apps/desktop/modernize/ui/apply-snap-layout-menu) · [WPF 系统贴靠排障](https://github.com/rockbenben/aishort-skills/blob/main/skills/wpf-desktop/references/window-layout.md#系统贴靠与窗口尺寸)
 

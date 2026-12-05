@@ -4,64 +4,40 @@
 
 按[项目接入说明](project-setup.md#按边界组织工程与测试)采用 PerMonitorV2 清单。跨屏位置异常时，先核对实际 EXE 嵌入的清单和 DPI 声明的命名空间，再沿坐标来源检查物理像素与窗口所在屏幕的 DIP 换算。[Windows DPI 清单说明](https://learn.microsoft.com/en-us/windows/win32/hidpi/setting-the-default-dpi-awareness-for-a-process)
 
-两个配套的坑。一是同时开了 `UseWindowsForms` 的混合工程（用 WinForms 托盘图标或剪贴板时会这样），WinForms 的分析器会对清单里这两行报 `WFO0003` 让你改用 `ApplicationHighDpiMode`。那条建议只对真正的 WinForms 应用成立，它作用于 WinForms 生成的 `Main` 里那句 `Application.SetHighDpiMode`，而 WPF 应用的 `Main` 不经过那里。清单才是 WPF 的正规途径，直接 `<NoWarn>$(NoWarn);WFO0003</NoWarn>` 并在旁边写清理由。
+WPF 与 WinForms 混用时，先确定谁拥有应用入口。WPF 入口沿用已有 DPI 清单；仅在 WinForms 分析器因此报告 `WFO0003` 且已确认清单在实际 EXE 生效时，为该项目有针对性地抑制该诊断。
 
-二是验证别用 `GetAwarenessFromDpiAwarenessContext`，`DPI_AWARENESS` 这个枚举压根没有 V2 这一档，最大值就是 2（per-monitor），V2 上下文查出来也是 2，看着像没配成功。要用 `AreDpiAwarenessContextsEqual` 拿进程的上下文去和 `DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2`（值 -4）比。
+需要核实 PerMonitorV2 时，从实际 HWND 调用 `GetWindowDpiAwarenessContext`，再用 `AreDpiAwarenessContextsEqual` 与 `DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2` 比较。`GetAwarenessFromDpiAwarenessContext` 只返回较粗的感知级别。
 
 ## 对话框在小屏上，确定按钮跑到任务栏底下
 
-用 `SizeToContent="Height"` 的编辑器窗口高度完全由内容决定，必须封顶，否则内容一多就长到屏幕外——首当其冲的是「确定 / 取消」那一行。
+内容定高的对话框可直接采用下面的布局。窗口用 `SizeToContent="Height"`，正文占剩余空间并在需要时滚动，按钮行按实际内容取高。短正文随内容收拢。长译文、较大字号和透明窗口沿用同一结构。
 
-按目标显示器的工作区和缩放计算上限，避免固定高度在小屏溢出、在大屏过早滚动。
-
-改成运行时按窗口所在那块屏的工作区算：
-
-```csharp
-w.SourceInitialized += (_, _) => {
-    var hwnd = new WindowInteropHelper(w).Handle;               // 到这一步才非零
-    var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-    // 拿不到显示器信息就什么都不做——退回 XAML 里那个保守的 MaxHeight
-    if (!GetMonitorInfo(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), ref mi)) return;
-    var scale = VisualTreeHelper.GetDpi(w).DpiScaleY;          // 这块屏自己的缩放
-    var cap = (mi.rcWork.Bottom - mi.rcWork.Top) / scale - 72;  // 留点上下呼吸
-    w.MaxHeight = Math.Max(cap, w.MinHeight);                   // 不能低于自己声明的下限
-    if (!double.IsNaN(w.Height) && w.Height > cap) w.Height = cap;
-};
+```xml
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+    <Grid.RowDefinitions>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <ScrollViewer Name="Body" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap"/>
+    </ScrollViewer>
+    <WrapPanel Grid.Row="1" HorizontalAlignment="Right">
+        <Button Name="Confirm" Content="{Binding ConfirmText}" Command="{Binding ConfirmCommand}"/>
+    </WrapPanel>
+</Grid>
 ```
 
-三个点容易写错。一是别用 `SystemParameters.WorkArea`，它给的是**主屏**的工作区，而声明了 PerMonitorV2 之后不存在「整个桌面一个尺寸」，对话框又通常是 `CenterOwner`，主窗口在副屏时就错了。二是 DPI 换算直接用 `VisualTreeHelper.GetDpi(窗口)`，PerMonitorV2 下它返回的就是该窗口那块屏的缩放，不必自己去 P/Invoke `GetDpiForMonitor`。三是 `GetMonitorInfo` 的返回值必须判：不判的话探测失败时 `mi.rcWork` 全是零，`cap` 算成负数，`Math.Max(cap, w.MinHeight)` 会把窗口按到 `MinHeight` 上——那可不是「退回 XAML 里那个保守值」，而是把对话框压成一条。
+复制 [DialogWorkArea.cs](../templates/DialogWorkArea.cs)，在 `Show` 或 `ShowDialog` 前调用一次 `DesktopLayout.DialogWorkArea.Attach(dialog, fallbackHeight)`。`fallbackHeight` 是按产品最小支持工作区选定的可用高度（DIP）。设置 `Owner` 的对话框可用 `CenterOwner` 定位；恢复历史位置的窗口还需让标题栏和操作区落在工作区内。
 
-XAML 保留按最小支持工作区选定的兜底值，供探测失败时使用；工作区 DIP 样例及运行时按钮边界验收统一见[布局检查](dev-switches.md#布局与交互验证)，不要沿用已知会溢出的旧上限。
+模板用于按显示器感知 DPI 的 WPF 对话框。在取得 HWND 后用所在显示器的 `rcWork` 高度和窗口 DPI 换算 DIP，移动、载入或 DPI 变化时重新计算。目标工作区较小时同时收紧设计最小高度，移回较大工作区时恢复原有范围；产品已有的高度上限始终生效。已有动态尺寸绑定或显示设置通知的项目，可直接复用 `GetHeightInDips` 合入原尺寸计算。读取失败返回 `null`，由调用方采用兜底高度。[MonitorFromWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-monitorfromwindow) · [GetDpiForWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getdpiforwindow)
 
 ### 窗口封顶了，正文和按钮仍可能在屏外
 
-`FitToWorkArea` 限制窗口，不一定约束 `SizeToContent="Height"` + `AllowsTransparency="True"` 下的正文测量。长正文仍可能把按钮挤出工作区。需要同时限制可滚动正文并验证按钮屏幕坐标。
-
-修法是给**正文内容**再封一次，取窗口所在那块屏的工作区（不是主屏），并留出标题/按钮/边距：
-
-```csharp
-w.SourceInitialized += (_, _) => {
-    var workHeight = WorkAreaHeightInDips(w);   // 与上面的 FitToWorkArea 共用同一份；失败返回 0
-    if (workHeight > 0)
-        msgScroll.MaxHeight = Math.Clamp(workHeight * 0.35, 120, 320); // 比例/上下限按字体和按钮行实测
-};
-```
-
-保留窗口 `MaxHeight`，另用超长正文覆盖此分支，按[布局验收](dev-switches.md#布局与交互验证)检查实际按钮位置。
+检查实际控件树中正文是否处于有限高度的行内，以及按钮是否被放进同一个滚动容器。现有模板有额外标题、错误提示或多行按钮时，将这些固定区域按实际内容留位。如果受支持的最小工作区连固定区域都容纳不下，先重排操作区。改动后用长正文滚到末尾，核对同一窗口的按钮仍可操作。[布局验收](dev-switches.md#布局与交互验证)
 
 ## 双形态窗口在多屏切换时坐标跳跃与越界
 
-症状：在双屏或多屏混合 DPI 环境下，迷你小窗展开成大工作台时，窗口偶尔会跳到另一台屏幕上；或者展开后窗口标题栏超出了屏幕上边界无法拖动。
-
-根因：
-1. 不同形态共用同一组坐标缓存，展开大窗时直接套用迷你窗的左上角坐标，导致大窗口右侧或底部溢出屏幕。
-2. 使用 `SystemParameters.WorkArea` 误取主屏工作区，副屏上的窗口展开时被主屏工作区范围强行纠正，产生跨屏飞跃。
-3. 展开时未基于 `MonitorFromWindow` 重新计算并执行安全边界钳制。
-
-改法：
-1. 按形态分别缓存坐标（如 `_compactPosition` 与 `_workbenchBounds`）。
-2. 尺寸切换前通过 Win32 `MonitorFromWindow` 获取窗口当前所在的实际屏幕工作区。
-3. 扩展尺寸后必须执行 `ClampToWorkArea(window)` 钳制，确保窗口右上角、标题栏永远在屏幕可视安全区内。
+迷你面板和工作台可分别保存普通状态的窗口边界。切换形态前确定当前窗口的目标显示器，再按该形态的尺寸和目标工作区约束位置。显示器移除时选仍可见的工作区。按相同坐标单位比较边界，保留副屏可能为负数的桌面坐标。恢复并最大化的窗口先恢复普通边界，再交给系统最大化。
 
 ## 系统贴靠与窗口尺寸
 
@@ -71,36 +47,22 @@ w.SourceInitialized += (_, _) => {
 
 ## WindowChrome 自定义标题栏上的按钮点不动（命中测试被吃掉）
 
-症状：为消除 Windows 原生厚重且割裂的默认标题栏（首栏），在窗口上应用了 `WindowChrome`（如 `CaptionHeight="40"`）实现无边框沉浸式顶栏。但嵌入在顶栏中的自定义控件（关闭按钮 `✕`、置顶图钉 `📌`、操作图标按钮、拖拽手柄）点击完全没有反应，鼠标移动上去甚至没有 Hover 状态变化。
-
-根因：`WindowChrome` 默认将 `CaptionHeight` 范围内的整个矩形区域转译为 Win32 原生 `HTCAPTION`（窗口拖拽非客户区）。操作系统捕获了 `HTCAPTION` 消息并接管了拖拽手势，导致 WPF 内部的路由事件系统（`MouseDown`、`MouseEnter`、`Click`）完全被旁路吃掉。
-
-改法：所有需要响应鼠标点击、悬浮或拖拽手势的子元素，必须显式附加 `WindowChrome.IsHitTestVisibleInChrome="True"`。父级 Grid / Border 容器保持不设该属性，控件之间的空白区域仍可原生保留拖拽窗口与双击最大化：
+沿用系统标题栏时由系统处理按钮与拖动。使用 `WindowChrome` 时，在标题栏内的交互控件或只包住这些控件的容器上设置 `WindowChrome.IsHitTestVisibleInChrome="True"`。该属性由子元素继承。拖动空白留在此范围之外；包含整条标题栏的父容器一并标记会让空白也接收客户区输入。[WPF WindowChrome 实现](https://github.com/dotnet/wpf/blob/main/src/Microsoft.DotNet.Wpf/src/PresentationFramework/System/Windows/Shell/WindowChrome.cs)
 
 ```xml
-<WindowChrome.WindowChrome>
-    <WindowChrome CaptionHeight="40" ResizeBorderThickness="6" CornerRadius="0" GlassFrameThickness="0" UseAeroCaptionButtons="False" />
-</WindowChrome.WindowChrome>
-
-<!-- 顶栏中的交互按钮必须显式声明命中测试穿透 -->
-<Button WindowChrome.IsHitTestVisibleInChrome="True" Click="OnCloseClick" ... />
+<Button WindowChrome.IsHitTestVisibleInChrome="True" Command="{Binding CloseCommand}"
+        Content="{Binding CloseText}"/>
 ```
+
+独立的最大化按钮若还承载 Windows 11 悬停贴靠入口，按[系统贴靠与窗口尺寸](#系统贴靠与窗口尺寸)处理非客户区命中。
 
 ## 深色应用配了个白色标题栏
 
-看着像窗口只重绘了一半。`DWMWA_USE_IMMERSIVE_DARK_MODE` 的值是 20（[官方枚举](https://learn.microsoft.com/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute)，标注 Win11 build 22000 起支持），要在 `SourceInitialized` 里调用，那时候 HWND 才存在：
-
-```csharp
-// hwnd 从 new WindowInteropHelper(w).Handle 取，SourceInitialized 之后才非零
-int dark = isDarkTheme ? 1 : 0;
-DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
-```
-
-要覆盖 Win10 的话还有一档历史包袱：这个属性在 Win10 build 18985 之前的编号是 **19**，用 20 调过去会被静默忽略（`DwmSetWindowAttribute` 对不认识的编号返回错误码，不抛异常）。稳妥写法是先试 20、失败再试 19，两次都不判返回值就会得到「Win11 好好的、Win10 上标题栏还是白的」。
+优先使用现有主题服务对原生标题栏的支持。需要自行接入时，取得 HWND 后按当前有效主题设置 `DWMWA_USE_IMMERSIVE_DARK_MODE`（20），检查 `DwmSetWindowAttribute` 的 HRESULT。微软将该属性列为 Windows 11 build 22000 起支持。较老系统沿用系统外观；产品已有针对特定旧版本验证过的适配时，保留其适用范围。[DWM 窗口属性](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute)
 
 ### 跟随系统主题只在重启后生效
 
-托盘常驻的应用也要接收系统外观变更。可使用 `SystemEvents.UserPreferenceChanged`，在应用退出时取消订阅。将回调调度到 UI Dispatcher，在那里重新读取当前的主题选项。仅在选择「跟随系统」时重新读取 Windows 应用配色，实际配色变化时才替换主题资源，并同步所有已打开窗口的原生标题栏。验收时保持窗口打开，分别检查「跟随系统」能随 Windows 切换以及手动选定的主题保持生效。
+沿用[主题与控件库](project-setup.md#界面主题与控件库)选定的主题来源。自建主题服务需要监听 Windows 外观变化时，可订阅 `SystemEvents.UserPreferenceChanged`，退出时取消订阅。在 UI Dispatcher 上按当前用户选择计算有效主题，再同步已打开窗口的资源与标题栏；新窗口在取得 HWND 时读取同一结果。普通系统浅深色变化只更新跟随系统的配色；高对比度沿用系统画刷，保留用户的主题选择。仅在改了这段接入时，才分别走查手动主题和跟随系统的切换。
 
 ## 德语界面上控件被挤没
 
@@ -108,38 +70,19 @@ DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int)
 
 | 容器                    | 给子元素的可用宽度 | 宽度不够时                         |
 | ----------------------- | ------------------ | ---------------------------------- |
-| StackPanel（水平）      | 无限               | 子元素永不换行，超出部分被上层裁掉 |
+| StackPanel（水平）      | 无限               | 文本未受其他宽度约束时可能溢出 |
 | DockPanel               | 按声明顺序递减     | 最后停靠的元素可能一点宽度都拿不到 |
-| Grid 的 `*` 列          | 按剩余空间分配     | 正常收缩，配合 TextTrimming 截断   |
+| Grid 的 `*` 列          | 按剩余空间分配     | 上层宽度有限时可换行或截断   |
 | Grid 同一格放多个子元素 | 各自拿满整格       | 并列元素互相重叠                   |
-| WrapPanel               | 放不下就换行       | 按钮组不会互相挤没                 |
+| WrapPanel               | 放不下就换行       | 单项仍需适合可用行宽                 |
 
-水平 StackPanel 传给子元素的可用尺寸是 `double.PositiveInfinity`，子元素被告知想多宽都行，`TextBlock` 于是永远不会换行。所以控件模板里如果用水平 StackPanel 包住 `ContentPresenter`，这个控件的文字标签在全应用范围内都不可能换行，外面套多少层 Grid 都没用。DockPanel 则按声明顺序分配，三个 `Dock="Left"` 的按钮加一个 `Dock="Right"` 的关闭按钮，标签一长关闭按钮就只剩几个像素。
-
-规则是：一行里只要有必须可点的东西，就用 Grid 的 `Auto` 列先把它的宽度锁住，剩下的交给 `*` 列去截断或者交给 WrapPanel 去换行。
+给必须可操作的按钮单独留位，让正文所在的 `*` 列得到有限宽度。多操作一行放不下时换行或重排。检查 `TextWrapping` 时看文本的有效宽度：水平 `StackPanel` 沿排列方向无限测量，文本自身的 `Width`、`MaxWidth`、样式下发的宽度仍能让它换行。星号列也需要上层提供有限宽度。静态扫描命中这个结构时，把它作为排查线索，再用受影响的长文本和实际布局确认。
 
 例如，文件路径末尾的“浏览…”按钮在德语下可能被裁掉。若上下文足以说明“…”会打开选择器，可为按钮设置 `Content="…"`，并把本地化的操作名称同时绑定到 `ToolTip` 和 `AutomationProperties.Name`。
 
-写这个样式时有一个静默陷阱：**具名 Style 不会自动继承隐式样式**。
-
-```xml
-<Style x:Key="PickerButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-```
-
-漏掉 `BasedOn` 那一句，按钮会掉光配色和模板，变成系统默认的灰按钮——而且它不报错，只是长得不对。
+按钮使用具名样式时，通过 `BasedOn` 显式复用项目已有的按钮基样式。若主题在 `{x:Type Button}` 键下提供了隐式按钮样式，可直接引用该键。
 
 若换行文字紧贴滚动条，在 `ScrollViewer` 上设置 `Padding`。默认模板将其传给内容承载器的 `Margin`，滚动条位于单独的网格列。自定义模板需确认这条绑定仍然生效。
-
-**这条规则可以机械化，别只当成 review 要点。** 判据是纯结构的，扫 XAML 就能查：
-
-> `TextWrapping="Wrap"` 的 `TextBlock`，若父容器是水平 `StackPanel`
-> （给子元素的可用宽度是无限），而它自己**既没有 `Width` 也没有 `MaxWidth`**
-> —— 那么换行永远不会发生，写的那个 `Wrap` 是一句空话。
->
-> `WrapPanel` 不在这条规则里：它给子元素的是可用宽度，放不下才换行（见上表）。只有
-> `WrapPanel` 自己被放进无限宽的测量里时才会把无限传下去，那种情况要沿祖先链看。
-
-源码检查需排除已设置 `Width` / `MaxWidth` 的控件，并考虑绑定和祖先约束，避免把合法换行判成缺陷。优先用 `Grid` 的 `*` 列提供有限宽度；确需无限宽父容器时再为文本设置上限。长译文与条件性 UI 的验证见 `dev-switches.md`。
 
 还有一个反直觉的组合要避开。给带 `TextTrimming` 的 `TextBlock` 加 `MinWidth`，会让它的测量宽度超过所在单元格，负责截断的主体就从 TextBlock 变成父容器的裁剪。TextBlock 自己截断是从文本末尾切并补省略号，父容器裁剪只按流向切掉超出部分。左到右布局下切的是尾巴看不出问题，阿拉伯语这种右到左布局下切掉的是字符串开头，而且没有省略号。
 

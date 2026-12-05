@@ -81,3 +81,70 @@ test('WPF startup examples isolate smoke and forward duplicate launches before n
       ['normal --primary', 'forward --show', 'forward --reject', 'smoke', 'normal --show']);
   } finally { fs.rmSync(root, {recursive: true, force: true}); }
 });
+
+test('content-sized WPF dialogs restore design limits and keep actions visible with long text', {
+  skip: process.platform !== 'win32', timeout: 90000,
+}, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-dialog-'));
+  try {
+    const skill = 'skills/wpf-desktop';
+    const guide = fs.readFileSync(path.join(skill, 'references/window-layout.md'), 'utf8');
+    const dialog = guide.match(/^```xml\r?\n(<Grid xmlns=[\s\S]*?<\/Grid>)\r?\n```/m);
+    assert.ok(dialog, 'dialog layout example is missing');
+    fs.writeFileSync(path.join(root, 'dialog.xaml.txt'), dialog[1]);
+    fs.copyFileSync(path.join(skill, 'templates/DialogWorkArea.cs'), path.join(root, 'DialogWorkArea.cs'));
+    fs.copyFileSync(path.join(skill, 'templates/app.manifest.xml'), path.join(root, 'app.manifest'));
+    fs.writeFileSync(path.join(root, 'Probe.csproj'), `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
+      <OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF>
+      <ApplicationManifest>app.manifest</ApplicationManifest></PropertyGroup></Project>`);
+    fs.writeFileSync(path.join(root, 'Program.cs'), `
+      using System;
+      using System.IO;
+      using System.Windows;
+      using System.Windows.Controls;
+      using System.Windows.Markup;
+      using System.Windows.Threading;
+      using DesktopLayout;
+      class Probe {
+        static void Layout(Window w) {
+          w.Dispatcher.Invoke(() => {}, DispatcherPriority.ApplicationIdle);
+          w.UpdateLayout();
+        }
+        [STAThread] static void Main() {
+          foreach (bool transparent in new[] {false, true}) {
+            var w = new Window { Width=360, MinHeight=125, MaxHeight=250, SizeToContent=SizeToContent.Height,
+              ResizeMode=ResizeMode.NoResize, ShowActivated=false, ShowInTaskbar=false,
+              WindowStyle=transparent ? WindowStyle.None : WindowStyle.SingleBorderWindow, AllowsTransparency=transparent };
+            var grid = (Grid)XamlReader.Parse(File.ReadAllText("dialog.xaml.txt"));
+            var body = (ScrollViewer)grid.FindName("Body");
+            var button = (Button)grid.FindName("Confirm");
+            w.Content = grid;
+            w.DataContext = new { Message="Short", ConfirmText="OK" };
+            DialogWorkArea.Attach(w, 95);
+            if (DialogWorkArea.GetHeightInDips(w) != null || w.MinHeight != 95 || w.MaxHeight != 95)
+              throw new Exception("Expected the smaller fallback before HWND creation");
+            w.Show();
+            try {
+              Layout(w);
+              var area = DialogWorkArea.GetHeightInDips(w) ?? throw new Exception("No monitor work area");
+              double cap = Math.Min(250, area), shortHeight = w.ActualHeight;
+              if (w.MaxHeight != cap || w.MinHeight != Math.Min(125, cap)) throw new Exception("Design bounds lost");
+              w.DataContext = new { Message=new string('W', 12000), ConfirmText="OK" };
+              Layout(w);
+              var bottom = button.TranslatePoint(new Point(0, button.ActualHeight), grid).Y;
+              if (w.ActualHeight <= shortHeight || w.ActualHeight > cap + 1 || body.ScrollableHeight <= 0 ||
+                  button.ActualHeight <= 0 || bottom > grid.ActualHeight + 1 || grid.ActualHeight > w.ActualHeight + 1)
+                throw new Exception("Long text displaced the action row");
+              body.ScrollToEnd();
+              Layout(w);
+              if (body.VerticalOffset < body.ScrollableHeight - 1 ||
+                  Math.Abs(button.TranslatePoint(new Point(0, button.ActualHeight), grid).Y - bottom) > 1)
+                throw new Exception("Scrolling moved the footer or could not reach the last line");
+            } finally { w.Close(); }
+          }
+        }
+      }`);
+    const result = spawnSync('dotnet', ['run', '-c', 'Release'], {cwd: root, encoding: 'utf8', timeout: 60000});
+    assert.equal(result.status, 0, result.error?.message || result.stdout + result.stderr);
+  } finally { fs.rmSync(root, {recursive: true, force: true}); }
+});

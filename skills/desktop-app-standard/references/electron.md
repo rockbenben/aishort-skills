@@ -48,7 +48,7 @@ Yarn PnP 等不使用 `node_modules` 的项目沿用包管理器的本地 bin �
 
 ## 自定义标题栏
 
-- 用 `BrowserWindow` 的 `titleBarStyle: 'hidden'` 将标题栏空间交给应用。macOS 保留系统窗口按钮。Windows 和 Linux 可用 `titleBarOverlay` 保留系统控件。按渲染层的 `env(titlebar-area-x)`、`env(titlebar-area-width)` 和 `env(titlebar-area-height)` 留出按钮位置，并给未提供这些值的平台留出相应空间。[Electron 自定义标题栏](https://www.electronjs.org/docs/latest/tutorial/custom-title-bar)
+- 需要将内容延伸到原生标题栏时，可以使用 `titleBarStyle: 'hidden'`。macOS 可保留系统窗口按钮，Windows 和 Linux 可用 `titleBarOverlay` 保留系统控件。启用 overlay 后，用 `env(titlebar-area-x)`、`env(titlebar-area-y)` 定位，用 `env(titlebar-area-width)`、`env(titlebar-area-height)` 取得可放置应用内容的宽高。工具栏和搜索框放在该矩形内。未提供几何值的平台沿用该平台的按钮留位。[Electron 自定义标题栏](https://www.electronjs.org/docs/latest/tutorial/custom-title-bar) · [标题栏环境变量](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/env#parameters)
 - 用 `app-region: drag` 标记实际可拖的空白区域，用 `app-region: no-drag` 让重叠的按钮、输入框和可选择文本恢复指针事件。拖不动时检查空白处实际命中的元素及其生效样式，包括铺满顶栏的容器。[Electron 拖动区域](https://www.electronjs.org/docs/latest/tutorial/custom-window-interactions)
 
 ## Windows 图标排查与验收
