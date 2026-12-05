@@ -1,6 +1,6 @@
 // Release-path traps: patterns where the build stays green and delivery still fails.
-// Line-oriented heuristics over comment-stripped workflow text. NOT a YAML parser:
-// every finding is confidence "heuristic" and must be confirmed by reading the job.
+// Most rules use line-oriented heuristics; the winget publication check follows parsed YAML.
+import {wingetOrder} from './winget-order.mjs';
 
 /** Strip YAML comments but keep line numbers, so prose like "# gh release create collides" is not a step. */
 export function stripComments(text) {
@@ -121,22 +121,6 @@ function missingReleasePermission(t) {
       fix: '核对该 job 的有效 permissions 和 token 来源，仅向需要上传或公开的 job 授予 contents: write。'};
   }
   return null;
-}
-
-function makesReleasePublic(job) {
-  // Uploading assets or creating a draft is insufficient for a winget submission.
-  const commands = job.text.replace(/[\\`]\n[ \t]*/g, ' ');
-  if (/release-state\.mjs\s+publish\b|publish-release\.ps1[^\n]*-Phase\s+Publish\b/i.test(commands)) return true;
-  if (/\bgh (?:api|release edit)\b[^\n]*\bdraft=false\b/.test(commands)) return true;
-  for (const [create] of commands.matchAll(/\bgh release create\b[^\n]*/g)) {
-    if (!/\s(?:--draft|-d)\b(?!=false\b)/.test(create)) return true;
-  }
-  return job.text.split(/^ +-\s+(?=(?:name|uses|run|id|if):)/m).some(step => {
-    if (!/(?:softprops\/action-gh-release|ncipollo\/release-action)@/.test(step) &&
-        !(/tauri-apps\/tauri-action@/.test(step) && /^\s*tagName:/m.test(step))) return false;
-    const draft = /^\s*(?:draft|releaseDraft):[ \t]*(.*)$/m.exec(step);
-    return !draft || /^['"]?false['"]?$/.test(draft[1].trim());
-  });
 }
 
 export const TRAPS = [
@@ -340,16 +324,7 @@ export const TRAPS = [
       return { index: m.index, detail: '发布草稿时未显式设置 latest，也未核对 `releases/latest` 指向预期稳定版。依赖 latest 的 updater 端点可能仍指向旧版本。', fix: '仅在新稳定版高于当前 Latest 时提升，补发旧版与预发布保留原指向，并核验结果。' }; } },
   // ---------- P1: release-wiring gates (job order, event recursion) ----------
   { id: 'winget-before-publish', severity: 'P1', applies: () => true,
-    test: t => {
-      const jobs = jobBlocks(t);
-      for (const job of jobs) {
-        const m = find(/wingetcreate|winget-releaser|komac/i, job.text);
-        if (m && !dependencies(job, jobs).some(makesReleasePublic))
-          return {index: job.offset + m.index, detail: 'winget 提交 job 的依赖链中未找到公开 Release 的步骤，提交时安装包可能仍不可用。',
-            fix: '让 winget job 依赖实际公开并核验 Release 的 job，再提交稳定版清单。'};
-      }
-      return null;
-    } },
+    test: (text, _ctx, source = text, workflows = new Map()) => wingetOrder(source, workflows) },
   { id: 'release-event-github-token', severity: 'P1', applies: () => true,
     test: t => { const m = find(/^\s*release:\s*\n\s*types:\s*\[?[^\n]*(published|released)/m, t); if (!m) return null;
       return { index: m.index, detail: '`on: release: published` 不会被 GITHUB_TOKEN 发布的 release 触发（GitHub 防递归规则）。由 CI 发布草稿时，这个工作流会静默不运行。', fix: '改为发布工作流中的后续 job（`needs: publish`），或由 publish job 用 `gh workflow run`（workflow_dispatch 不受该限制，需要 `actions: write`）；只有人工在网页发布时才可依赖 release 事件。' }; } },
@@ -357,6 +332,7 @@ export const TRAPS = [
 
 export function runTraps(files, ctx, onError, rules = TRAPS) {
   const findings = [];
+  const workflows = ctx.workflowSources ?? new Map(files.map(({file, text}) => [file, text]));
   for (const { file, text } of files) {
     const t = stripComments(text);
     for (const trap of rules) {
@@ -364,8 +340,9 @@ export function runTraps(files, ctx, onError, rules = TRAPS) {
       let r = null;
       // A trap that throws has NOT checked anything: report it as an error instead of
       // letting it look like a clean "no finding" (the caller marks the run incomplete).
-      try { r = trap.test(t, ctx); } catch (e) { onError?.({ file, id: trap.id, error: e }); r = null; }
-      if (r) findings.push({ id: trap.id, severity: trap.severity, file, line: lineOf(t, r.index), detail: r.detail, fix: r.fix, confidence: 'heuristic' });
+      try { r = trap.test(t, ctx, text, workflows); } catch (e) { onError?.({ file, id: trap.id, error: e }); r = null; }
+      if (r) findings.push({ id: trap.id, severity: r.severity ?? trap.severity, file, line: r.line ?? lineOf(t, r.index),
+        detail: r.detail, fix: r.fix, confidence: r.confidence ?? 'heuristic' });
     }
   }
   return findings;

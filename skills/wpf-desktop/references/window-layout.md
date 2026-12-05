@@ -39,6 +39,8 @@ WPF 与 WinForms 混用时，先确定谁拥有应用入口。WPF 入口沿用�
 
 直接复用 [WindowBounds.cs](../templates/WindowBounds.cs) 的 `WindowBounds.Track` 与 `WindowBounds.Clamp`：在同一个坐标系单位（WPF DIP）下传入活跃显示器的工作区矩形，保留副屏可能为负数的桌面坐标，并在原显示器断开时落回距离最近的有效工作区；`Maximized` 窗口在 `SourceInitialized` 还原，保证 `RestoreBounds` 保留普通边界，且最小化时保留上一次正常边界与最大化标记。
 
+恢复窗口时，工作区小于设计最小尺寸的轴会临时降低 `MinWidth` 或 `MinHeight`。移到较大工作区后恢复该轴的设计值，关闭时保存实际显示的普通窗口尺寸。
+
 迷你面板与工作台等双形态窗口各自保存独立的 `SavedWindowBounds`，切换形态时先确定目标显示器，再按该形态尺寸与工作区约束位置。
 
 ## 系统贴靠与窗口尺寸

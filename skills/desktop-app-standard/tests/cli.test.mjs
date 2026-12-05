@@ -90,6 +90,33 @@ test('unreadable Windows overlay leaves only that application’s installer lang
   ]);
 });
 
+test('winget audit follows local reusable workflows and reports unresolved calls for review', t => {
+  const root = temp();
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const dir = '.github/workflows/';
+  const entry = dir + 'entry.yml';
+  write(root, entry, 'on: workflow_dispatch\njobs:\n  publish:\n    uses: ./.github/workflows/chain.yml\n  winget:\n    needs: publish\n    steps:\n      - run: komac update App --submit\n');
+  write(root, dir + 'chain.yml', 'on: workflow_call\njobs:\n  nested:\n    uses: ./.github/workflows/promote.yml\n');
+  const target = dir + 'promote.yml';
+  const findings = () => {
+    const result = run('audit.mjs', [root, '--ci-only', '--offline', '--json']);
+    return JSON.parse(result.stdout).ciFindings.filter(f => f.file === entry && f.id === 'winget-before-publish');
+  };
+  for (const called of ['owner/other/.github/workflows/publish.yml@main', './.github/workflows/missing.yml', './.github/workflows/chain.yml']) {
+    write(root, target, 'on: workflow_call\njobs:\n  delegate:\n    uses: ' + called + '\n');
+    assert.deepEqual(findings().map(f => [f.severity, f.confidence]), [['notice', 'unknown']], called);
+  }
+  const promote = 'on: workflow_call\njobs:\n  release:\n    steps:\n      - run: gh release edit v1 --draft=false\n';
+  write(root, target, 'jobs: [\n');
+  assert.deepEqual(findings().map(f => [f.severity, f.confidence]), [['notice', 'unknown']]);
+  write(root, target, promote.replace('- run:', '- if: inputs.publish\n        run:'));
+  assert.deepEqual(findings().map(f => [f.severity, f.confidence]), [['notice', 'unknown']]);
+  write(root, target, promote.replace('edit v1 --draft=false', 'create v1 --draft'));
+  assert.deepEqual(findings().map(f => f.severity), ['P1']);
+  write(root, target, promote);
+  assert.deepEqual(findings(), []);
+});
+
 test('multiple Tauri apps keep updater settings, workflow steps and findings separate', () => {
   const root = temp();
   assert.equal(path.dirname(root), path.resolve(os.tmpdir()));

@@ -51,7 +51,7 @@ const incomplete = msg => { report.collectionComplete = false; if (msg) report.w
 // ---------------- scan ----------------
 let scan;
 try { scan = walk(root); } catch (e) { die(`无法读取项目目录: ${e.message.split('\n')[0]}`); }
-report.scan = { fileCount: scan.files.length, limited: scan.limited, skipped: scan.skipped, excluded: scan.excluded, ciMethod: 'comment-stripped line heuristics, not a YAML parser' };
+report.scan = { fileCount: scan.files.length, limited: scan.limited, skipped: scan.skipped, excluded: scan.excluded, ciMethod: 'line heuristics; YAML job dependencies and steps for winget publication order' };
 if (scan.limited) incomplete('扫描命中文件/深度上限，请按应用子目录分别运行。');
 // A skipped directory is an unscanned subtree: symlinks are skipped to avoid loops,
 // and an unreadable directory cannot be enumerated. Either way "complete" would be a
@@ -230,7 +230,8 @@ if (scan.files.includes('.desktop-policy.json')) {
 const workflowFiles = scan.files.filter(f => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f));
 const actionsLock = scan.files.includes('.github/workflows/actions.lock');
 for (const file of workflowFiles) report.actions.push(...workflowHints(file, text(file) ?? '', actionsLock).actions);
-const ctx = defaultContext({ isTauri, hasElectron, hasElectronUpdater: has('electron-updater'), usesTauriUpdater, tauriCreateUpdaterArtifacts,
+const ctx = defaultContext({ workflowSources: new Map(workflowFiles.map(file => [file, text(file)])),
+  isTauri, hasElectron, hasElectronUpdater: has('electron-updater'), usesTauriUpdater, tauriCreateUpdaterArtifacts,
   tauriBothWindowsBundles, electronMajor, lockfiles: lockfileKinds, packageManager: report.packageManager ?? (yarnFlavor ? `yarn (${yarnFlavor})` : null), yarnFlavor, enginesNode, platforms });
 const trapError = ({ file, id, error }) => incomplete(`${file}: 陷阱 ${id} 执行失败（${error?.message ?? error}）；该检查未完成`);
 const applicationRuleIds = new Set(['tauri-updater-manifest', 'updater-json-prefer-nsis', 'electron-updater-manifest',

@@ -5,7 +5,7 @@ description: >-
   用于桌面整体验收（含 WPF）和 .NET SDK／TFM 静态审计。
 
 metadata:
-  version: "0.9.60"
+  version: "0.9.61"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"
@@ -16,6 +16,9 @@ metadata:
       - scripts/core.mjs
       - scripts/app-context.mjs
       - scripts/ci-traps.mjs
+      - scripts/winget-order.mjs
+      - scripts/vendor/js-yaml.mjs
+      - scripts/vendor/js-yaml-LICENSE.txt
       - scripts/delivery-checks.mjs
       - scripts/dotnet.mjs
       - scripts/review-baseline.mjs

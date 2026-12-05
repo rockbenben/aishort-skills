@@ -266,6 +266,32 @@ test('winget follows exact job dependencies to a public release', () => {
   ]) assert.equal(warned(workflow.replace(publishStep, step)), expected, step);
   assert.equal(warned(workflow.replace('  ready:', '  early:\n    needs: build-release\n    steps:\n      - run: komac update App --submit\n  ready:')), true);
 });
+const wingetWorkflow = upstream => [
+  'jobs:', '  package:', '    steps:', ...upstream.split('\n'),
+  '  winget:', '    needs: package', '    steps:', '      - run: komac update App --submit',
+].join('\n');
+const warnsWinget = workflow => scan(workflow).includes('winget-before-publish');
+
+test('winget checks action inputs in flow and block mappings', () => {
+  for (const draft of [true, false]) {
+    for (const inputs of ['        with: {draft: ' + draft + '}', '        with:\n          draft: ' + draft]) {
+      assert.equal(warnsWinget(wingetWorkflow('      - uses: softprops/action-gh-release@v3\n' + inputs)), draft);
+    }
+  }
+});
+
+test('winget resolves job ids and needs independently of YAML indentation', () => {
+  const wide = wingetWorkflow('      - run: dotnet build').replace(/^ +/gm, indent => indent + indent);
+  assert.equal(warnsWinget(wide), true);
+  assert.equal(warnsWinget(wide.replace('dotnet build', 'gh release create v1')), false);
+});
+
+test('winget uses executable step fields as release evidence', () => {
+  const workflow = wingetWorkflow('      - name: Print gh release create example\n        env: {HELP: "gh release edit v1 --draft=false"}\n        run: dotnet build');
+  assert.equal(warnsWinget(workflow), true);
+  assert.equal(warnsWinget(workflow.replace('run: dotnet build', 'run: gh release create v1')), false);
+});
+
 test('platform coverage uses house-style default (all three OS) and the bundled templates are clean', async () => {
   const fs = await import('node:fs'); const path = await import('node:path'); const { fileURLToPath } = await import('node:url');
   const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../templates/workflows');

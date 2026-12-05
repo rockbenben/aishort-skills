@@ -277,6 +277,24 @@ test('WindowBounds clamps into multi-monitor work areas and preserves pre-maximi
         if (resized is not SavedWindowBounds fit || Math.Abs(fit.Width - 640) > 1 || Math.Abs(fit.Height - 480) > 1)
           throw new Exception("Saved bounds exceed work area: " + resized);
 
+        var moving = new Window { MinWidth = 900, MinHeight = 700, ShowActivated = false, ShowInTaskbar = false };
+        var screens = new[] { new Rect(0, 0, 640, 480), new Rect(640, 0, 1920, 1080) };
+        SavedWindowBounds? moved = null;
+        WindowBounds.Track(moving, new SavedWindowBounds(10, 10, 600, 450, false), screens, b => moved = b);
+        moving.Show();
+        Pump(moving);
+        moving.Left = 700;
+        moving.Top = 100;
+        Pump(moving);
+        moving.Width = 650;
+        moving.Height = 500;
+        Pump(moving);
+        if (moving.MinWidth != 900 || moving.MinHeight != 700 || moving.ActualWidth < 899 || moving.ActualHeight < 699)
+          throw new Exception("Design minimum did not return on the larger monitor");
+        moving.Close();
+        if (moved is not SavedWindowBounds actual || actual.Width < 899 || actual.Height < 699)
+          throw new Exception("Persisted requested size instead of the displayed size: " + moved);
+
         SavedWindowBounds? persisted = null;
         var w1 = new Window { MinWidth = 200, MinHeight = 150, ShowActivated = false, ShowInTaskbar = false };
         WindowBounds.Track(w1, new SavedWindowBounds(120, 90, 480, 360, true), areas, b => persisted = b);

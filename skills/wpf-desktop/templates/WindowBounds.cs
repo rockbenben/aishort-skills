@@ -12,12 +12,8 @@ internal readonly record struct SavedWindowBounds(double Left, double Top, doubl
 // and persist pre-maximize bounds across Maximized -> Minimized -> Close transitions.
 internal static class WindowBounds
 {
-    public static Rect Clamp(Rect bounds, IReadOnlyList<Rect> workAreas, Size minSize = default)
+    private static Rect? SelectWorkArea(Rect bounds, IReadOnlyList<Rect> workAreas)
     {
-        ArgumentNullException.ThrowIfNull(workAreas);
-        if (!IsValidRect(bounds))
-            throw new ArgumentException("Bounds must have finite coordinates and positive size.", nameof(bounds));
-
         Rect? best = null;
         double bestIntersection = 0;
         double bestDistance = double.PositiveInfinity;
@@ -49,8 +45,16 @@ internal static class WindowBounds
             }
         }
 
-        if (best is not Rect work)
-            throw new ArgumentException("At least one positive finite work area is required.", nameof(workAreas));
+        return best;
+    }
+
+    public static Rect Clamp(Rect bounds, IReadOnlyList<Rect> workAreas, Size minSize = default)
+    {
+        ArgumentNullException.ThrowIfNull(workAreas);
+        if (!IsValidRect(bounds))
+            throw new ArgumentException("Bounds must have finite coordinates and positive size.", nameof(bounds));
+        var work = SelectWorkArea(bounds, workAreas)
+            ?? throw new ArgumentException("At least one positive finite work area is required.", nameof(workAreas));
 
         double minWidth = double.IsFinite(minSize.Width) && minSize.Width > 0
             ? Math.Min(minSize.Width, work.Width)
@@ -79,17 +83,34 @@ internal static class WindowBounds
         if (initial is SavedWindowBounds saved && workAreas.Count > 0 &&
             IsValidBounds(saved.Left, saved.Top, saved.Width, saved.Height))
         {
-            normal = Clamp(new Rect(saved.Left, saved.Top, saved.Width, saved.Height), workAreas, new Size(window.MinWidth, window.MinHeight));
-            // WPF enforces these limits during layout, even after Width and Height are set.
-            if (window.MinWidth > normal.Width)
-                window.SetCurrentValue(Window.MinWidthProperty, normal.Width);
-            if (window.MinHeight > normal.Height)
-                window.SetCurrentValue(Window.MinHeightProperty, normal.Height);
+            var designMin = new Size(window.MinWidth, window.MinHeight);
+            var appliedMin = designMin;
+            void ApplyMinimum(double availableWidth, double availableHeight)
+            {
+                // Respect a new minimum supplied by the host or a binding since the previous move.
+                if (window.MinWidth != appliedMin.Width) designMin.Width = window.MinWidth;
+                if (window.MinHeight != appliedMin.Height) designMin.Height = window.MinHeight;
+                appliedMin = new Size(Math.Min(designMin.Width, availableWidth), Math.Min(designMin.Height, availableHeight));
+                if (window.MinWidth != appliedMin.Width) window.SetCurrentValue(Window.MinWidthProperty, appliedMin.Width);
+                if (window.MinHeight != appliedMin.Height) window.SetCurrentValue(Window.MinHeightProperty, appliedMin.Height);
+            }
+            normal = Clamp(new Rect(saved.Left, saved.Top, saved.Width, saved.Height), workAreas, designMin);
+            ApplyMinimum(normal.Width, normal.Height);
             window.WindowStartupLocation = WindowStartupLocation.Manual;
             window.Left = normal.Left;
             window.Top = normal.Top;
             window.Width = normal.Width;
             window.Height = normal.Height;
+            void RefreshMinimum()
+            {
+                if (window.WindowState != WindowState.Normal ||
+                    !IsValidBounds(window.Left, window.Top, window.ActualWidth, window.ActualHeight)) return;
+                var current = new Rect(window.Left, window.Top, window.ActualWidth, window.ActualHeight);
+                if (SelectWorkArea(current, workAreas) is Rect area) ApplyMinimum(area.Width, area.Height);
+            }
+            window.LocationChanged += (_, _) => RefreshMinimum();
+            window.DpiChanged += (_, _) => window.Dispatcher.InvokeAsync(RefreshMinimum);
+            window.StateChanged += (_, _) => RefreshMinimum();
             maximized = saved.Maximized;
             if (saved.Maximized)
             {
@@ -109,8 +130,8 @@ internal static class WindowBounds
                 maximized = true;
                 return;
             }
-            double width = double.IsFinite(window.Width) && window.Width > 0 ? window.Width : window.ActualWidth;
-            double height = double.IsFinite(window.Height) && window.Height > 0 ? window.Height : window.ActualHeight;
+            double width = window.ActualWidth > 0 ? window.ActualWidth : window.Width;
+            double height = window.ActualHeight > 0 ? window.ActualHeight : window.Height;
             var current = new Rect(window.Left, window.Top, width, height);
             if (IsValidRect(current)) normal = current;
             maximized = false;
