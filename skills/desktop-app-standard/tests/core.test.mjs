@@ -292,6 +292,67 @@ test('winget uses executable step fields as release evidence', () => {
   assert.equal(warnsWinget(workflow.replace('run: dotnet build', 'run: gh release create v1')), false);
 });
 
+function calledWingetFindings(calledJobs, condition = '') {
+  const files = [
+    {file: '.github/workflows/entry.yml', text: 'jobs:\n  release:\n    uses: ./.github/workflows/promote.yml\n  winget:\n' + condition + '    needs: release\n    steps:\n      - run: komac update App --submit'},
+    {file: '.github/workflows/promote.yml', text: 'on: workflow_call\njobs:\n' + calledJobs},
+  ];
+  return runTraps(files, defaultContext()).filter(f => f.id === 'winget-before-publish');
+}
+
+test('winget follows transitive skip conditions inside a called workflow', () => {
+  const jobs = '  gate:\n    if: inputs.publish\n    steps: []\n  build:\n    needs: gate\n    steps: []\n  promote:\n    needs: build\n    steps:\n      - run: gh release edit v1 --draft=false';
+  assert.deepEqual(calledWingetFindings(jobs).map(f => f.confidence), ['unknown']);
+  assert.deepEqual(calledWingetFindings(jobs, '    if: always()\n').map(f => f.confidence), ['unknown']);
+  assert.deepEqual(calledWingetFindings(jobs.replace('inputs.publish', 'false')).map(f => f.severity), ['P1']);
+  assert.deepEqual(calledWingetFindings(jobs.replace('inputs.publish', 'true')), []);
+  const paths = wingetWorkflow('      - run: gh release create v1').replace(
+    '  winget:\n    needs: package', '  verify:\n    if: always()\n    needs: package\n    steps: []\n  winget:\n    needs: verify');
+  assert.equal(warnsWinget(paths), true);
+  assert.equal(warnsWinget(paths.replace('needs: verify', 'needs: [verify, package]')), false);
+});
+
+test('winget treats error-tolerant publication as unverified unless another step guarantees it', () => {
+  const jobs = '  promote:\n    steps:\n      - run: gh release edit v1 --draft=false';
+  assert.deepEqual(calledWingetFindings(jobs + '\n        continue-on-error: false'), []);
+  for (const value of ['true', '${{ inputs.optional }}']) {
+    for (const tolerated of [jobs + '\n        continue-on-error: ' + value,
+      jobs.replace('    steps:', '    continue-on-error: ' + value + '\n    steps:')]) {
+      assert.deepEqual(calledWingetFindings(tolerated).map(f => f.confidence), ['unknown']);
+      assert.deepEqual(calledWingetFindings(tolerated + '\n' + jobs.replace('  promote:', '  required:')), []);
+    }
+  }
+});
+
+test('winget inspects command inputs executed by the retry action', () => {
+  const job = 'jobs:\n  submit:\n    steps:\n      - uses: nick-fields/retry@v3\n        with:\n          command: komac update App --submit';
+  assert.equal(warnsWinget(job), true);
+  assert.equal(warnsWinget(job.replace('nick-fields/retry', 'vendor/metadata-only')), false);
+  assert.equal(warnsWinget(job.replace('command:', 'description:')), false);
+  const gated = job.replace('  submit:', '  publish:\n    steps:\n      - run: gh release create v1\n  submit:\n    needs: publish');
+  assert.equal(warnsWinget(gated), false);
+});
+
+test('winget recognizes command substitution and quoted release arguments', () => {
+  for (const [command, warned] of [
+    ['url=$(gh release create v1 app.zip)', false],
+    ['url="$(gh release create v1 app.zip)"', false],
+    ['gh api -X PATCH repos/org/app/releases/123 -F "draft=false"', false],
+    ["gh api -X PATCH repos/org/app/releases/123 -F 'draft=false'", false],
+    ['url=$(gh release create v1 app.zip --draft)', true],
+    ['url=$(gh release create v1 --notes "pass --draft to keep it private")', false],
+    ["echo 'url=$(gh release create v1 app.zip)'", true],
+  ]) assert.equal(warnsWinget(wingetWorkflow('      - run: |\n          ' + command)), warned, command);
+});
+
+test('winget ignores shell comments and detects a real command following a comment', () => {
+  const script = lines => 'jobs:\n  build:\n    steps:\n      - run: |\n' + lines.map(s => '          ' + s).join('\n');
+  assert.equal(warnsWinget(script(['# komac update App --submit', 'dotnet build'])), false);
+  assert.equal(warnsWinget(script(['dotnet build # komac update App --submit'])), false);
+  assert.equal(warnsWinget(script(['# old instruction', 'komac update App --submit'])), true);
+  assert.equal(warnsWinget(wingetWorkflow('      - run: |\n          gh release create v1 # --draft is optional')), false);
+});
+
 test('platform coverage uses house-style default (all three OS) and the bundled templates are clean', async () => {
   const fs = await import('node:fs'); const path = await import('node:path'); const { fileURLToPath } = await import('node:url');
   const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../templates/workflows');

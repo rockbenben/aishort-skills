@@ -46,7 +46,7 @@
 | P1 | `privileged-trigger` | 提权触发器：若 checkout/执行 PR 代码或消费其产物，可能泄露 secrets 或污染 release。 | 不可信代码只在 `pull_request`（无 secrets）中运行；提权 workflow 只处理可信数据。 |
 | P1 | `expression-injection` | 不可信事件字段直接拼进 shell。 | 先放进 env，再以 "$VAR" 引用。 |
 | P1 | `write-all-permissions` | `write-all` 让每个步骤（含第三方 Action）都能写仓库和 release。 | 顶层 `contents: read`，只在需要的 job 提权。 |
-| P1 | `winget-before-publish` | 按 YAML 中的 `needs` 追踪依赖，在步骤的 `run`、`uses` 和 `with` 中查找公开 Release 的证据。跟随本地复用工作流；外部、缺失或循环引用标记为待确认。 | 让 winget 提交依赖实际公开并核验 Release 的 job，核对稳定版安装包可下载后再提交。 |
+| P1 | `winget-before-publish` | 跟随 `needs` 和本地复用工作流，检查公开 Release 的步骤能否执行，以及失败后是否仍可能提交清单。可跳过、允许失败或无法解析的发布路径标为待确认。提交检查涵盖 `run`、winget 动作和 `nick-fields/retry` 的命令输入。 | 让 winget 提交依赖实际公开并核验 Release 的 job，核对稳定版安装包可下载后再提交。 |
 | P1 | `release-event-github-token` | `on: release: published` 不会被 GITHUB_TOKEN 发布的 release 触发（GitHub 防递归规则）。由 CI 发布草稿时，这个工作流会静默不运行。 | 改为发布工作流中的后续 job（`needs: publish`），或由 publish job 用 `gh workflow run`（workflow_dispatch 不受该限制，需要 `actions: write`）；只有人工在网页发布时才可依赖 release 事件。 |
 | P2 | `platform-coverage` | 发布工作流未覆盖 house style 平台（列出缺失项）。 | 按 templates/ 中的多平台矩阵补齐；暂不发布的平台在 .desktop-policy.json 中写明原因与复查条件。 |
 | P2 | `updater-json-prefer-nsis` | 同时产出 MSI 与 NSIS 时，tauri-action 默认让 latest.json 指向 MSI（历史原因）。 | house style 以 NSIS 为 Windows 正式安装包：设置 `updaterJsonPreferNsis: true`，或只打 NSIS。 |
