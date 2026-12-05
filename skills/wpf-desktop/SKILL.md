@@ -5,7 +5,7 @@ description: >-
   用于 WPF 原生实现与排障，包括窗口生命周期、多屏 DPI、登录自启、NuGet 和 .NET 10 LTS 发布。
 
 metadata:
-  version: "1.3.58"
+  version: "1.3.59"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
@@ -21,6 +21,7 @@ metadata:
       - templates/test-installed-release.ps1.txt
       - templates/test-release-smoke.ps1.txt
       - templates/package-release.ps1.txt
+      - templates/publish-release.ps1.txt
       - templates/UpdatePackage.cs
       - templates/ElevatedStartup.cs
       - templates/ElevatedStartup.Tests/ElevatedStartup.Tests.csproj.txt
@@ -54,6 +55,7 @@ metadata:
 | 安装、原地升级与卸载 | [x64 安装与升级配置](templates/setup-x64.isi)、[安装范围](references/project-setup.md#inno-setup-6-最佳实践配置要点)、[确认后的卸载清理与隔离升级用例](references/github-actions.md#升级与卸载验收) | 保留已有 AppId、账户范围、旧版卸载记录及用户文件约定；用实际安装脚本和上一版安装布局验证有变化的路径。 |
 | 登录自启与 UAC | [ElevatedStartup 与随附隔离测试](references/startup-template.md) | 按产品已有模式选择 Run、快捷方式或管理员任务；保留旧名称迁移、入口参数、SID、取消回读和保存行为。只有用户需要管理员自启的产品才接入提权部分。 |
 | x64／ARM64 分发 | [打包脚本与 CI](references/github-actions.md#产物验证) | 发布前在原生 ARM64 runner 验证同一批自包含与框架依赖 ZIP，通过后才公开。应用提供实际 ZIP 名、烟测入口、成功标记及原生库探针。 |
+| CI 与 GitHub Releases | [CI 模板与发布脚本](references/github-actions.md#github-release-发布门槛) | 复用 PR 验证和草稿发布流程。锁定同一批产物，公开前核对草稿清单和摘要，保护已公开版本，发布后回读 Latest 和下载文件。 |
 
 改了安装身份、清理逻辑、自启事务、登录入口或原生依赖，就针对该变化补验。界面改动可复用未受影响的发布和自启记录。隔离测试、系统回读与真实登录各自说明已验证的行为；明确要求真实 UAC、登录或 ARM64 运行时，使用对应账户或设备的结果。
 

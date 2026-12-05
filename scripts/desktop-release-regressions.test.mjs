@@ -44,11 +44,141 @@ test('default desktop workflows publish automatically through gated release jobs
   assert.deepEqual(workflow.jobs.release.needs, ['build-release', 'verify-arm64']);
   const artifact = buildRelease.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
   assert.equal(artifact.with.path, '${{ steps.package.outputs.files }}');
+  assert.equal(buildRelease.outputs['artifact-id'], '${{ steps.artifact.outputs.artifact-id }}');
   for (const job of [arm, workflow.jobs.release]) {
-    assert.equal(job.steps.find(step => step.uses?.startsWith('actions/download-artifact@')).with.name, artifact.with.name);
+    assert.equal(job.steps.find(step => step.uses?.startsWith('actions/download-artifact@')).with['artifact-ids'],
+      '${{ needs.build-release.outputs.artifact-id }}');
   }
-  assert.equal(workflow.jobs.release.steps.at(-1).with.files, 'release-assets/*');
-  assert.equal(workflow.jobs.release.steps.at(-1).with.draft, false);
+  const release = workflow.jobs.release;
+  assert.deepEqual(release.concurrency, {group: 'desktop-release-publication', queue: 'max'});
+  const upload = release.steps.findIndex(step => step.id === 'upload');
+  assert.match(release.steps[upload - 1].run, /publish-release\.ps1 -Phase Guard/);
+  assert.equal(release.steps[upload].with.files, 'release-assets/*');
+  assert.equal(release.steps[upload].with.target_commitish, '${{ env.SOURCE_COMMIT }}');
+  assert.equal(release.steps[upload].with.draft, true);
+  assert.equal(release.steps[upload].with.overwrite_files, false);
+  assert.match(release.steps[upload + 1].run, /publish-release\.ps1 -Phase Publish/);
+});
+
+test('WPF publication validates the artifact, draft, latest and public assets', {
+  skip: process.platform !== 'win32' && spawnSync('pwsh', ['-NoProfile', '-Command', 'exit']).error?.code === 'ENOENT',
+}, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-publish-'));
+  try {
+    const tag = 'v1.2.3';
+    const commit = 'a'.repeat(40);
+    const directory = path.join(root, 'assets');
+    const manifest = path.join(directory, 'SHA256SUMS.txt');
+    const mutation = path.join(root, 'published.txt');
+    fs.mkdirSync(directory);
+    const files = ['setup.exe', 'win-x64.zip', 'win-x64-needs-dotnet10.zip', 'win-arm64.zip', 'win-arm64-needs-dotnet10.zip']
+      .map(suffix => `Xxx-${tag}-${suffix}`);
+    const digest = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+    for (const file of files) fs.writeFileSync(path.join(directory, file), file);
+    const sums = files.map(file => `${digest(path.join(directory, file))}  ${file}\n`).join('');
+    fs.writeFileSync(manifest, sums);
+    fs.copyFileSync('skills/wpf-desktop/templates/publish-release.ps1.txt', path.join(root, 'publish-release.ps1'));
+    fs.writeFileSync(path.join(root, 'remote.json'), JSON.stringify({
+      sha: commit,
+      assets: [...files, 'SHA256SUMS.txt'].map(name => ({
+        name, state: 'uploaded', digest: 'sha256:' + digest(path.join(directory, name)),
+      })),
+    }));
+    fs.writeFileSync(path.join(root, 'test.ps1'), String.raw`
+param([string]$Phase)
+$fixture = Get-Content -LiteralPath "$PSScriptRoot/remote.json" -Raw | ConvertFrom-Json
+$draft = @{ id = 42; tag_name = 'v1.2.3'; draft = $true; prerelease = $false }
+function gh {
+    $global:LASTEXITCODE = 0
+    switch ($args[1]) {
+        'repos/demo/Wpf/commits/tags/v1.2.3' {
+            $sha = if ($env:CASE -eq 'moved') { 'b' * 40 } else { $fixture.sha }
+            @{ sha = $sha } | ConvertTo-Json -Compress
+        }
+        'repos/demo/Wpf/releases?per_page=100' {
+            switch ($env:CASE) {
+                'api' { $global:LASTEXITCODE = 1 }
+                'published' { '[[{"id":42,"tag_name":"v1.2.3","draft":false,"prerelease":false}]]' }
+                'older' { '[[],[{"id":43,"tag_name":"v2.0.0","draft":false,"prerelease":false}]]' }
+                default { '[[],[{"id":42,"tag_name":"v1.2.3","draft":true,"prerelease":false}]]' }
+            }
+        }
+        'repos/demo/Wpf/releases/42' {
+            if ($args -contains 'PATCH') {
+                if ($args -notcontains 'draft=false' -or $args -notcontains 'make_latest=true') { throw 'Incorrect publish request' }
+                New-Item -ItemType File -Path "$PSScriptRoot/published.txt" -Force | Out-Null
+                '{"id":42,"tag_name":"v1.2.3","draft":false,"prerelease":false}'
+            } else {
+                if ($env:CASE -eq 'wrong-draft') { $draft.tag_name = 'v1.2.4' }
+                $draft | ConvertTo-Json -Compress
+            }
+        }
+        'repos/demo/Wpf/releases/42/assets?per_page=100' {
+            $assets = @($fixture.assets)
+            if ($env:CASE -eq 'wrong-digest') { $assets[0].digest = 'sha256:' + ('0' * 64) }
+            if ($env:CASE -eq 'missing-asset') { $assets = @($assets | Select-Object -Skip 1) }
+            if ($env:CASE -eq 'extra-asset') { $assets += @{ name = 'extra.zip' } }
+            '[[' + (($assets | ForEach-Object { ConvertTo-Json -InputObject $_ -Compress }) -join ',') + ']]'
+        }
+        'repos/demo/Wpf/releases/latest' {
+            if ($env:CASE -eq 'wrong-latest') { '{"id":40,"tag_name":"v1.2.2"}' }
+            else { '{"id":42,"tag_name":"v1.2.3"}' }
+        }
+        'download' {
+            $destination = $args[6]
+            Copy-Item "$PSScriptRoot/assets/*" -Destination $destination
+            if ($env:CASE -in 'wrong-download', 'changed-download-with-manifest') {
+                $installer = Join-Path $destination 'Xxx-v1.2.3-setup.exe'
+                [IO.File]::AppendAllText($installer, 'changed')
+                if ($env:CASE -eq 'changed-download-with-manifest') {
+                    $manifest = Join-Path $destination 'SHA256SUMS.txt'
+                    $hash = (Get-FileHash -LiteralPath $installer).Hash.ToLowerInvariant()
+                    $rows = Get-Content -LiteralPath $manifest
+                    $rows[0] = "$hash  Xxx-v1.2.3-setup.exe"
+                    [IO.File]::WriteAllText($manifest, ($rows -join [char]10) + [char]10)
+                }
+            }
+        }
+        default { throw "Unexpected gh command: $args" }
+    }
+}
+$options = @{ Phase = $Phase; AppName = 'Xxx'; Tag = 'v1.2.3'; Commit = $fixture.sha; AssetDirectory = "$PSScriptRoot/assets" }
+if ($Phase -eq 'Publish') { $options.ReleaseId = '42' }
+& "$PSScriptRoot/publish-release.ps1" @options
+`);
+    const run = (phase, mode, expected, published = false) => {
+      fs.rmSync(mutation, {force: true});
+      const env = {...process.env, GITHUB_REPOSITORY: 'demo/Wpf', CASE: mode};
+      if (process.platform === 'win32') {
+        // Use the same GNU checksum tool as the release job.
+        const gitBin = path.join(process.env.ProgramFiles, 'Git', 'usr', 'bin');
+        env.PATH = `${gitBin}${path.delimiter}${process.env.PATH}`;
+      }
+      const result = spawnSync('pwsh', ['-NoProfile', '-File', path.join(root, 'test.ps1'), phase], {env, encoding: 'utf8'});
+      const output = result.stdout + result.stderr;
+      assert.equal(result.status, expected ? 1 : 0, output);
+      if (expected) assert.match(output, expected);
+      assert.equal(fs.existsSync(mutation), published, output);
+    };
+    run('Guard', 'valid');
+    run('Guard', 'moved', /no longer points/);
+    run('Guard', 'api', /GitHub API failed/);
+    run('Guard', 'published', /already public/);
+    run('Guard', 'older', /newer stable version/);
+    fs.writeFileSync(manifest, sums.replaceAll('\n', '\r\n'));
+    run('Guard', 'valid', /LF line endings/);
+    fs.writeFileSync(manifest, sums);
+    run('Publish', 'wrong-draft', /unpublished stable draft/);
+    run('Publish', 'missing-asset', /Draft asset inventory/);
+    run('Publish', 'extra-asset', /Draft asset inventory/);
+    run('Publish', 'wrong-digest', /Draft asset differs/);
+    run('Publish', 'wrong-latest', /Latest does not point/, true);
+    run('Publish', 'wrong-download', /manifest does not describe/, true);
+    run('Publish', 'changed-download-with-manifest', /Published asset differs from the verified draft/, true);
+    run('Publish', 'valid', null, true);
+  } finally {
+    fs.rmSync(root, {recursive: true, force: true});
+  }
 });
 
 test('Tauri default workflow delegates complete feed and digest verification', () => {

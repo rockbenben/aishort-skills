@@ -41,15 +41,9 @@ jobs:
       - name: Smoke (parse every window's XAML)
         shell: pwsh
         run: |
-          $exe = Get-ChildItem src/Xxx.App/bin/Release -Recurse -Filter Xxx.exe | Select-Object -First 1
-          if (-not $exe) { Write-Error 'Xxx.exe not found'; exit 1 }
-          $marker = Join-Path ([System.IO.Path]::GetTempPath()) 'xxx-smoke.txt'
-          Remove-Item $marker -ErrorAction SilentlyContinue
-          $p = Start-Process $exe.FullName -ArgumentList '--smoke' -WindowStyle Hidden -PassThru
-          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'Window smoke timed out' }
-          $ok = (Test-Path $marker) -and ((Get-Content $marker -Raw).Trim() -eq 'OK')
-          if (-not $ok) { Get-Content $marker -Raw -ErrorAction SilentlyContinue; exit 1 }
-          if ($p.ExitCode -and $p.ExitCode -ne 0) { exit 1 }
+          $assembly = dotnet msbuild src/Xxx.App/Xxx.App.csproj -p:Configuration=Release -getProperty:TargetPath
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./tools/test-release-smoke.ps1 -Executable ([IO.Path]::ChangeExtension($assembly, '.exe'))
 
   build-release:
     if: github.ref_type == 'tag'
@@ -61,6 +55,8 @@ jobs:
       id-token: write               # Azure signing OIDC when configured
     outputs:
       signing: ${{ steps.package.outputs.signing }}
+      commit: ${{ steps.source.outputs.commit }}
+      artifact-id: ${{ steps.artifact.outputs.artifact-id }}
     env:
       TAG: ${{ github.ref_name }}  # 进 shell 一律走 env，不把 ${{ }} 直接拼进脚本
     steps:
@@ -81,7 +77,7 @@ jobs:
       - name: Check tag
         shell: pwsh
         run: |
-          if ($env:TAG -notmatch '^v\d+\.\d+\.\d+$') { Write-Error "tag '$env:TAG' is not vX.Y.Z"; exit 1 }
+          if ($env:TAG -cnotmatch '^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') { throw "Expected a stable vX.Y.Z tag: $env:TAG" }
       - name: Publish (x64 + arm64, both forms)
         shell: pwsh
         run: |
@@ -193,8 +189,9 @@ jobs:
           # Set -NativeLibraries for in-process DLLs and -RequiredFiles for resources; configure app-specific
           # -SmokeEnvironment switches to disable shell hooks and redirect custom data paths.
       - uses: actions/upload-artifact@v7
+        id: artifact
         with:
-          name: release-assets
+          name: release-assets-${{ github.run_attempt }}
           path: ${{ steps.package.outputs.files }}
           if-no-files-found: error
           compression-level: 0
@@ -210,13 +207,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ needs.build-release.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
       - uses: actions/download-artifact@v8
         with:
-          name: release-assets
+          artifact-ids: ${{ needs.build-release.outputs.artifact-id }}
           path: release-smoke
       - name: Smoke both native ARM64 packages
         shell: pwsh
@@ -248,20 +246,39 @@ jobs:
 
   release:
     needs: [build-release, verify-arm64]
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: desktop-release-publication
+      queue: max
     permissions:
       contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      SOURCE_COMMIT: ${{ needs.build-release.outputs.commit }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.build-release.outputs.commit }}
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
-          name: release-assets
+          artifact-ids: ${{ needs.build-release.outputs.artifact-id }}
           path: release-assets
-      - name: Publish release
+      - name: Verify the release intent and asset manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: ./tools/publish-release.ps1 -Phase Guard -AppName Xxx -Tag $env:TAG -Commit $env:SOURCE_COMMIT -AssetDirectory release-assets
+      - name: Upload a release draft
         id: upload
         uses: softprops/action-gh-release@v3
         with:
-          draft: false
-          make_latest: legacy
+          tag_name: ${{ env.TAG }}
+          target_commitish: ${{ env.SOURCE_COMMIT }}
+          draft: true
+          prerelease: false
+          overwrite_files: false
           fail_on_unmatched_files: true
           files: release-assets/*
           body: |
@@ -275,3 +292,9 @@ jobs:
             Verify / 校验：`sha256sum -c SHA256SUMS.txt`
             Signing / 签名：${{ needs.build-release.outputs.signing }}
           generate_release_notes: true
+      - name: Verify the draft, publish and read back
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ steps.upload.outputs.id }}
+        shell: pwsh
+        run: ./tools/publish-release.ps1 -Phase Publish -AppName Xxx -Tag $env:TAG -Commit $env:SOURCE_COMMIT -AssetDirectory release-assets -ReleaseId $env:RELEASE_ID

@@ -1,6 +1,6 @@
-# WPF CI 与直接发布
+# WPF CI 与 GitHub Releases
 
-本页适用于 GitHub Releases。新建、通用维护与整体采用先按[三轨分发矩阵](project-setup.md#发布包组织三轨分发矩阵安装包--便携-zip--框架依赖精简版)确认产物及明确例外；专项修复检查受影响的发布路径。新项目复制 [ci.yml](../templates/ci.yml)，存量项目将对应 job 或步骤同步到现用工作流，差异按[例外](../SKILL.md#例外)处理。默认顺序为 `test → build-release → verify-arm64 → release`。先构建、签名和打包，同一批产物通过原生 ARM64 验证后，由 `softprops/action-gh-release` 以 `draft: false` 直接公开。审批、草稿、provenance 和 SBOM 按项目要求配置。
+新项目按[三轨分发矩阵](project-setup.md#发布包组织三轨分发矩阵安装包--便携-zip--框架依赖精简版)复制 [ci.yml](../templates/ci.yml) 到 `.github/workflows/`。存量项目同步对应 job 或步骤，专项修复覆盖受影响的发布路径，差异按[例外](../SKILL.md#例外)处理。默认顺序为 `test → build-release → verify-arm64 → release`。同一份产物通过 x64 与原生 ARM64 烟测后上传草稿，核对 GitHub 资产清单和摘要，再公开并回验。审批、provenance 和 SBOM 按项目要求配置。
 
 沿用现有项目结构、测试框架、安装器与可用的 reusable workflow，并追溯复用实现及源 revision。版本迁移统一按[依赖升级](upgrade-dependencies.md)执行。适配入口如下：
 
@@ -8,7 +8,7 @@
 | --- | --- |
 | 应用与版本 | 替换 Xxx、src/tests 路径，保留实际版本源；模板接受稳定 tag `vX.Y.Z`。 |
 | 测试 | 模板使用 MTP；已有 VSTest 沿用原方式。命令、配置与实际用例数判定见[测试运行与结果判定](dev-switches.md#测试运行与结果判定)。 |
-| 发布与安装器 | 按矩阵同步 publish、签名路径、ZIP 清单和下载说明；安装范围或提权方式变化也同步说明。模板要求四份 profile 和安装器；有明确包型例外时，同时适配工作流与打包脚本，不能只删除安装器步骤。 |
+| 发布与安装器 | 按矩阵同步 publish、签名路径、ZIP 清单和下载说明。模板要求四份 profile 和安装器。包型例外同时适配工作流、打包和发布前清单；安装范围或提权方式变化也同步说明。 |
 | 签名 | 按下节配置服务与验证要求。 |
 
 ## CI 决定版本
@@ -40,9 +40,11 @@
 
 ## 产物验证
 
-提供 ARM64 ZIP 时，复制 [ci.yml](../templates/ci.yml) 中三个发布作业的依赖关系。`build-release` 上传同一批安装器、ZIP 和摘要，`verify-arm64` 在 Windows ARM64 上下载该产物、核对两个 ARM64 ZIP 的 SHA256，并分别解包执行 smoke。`release` 只在全部成功后下载同一产物并公开。项目有原生依赖时，在实际 smoke 入口加载它们。日常评审可沿用对应版本的运行记录。[GitHub 托管 runner](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+提供 ARM64 ZIP 时，复制 [ci.yml](../templates/ci.yml) 中三个发布作业的依赖关系。`build-release` 上传安装器、ZIP 和摘要。`verify-arm64` 与 `release` 通过构建 job 输出的同一个 artifact ID 下载，重跑也以该 ID 为准。原生 Windows ARM64 runner 核对两个 ARM64 ZIP 的 SHA256，再分别解包执行 smoke。项目有原生依赖时，在实际 smoke 入口加载它们。日常评审可沿用对应构建的运行记录。[GitHub 托管 runner](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) · [按 ID 下载 artifact](https://github.com/actions/download-artifact#download-artifacts-by-id)
 
 GitHub 托管 ARM64 Windows 上即使能找到任务栏窗口，也可能拒绝注册通知区域图标。实测 smoke 标记确认是这一故障时，仅在该 runner 的 smoke 进程设置 `WPF_SMOKE_NO_TRAY=1`。应用继续校验托盘图标资源、窗口和原生依赖，只跳过向 Explorer 注册图标。工作流记录这项范围限制及每个 ZIP 的成功日志，实际托盘注册在交互式桌面验证。[Aspire 的 runner 控制实验](https://source.dot.net/Infrastructure.Tests/Pipelines/TrayBundleTests.cs.html)
+
+只需复验候选提交时，可在获准的验证分支复用构建和 ARM64 job，以显式测试版本打包。验证工作流保持只读且省略签名和发布 job，记录两个 ZIP 的成功日志及 Actions 链接。
 
 按用户安装的应用将 [test-installed-release.ps1.txt](../templates/test-installed-release.ps1.txt) 和 [test-release-smoke.ps1.txt](../templates/test-release-smoke.ps1.txt) 复制到 `tools/`，去掉 `.txt` 后缀。替换产品名、实际配置文件路径和烟测标记。在临时 Windows runner 上用独立普通账户执行签名步骤之后的安装包。核对安装文件散列、运行实际程序，从本账户的卸载登记取得卸载命令，再核对应用移除和用户文件保留。独立账户隔离 HKCU、开始菜单和真实用户配置。
 
@@ -73,7 +75,16 @@ GitHub 托管 ARM64 Windows 上即使能找到任务栏窗口，也可能拒绝�
 
 SDK 来源及 `global.json` 配置见[项目起手](project-setup.md#sdk-固定globaljson-一处说了算)，CI 从实际构建目录确认版本。PR 使用 `contents: read`，release job 才获得 `contents: write`，签名 OIDC 按需使用 `id-token`。
 
-Release Action 使用 `make_latest: legacy`，按 GitHub 版本规则判断 latest。同一 tag 重跑沿 Action 的资产覆盖语义处理；immutable releases 或特殊发布策略须核对服务端限制与 Action 支持。
+## GitHub Release 发布门槛
+
+将 [publish-release.ps1.txt](../templates/publish-release.ps1.txt) 复制为 `tools/publish-release.ps1`。模板在 Ubuntu runner 使用 PowerShell 7.4+、GitHub CLI 和 GNU `sha256sum`。项目提供应用名、tag、构建提交、产物目录和上传返回的草稿 ID。
+
+1. 上传前确认稳定 tag 仍指向本次构建提交。核对安装器、四个 ZIP 和 LF 格式的 `SHA256SUMS.txt`，运行 `sha256sum --strict -c SHA256SUMS.txt`。同 tag 已公开、较新稳定版已公开或读不到发布状态时停下。
+2. 以 `draft: true` 和 `overwrite_files: false` 上传。发布 job 通过仓库内的 `desktop-release-publication` 并发组排队。同一仓库的其他发布工作流使用同一个组。
+3. 通过草稿 ID 回读 tag、草稿状态、完整资产集合和每个资产的 GitHub SHA-256。确认与本次构建逐字节对应后，再按 ID 公开并显式设置 `make_latest: true`。
+4. 回读 `releases/latest` 和公开下载，确认 ID、tag、完整清单及摘要。若公开后回验失败，先复核线上状态和失败步骤；已公开资产用新版本向前修复。
+
+草稿阶段失败时可重跑。若旧草稿的同名文件已经与本次产物不一致，验证会拦截公开；先核对是否应沿用原构建产物，或经授权清理旧草稿。维护旧版分支、预发布通道或其他 Latest 策略的项目显式适配版本门槛和回读规则。[GitHub Releases API](https://docs.github.com/en/rest/releases/releases) · [Release Assets API](https://docs.github.com/en/rest/releases/assets) · [上传 Action](https://github.com/softprops/action-gh-release#inputs) · [发布任务并发](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency#example-queueing-multiple-pending-runs)
 
 ## winget 送达检查
 
@@ -81,7 +92,7 @@ Release Action 使用 `make_latest: legacy`，按 GitHub 版本规则判断 late
 
 核对实际登记状态、包标识、公开源、所选资产、架构、安装器类型及 ARP 身份。安装器支持[静默开关](project-setup.md#inno-setup-6-最佳实践配置要点)；框架依赖 ZIP 仅在声明 Desktop Runtime 依赖时作为目标。已有 portable 包改用安装器时，沿原包标识验收迁移与用户更新路径；`winget upgrade` 另核对 ProductCode、Scope 和版本识别。
 
-直接公开上传后，中央巡检等待所选文件和完成标记齐备，再计算真实 URL／散列并提交。尚无公开资产的新包保留待发布登记，不生成虚构版本或摘要；发布仓只在既有要求下触发中央提交。
+公开发布后，中央巡检等待所选文件和完成标记齐备，再计算真实 URL／散列并提交。尚无公开资产的新包保留待发布登记，不生成虚构版本或摘要；发布仓只在既有要求下触发中央提交。
 
 ## 升级与卸载验收
 
