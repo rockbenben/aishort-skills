@@ -21,6 +21,8 @@
 
 Tauri 矩阵串行写入共享的 `latest.json`。优化时先量各目标和总耗时。并行方案用独立 artifacts、单一汇总 job 生成 feed，并覆盖缺架构、错误签名和部分重跑。默认 `verify-draft` 校验发布资产与 feed。额外的逐平台构建证据按仓库需要接入。
 
+草稿验证与公开分属两个 job 时，可以把已经验收的 `SHA256SUMS` 作为工作流产物传递，公开 job 按上游输出的 artifact ID 下载，再调用 `node .github/scripts/release-state.mjs publish --checksums <文件>`。脚本逐项核对草稿资产的名称和摘要，也核对草稿里校验和文件本身的摘要。校验和须覆盖所有其他草稿资产，并使用 LF 与 GNU 双空格格式。
+
 ## 版本与重跑
 
 默认由维护者给已验证的提交打 `vX.Y.Z` 并推送。手动重跑可用 `gh workflow run release.yml --ref v1.2.3` 选择已有 tag。测试 job 检出事件 SHA，输出版本和提交；每个构建 job 检出同一提交。两者在安装依赖前调用同一个 [release-version.mjs](../scripts/release-version.mjs)，用 npm 同步 package.json 与锁文件，改动仅存在于 runner。

@@ -115,6 +115,33 @@ test('resolve, retry and publish use the event SHA, draft ID and current Latest'
     await assert.rejects(state('publish', 'dist'), /unpublished draft/);
   }
   draft.draft = true;
+  const manifest = path.join(cwd, 'SHA256SUMS');
+  const payload = {...draft.assets[0], state: 'uploaded'};
+  const rows = payload.digest.slice('sha256:'.length) + '  app.zip\n';
+  fs.writeFileSync(manifest, rows);
+  const checksumAsset = {name: 'SHA256SUMS', state: 'uploaded',
+    digest: 'sha256:' + createHash('sha256').update(rows).digest('hex')};
+  const original = [payload, checksumAsset];
+  const before = writes.length;
+  for (const assets of [[payload], [...original, {name: 'extra.zip'}],
+    [payload, {...checksumAsset, digest: payload.digest}],
+    [{...payload, digest: checksumAsset.digest}, checksumAsset],
+    [{name: 'unverified.zip', state: 'uploaded'}, checksumAsset]]) {
+    draft.assets = assets;
+    await assert.rejects(state('publish', '--checksums', manifest), /inventory differs|verified checksum manifest/);
+  }
+  draft.assets = original;
+  fs.writeFileSync(manifest, rows + rows);
+  await assert.rejects(state('publish', '--checksums', manifest), /duplicate checksum/);
+  fs.writeFileSync(manifest, rows.replaceAll('\n', '\r\n'));
+  await assert.rejects(state('publish', '--checksums', manifest), /LF-terminated/);
+  await assert.rejects(state('publish', '--checksums'), /Expected publish/);
+  assert.equal(writes.length, before);
+  fs.writeFileSync(manifest, rows);
+  await state('publish', '--checksums', manifest);
+  assert.equal(writes.length, before + 1);
+  draft.assets = [payload];
+  draft.draft = true;
   draft.tag_name = tag + '-beta.1';
   await assert.rejects(state('publish'), /unpublished draft/);
   await assert.rejects(run('release-state', ['publish'], {TAG: draft.tag_name}), /channel/);
