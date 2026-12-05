@@ -12,7 +12,7 @@
 
 | 栈 | 模板与发布方式 |
 | --- | --- |
-| Tauri | [release-tauri.yml](../templates/workflows/release-tauri.yml) 校验 tag、注入版本并核对依赖后，矩阵使用 tauri-apps/tauri-action，releaseDraft: true，暂存安装包、签名和 latest.json。verify 核对平台覆盖并附加 SHA256SUMS 后自动公开。 |
+| Tauri | [release-tauri.yml](../templates/workflows/release-tauri.yml) 校验 tag、注入版本并核对依赖后，矩阵使用 tauri-apps/tauri-action，releaseDraft: true，暂存安装包、签名和 latest.json。verify 核对平台覆盖并附加 SHA256SUMS，把已验证的下载目录交给共享发布脚本复核草稿摘要。 |
 | Electron builder | [release-electron.yml](../templates/workflows/release-electron.yml) 校验后按 OS 构建 artifacts，electron-builder --publish never；单一 publish 下载全部本轮 artifacts，在本地验证清单和 SHA-512、生成 SHA256SUMS，再上传至草稿，核对草稿附件集合和摘要后自动公开。 |
 | Electron Forge | 选择与安装用户匹配的 maker、publisher 和[更新协议](electron.md#选择打包和更新协议)。先核对每个架构的输出和签名，再对同一 release 的下载入口和已装客户端验收。 |
 | WPF | 在 `wpf-desktop` 查 Windows 构建、窗口 smoke、版本注入及发布模板。[WPF CI 与直接发布](https://github.com/rockbenben/aishort-skills/blob/main/skills/wpf-desktop/references/github-actions.md) |
@@ -53,7 +53,7 @@ macOS 更新需要应用签名及适用的公证；Windows 可用 Azure Artifact
 
 需要起草或审阅正文时，使用可用的 `release-notes` 技能并交付可粘贴的 Markdown。用户明确要求更新 GitHub Release 时，按目标 tag 写入并回读确认。CI 模板继续生成更新记录和下载说明。
 
-按目标 tag 和源码提交跟踪 workflow。公开后回读 Release，确认所选安装包和 feed 可匿名下载，核对版本、真实文件、签名与摘要。应用内更新从 N 安装版实测到 N+1，核对下载、验签、重启与数据保留。按 [报告指南](report-and-baseline.md#按任务交付) 记录托管运行与设备验收。多个应用共用发布仓时，由一个协调 workflow 汇总各应用文件，使用带应用前缀的 tag（如 `appA-v1.2.3`）及独立资产名称，从 tag 推导应用和版本。
+按目标 tag 和源码提交跟踪 workflow。通用发布脚本公开后按 tag 回读 Release ID、资产集合和摘要，并核对 Latest。交付验收再确认安装包和 feed 可下载，公开仓匿名验证，核对真实文件及签名。应用内更新从 N 安装版实测到 N+1，核对下载、验签、重启与数据保留。按 [报告指南](report-and-baseline.md#按任务交付) 记录托管运行与设备验收。多个应用共用发布仓时，由一个协调 workflow 汇总各应用文件，使用带应用前缀的 tag（如 `appA-v1.2.3`）及独立资产名称，从 tag 推导应用和版本。
 
 ## 适配既有分发
 

@@ -64,6 +64,7 @@ test('resolve, retry and publish use the event SHA, draft ID and current Latest'
   const draft = {id: 7, tag_name: tag, draft: true, prerelease: false, assets: []};
   let latest = null;
   let latestError = false;
+  let publicAssets;
   const writes = [];
   const server = http.createServer(async (req, res) => {
     let body;
@@ -78,7 +79,8 @@ test('resolve, retry and publish use the event SHA, draft ID and current Latest'
       writes.push(body);
       draft.draft = body.draft;
       if (body.make_latest === 'true') latest = draft.tag_name;
-    } else if (route === '/7' || (route === '/tags/' + draft.tag_name && !draft.draft)) body = draft;
+    } else if (route === '/7') body = draft;
+    else if (route === '/tags/' + draft.tag_name && !draft.draft) body = {...draft, assets: publicAssets ?? draft.assets};
     else status = 404;
     res.writeHead(status, {'Content-Type': 'application/json'}).end(JSON.stringify(body ?? {}));
   });
@@ -120,4 +122,10 @@ test('resolve, retry and publish use the event SHA, draft ID and current Latest'
   await run('release-state', ['publish'], {TAG: draft.tag_name});
   assert.equal(writes.at(-1).make_latest, 'false');
   assert.equal(latest, 'v2.0.0');
+  for (const assets of [[], [{name: 'app.zip', digest: 'sha256:replaced-after-publication'}]]) {
+    publicAssets = assets;
+    draft.draft = true;
+    await assert.rejects(run('release-state', ['publish', 'dist'], {TAG: draft.tag_name}), /Public release asset inventory or digests differ/);
+    assert.equal(draft.draft, false);
+  }
 });

@@ -66,6 +66,15 @@ async function main() {
   const advance = shouldAdvanceLatest(previous?.tag_name);
   verifyRemoteTag();
   await api('/' + RELEASE_ID, { body: { draft: false, make_latest: String(advance) } });
+  const published = await api('/tags/' + TAG);
+  if (published.id !== draft.id || published.tag_name !== TAG || published.draft !== false || published.prerelease !== draft.prerelease) {
+    throw new Error('Public release does not match the verified draft');
+  }
+  const draftDigests = new Map(draft.assets.map(asset => [asset.name, asset.digest]));
+  if (published.assets.length !== draftDigests.size ||
+      published.assets.some(asset => !draftDigests.has(asset.name) || draftDigests.get(asset.name) !== asset.digest)) {
+    throw new Error('Public release asset inventory or digests differ from the verified draft');
+  }
   const latest = await api('/latest', { optional: true });
   if ((latest?.tag_name ?? null) !== (advance ? TAG : previous?.tag_name ?? null)) {
     throw new Error('Unexpected Latest release after publication');

@@ -187,6 +187,7 @@ test('Tauri default workflow delegates complete feed and digest verification', (
   assert.match(step.run, /gh api.*release.json/);
   assert.match(step.run, /release-assets.mjs verify-draft/);
   assert.equal(tauri.jobs.verify.env.PLATFORMS.split(' ').length, 6);
+  assert.equal(tauri.jobs.verify.steps.at(-1).run, 'node .github/scripts/release-state.mjs publish dist');
 });
 
 test('desktop release jobs install with the tag version even when the source version is stale', () => {
