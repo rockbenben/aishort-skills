@@ -16,7 +16,16 @@ export function versionFromTag(tag, stack) {
   return tag.slice(1);
 }
 
-function checkWindowsInstaller(version, base, windows) {
+function expectedTauriInstallerLanguage() {
+  if (!fs.existsSync('.desktop-policy.json')) return 'English';
+  const policy = JSON.parse(fs.readFileSync('.desktop-policy.json', 'utf8').replace(/^\uFEFF/, ''));
+  const tauri = policy?.installerLanguage?.tauri;
+  if (tauri === undefined) return 'English';
+  if (typeof tauri !== 'string' || !tauri.trim()) throw new Error('Invalid installerLanguage.tauri in .desktop-policy.json');
+  return tauri;
+}
+
+function checkWindowsInstaller(version, base, windows, expectedLanguage = 'English') {
   // Platform configuration uses JSON Merge Patch. A null removes an inherited property.
   const merge = (original, patch) => {
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return patch;
@@ -29,6 +38,14 @@ function checkWindowsInstaller(version, base, windows) {
   };
   const { bundle = {} } = merge(base, windows);
   const targets = [bundle.targets ?? 'all'].flat();
+  if (targets.some(target => ['all', 'nsis'].includes(target))) {
+    const nsis = bundle.windows?.nsis;
+    const languages = nsis?.languages ?? ['English'];
+    const selector = nsis?.displayLanguageSelector ?? false;
+    if (!Array.isArray(languages) || languages.length !== 1 || languages[0] !== expectedLanguage || selector !== false) {
+      throw new Error(`Tauri NSIS requires languages: ["${expectedLanguage}"] and displayLanguageSelector: false`);
+    }
+  }
   if (!targets.some(target => ['all', 'msi'].includes(target))) return;
   const wixVersion = bundle.windows?.wix?.version ?? version.replace('-', '.');
   if (!/^\d+\.\d+\.\d+(?:\.\d+)?$/.test(wixVersion) ||
@@ -47,7 +64,7 @@ function prepareTauri(version) {
     }
     if (!platform || fs.existsSync(file)) configurations.set(platform, JSON.parse(fs.readFileSync(file, 'utf8')));
   }
-  checkWindowsInstaller(version, configurations.get(''), configurations.get('.windows') ?? {});
+  checkWindowsInstaller(version, configurations.get(''), configurations.get('.windows') ?? {}, expectedTauriInstallerLanguage());
   for (const [platform, config] of configurations) {
     if (platform && !Object.hasOwn(config, 'version')) continue;
     if (config.version === '../package.json' || config.version === version) continue;

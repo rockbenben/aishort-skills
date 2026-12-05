@@ -1,6 +1,6 @@
 # desktop-app-standard
 
-用于新建、维护和发布 Tauri/Electron 应用，也可静态审计 .NET 运行时与 SDK。按 [任务入口](SKILL.md#任务入口) 选择维护、升级、只读评估或发布流程。
+用于新建、维护和发布 Tauri/Electron 应用，也可做桌面整体验收（含 WPF）与 .NET 运行时/SDK 静态审计。按 [任务入口](SKILL.md#任务入口) 选择维护、升级、只读评估或发布流程。
 
 ## 安装
 

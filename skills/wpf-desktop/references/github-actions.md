@@ -13,9 +13,7 @@
 
 ## CI 决定版本
 
-需要 CI 定版时，用可信主分支 push 通过 test 后的计划 job 替换模板的手动 tag 入口。检出完整历史，从最近公开的稳定版开始，按 Conventional Commits 取最高升幅（破坏性变更、feat、fix / perf）；纯维护提交跳过发布。裸 tag 和其他草稿占用的号码要避开。计划输出稳定版本、tag 和已测试的提交 SHA。
-
-`build-release` 依赖计划结果并检出该 SHA。将模板的 TAG 改为计划输出，沿用[版本注入与产物回读](packaging-issues.md#版本号发出去还是上一版)。按稳定通道串行发布，在公开前复核候选与 SHA；重跑只补齐本次产物，保护已公开的版本。
+需要主分支推流自动定版时，按[可选的主分支定版](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-standard/references/release-flow.md#版本与重跑)在 `test` 之后接入计划 job；`build-release` 依赖计划输出、检出该 SHA 并把 `TAG` 改为计划 tag，沿用[版本注入与产物回读](packaging-issues.md#版本号发出去还是上一版)。按稳定通道串行发布，在公开前复核候选与 SHA；重跑只补齐本次产物，保护已公开的版本。
 
 ## 签名
 

@@ -5,7 +5,7 @@ description: >-
   用于桌面整体验收（含 WPF）和 .NET SDK／TFM 静态审计。
 
 metadata:
-  version: "0.9.58"
+  version: "0.9.59"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"
@@ -63,7 +63,7 @@ metadata:
 
 **操作范围。** 只读任务使用文件、上游元数据与已有运行证据。只报告或制定计划时，可在授权范围内做本地验证，保持源码与依赖原状。实施任务遵循[项目约束与默认策略](references/house-style.md#优先级)，包括局部修复在内的 Tauri／Electron 可写任务按[已采用的建议依赖](references/upgrade-dependencies.md#已采用的建议依赖必须升级)处理必要升级。推送 tag、触发公开 Release、配置 secrets 和提交 winget 按用户授权执行。
 
-**实施默认。** 新接窗口、原生命令、测试启动入口或分发流程时，直接采用对应的[通用方案](references/house-style.md#通用方案)，按应用的入口、路径和支持范围适配。已有等效实现沿用原接入。
+**实施默认。** 新接窗口、原生命令、用户配置读写、暂存文件清理、测试启动入口或分发流程时，直接采用对应的[通用方案](references/house-style.md#通用方案)，按应用的入口、路径和支持范围适配。已有等效实现沿用原接入。
 
 ## 桌面整体验收
 

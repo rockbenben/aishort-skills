@@ -213,3 +213,130 @@ test('content-sized WPF dialogs restore design limits and keep actions visible w
     assert.equal(result.status, 0, result.error?.message || result.stdout + result.stderr);
   } finally { fs.rmSync(root, {recursive: true, force: true}); }
 });
+
+test('WindowBounds clamps into multi-monitor work areas and preserves pre-maximize bounds across minimize', {
+  skip: process.platform !== 'win32', timeout: 90000,
+}, t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-bounds-'));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  fs.copyFileSync('skills/wpf-desktop/templates/WindowBounds.cs', path.join(root, 'WindowBounds.cs'));
+  fs.writeFileSync(path.join(root, 'Probe.csproj'), `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable></PropertyGroup></Project>`);
+  fs.writeFileSync(path.join(root, 'Program.cs'), `
+    using System;
+    using System.Windows;
+    using System.Windows.Threading;
+    using DesktopLayout;
+
+    class Probe {
+      static void Pump(Window w) => w.Dispatcher.Invoke(() => {}, DispatcherPriority.ApplicationIdle);
+
+      [STAThread] static void Main() {
+        var areas = new[] { new Rect(-1920, 0, 1920, 1040), new Rect(0, 0, 1920, 1040) };
+        var neg = WindowBounds.Clamp(new Rect(-1800, 120, 900, 700), areas, new Size(400, 300));
+        if (neg != new Rect(-1800, 120, 900, 700)) throw new Exception("Lost negative secondary monitor coords: " + neg);
+
+        var partial = WindowBounds.Clamp(new Rect(-2100, -50, 900, 700), areas, new Size(400, 300));
+        if (partial != new Rect(-1920, 0, 900, 700)) throw new Exception("Failed edge pull-in: " + partial);
+
+        var disconnected = WindowBounds.Clamp(new Rect(-4000, 100, 2400, 1500), new[] { areas[1] }, new Size(400, 300));
+        if (disconnected != new Rect(0, 0, 1920, 1040)) throw new Exception("Failed disconnected monitor fallback: " + disconnected);
+
+        var small = WindowBounds.Clamp(new Rect(50, 50, 800, 600), new[] { new Rect(0, 0, 640, 480) }, new Size(900, 700));
+        if (small != new Rect(0, 0, 640, 480)) throw new Exception("Failed small work area clamp: " + small);
+
+        SavedWindowBounds? persisted = null;
+        var w1 = new Window { MinWidth = 200, MinHeight = 150, ShowActivated = false, ShowInTaskbar = false };
+        WindowBounds.Track(w1, new SavedWindowBounds(120, 90, 480, 360, true), areas, b => persisted = b);
+        if (w1.Left != 120 || w1.Top != 90 || w1.Width != 480 || w1.Height != 360)
+          throw new Exception("Initial normal bounds were not applied");
+        w1.Show();
+        Pump(w1);
+        if (w1.WindowState != WindowState.Maximized) throw new Exception("Maximized state was not restored");
+        w1.WindowState = WindowState.Minimized;
+        Pump(w1);
+        w1.Close();
+        if (persisted is not SavedWindowBounds s1 || !s1.Maximized ||
+            Math.Abs(s1.Width - 480) > 1 || Math.Abs(s1.Height - 360) > 1)
+          throw new Exception("Lost normal bounds or Maximized flag on minimize close: " + persisted);
+
+        SavedWindowBounds? persisted2 = null;
+        var w2 = new Window { ShowActivated = false, ShowInTaskbar = false };
+        WindowBounds.Track(w2, s1, areas, b => persisted2 = b);
+        w2.Show();
+        Pump(w2);
+        w2.WindowState = WindowState.Normal;
+        Pump(w2);
+        w2.Left = 210; w2.Top = 140; w2.Width = 520; w2.Height = 380;
+        Pump(w2);
+        w2.Close();
+        if (persisted2 is not SavedWindowBounds s2 || s2.Maximized || s2.Left != 210 || s2.Top != 140 || s2.Width != 520 || s2.Height != 380)
+          throw new Exception("Normal bounds update failed: " + persisted2);
+      }
+    }`);
+  const result = spawnSync('dotnet', ['run', '-c', 'Release'], {cwd: root, encoding: 'utf8', timeout: 75000});
+  assert.equal(result.status, 0, result.error?.message || result.stdout + result.stderr);
+});
+
+test('EnableAntiFlash handles initial show, Hide reuse, re-show, and rapid hide before ContextIdle', {
+  skip: process.platform !== 'win32', timeout: 90000,
+}, t => {
+  const guide = fs.readFileSync('skills/wpf-desktop/references/window-lifecycle.md', 'utf8');
+  const blocks = [...guide.matchAll(/^```csharp\r?\n([\s\S]*?)^```/gm)].map(m => m[1]);
+  const antiFlash = blocks.find(b => b.includes('static void EnableAntiFlash('));
+  const cloakQuery = blocks.find(b => b.includes('DwmGetWindowAttribute('));
+  assert.ok(antiFlash && cloakQuery, 'EnableAntiFlash and DwmGetWindowAttribute snippets are required');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-antiflash-'));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  fs.writeFileSync(path.join(root, 'Probe.csproj'), `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF>
+    </PropertyGroup></Project>`);
+  fs.writeFileSync(path.join(root, 'Program.cs'), `
+    using System;
+    using System.Runtime.InteropServices;
+    using System.Windows;
+    using System.Windows.Interop;
+    using System.Windows.Threading;
+
+    class Probe {
+      ${antiFlash}
+      [DllImport("dwmapi.dll")]
+      static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int size);
+
+      static int Cloaked(Window w) {
+        var hwnd = new WindowInteropHelper(w).Handle;
+        if (hwnd == IntPtr.Zero) throw new Exception("No HWND");
+        int hr = DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, out int cloaked, sizeof(int));
+        if (hr != 0) throw new Exception("DwmGetWindowAttribute failed: " + hr);
+        return cloaked;
+      }
+
+      static void Pump(Window w) => w.Dispatcher.Invoke(() => {}, DispatcherPriority.ApplicationIdle);
+
+      [STAThread] static void Main() {
+        var w = new Window { Width = 200, Height = 120, Left = -32000, Top = -32000,
+          ShowActivated = false, ShowInTaskbar = false, WindowStyle = WindowStyle.ToolWindow };
+        EnableAntiFlash(w);
+        try {
+          w.Show();
+          Pump(w);
+          if (Cloaked(w) != 0) throw new Exception("Initial show stayed cloaked");
+          w.Hide();
+          Pump(w);
+          if (Cloaked(w) == 0) throw new Exception("Hide did not recloak window");
+          w.Show();
+          Pump(w);
+          if (Cloaked(w) != 0) throw new Exception("Re-show stayed cloaked");
+          w.Hide();
+          Pump(w);
+          w.Show();
+          w.Hide();
+          Pump(w);
+          if (Cloaked(w) == 0) throw new Exception("Rapid Show+Hide uncloaked a hidden window");
+        } finally { w.Close(); }
+      }
+    }`);
+  const result = spawnSync('dotnet', ['run', '-c', 'Release'], {cwd: root, encoding: 'utf8', timeout: 75000});
+  assert.equal(result.status, 0, result.error?.message || result.stdout + result.stderr);
+});

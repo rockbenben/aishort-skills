@@ -6,62 +6,43 @@
 
 检查窗口类的实际背景刷；如果已经是 `NULL_BRUSH`，不要继续用替换背景刷处理合成白帧。
 
-若确认是首帧合成白闪，可试在首帧就绪前 cloak，并同时验证激活、隐藏与再次显示：
+若确认是首帧合成白闪，可在首帧就绪前 cloak；通过 `Hide()` 复用的窗口，`SourceInitialized` 只触发一次，需要在隐藏时重新 cloak，并在重新显示时同时覆盖 `ContentRendered` 与 `ContextIdle` 兜底（且在回调内确认 `IsVisible`，避免刚 `Show()` 又 `Hide()` 时把已隐藏窗口摘掉 cloak）：
 
 ```csharp
 [DllImport("dwmapi.dll")]
 static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 const int DWMWA_CLOAK = 13, DWMWA_CLOAKED = 14;   // 值见官方 DWMWINDOWATTRIBUTE 枚举
 
-// 每个要防白闪的窗口调一次；hwnd 要等 SourceInitialized 之后才非零
-static void EnableAntiFlash(Window w)
+// 每个要防白闪的窗口调一次；同时覆盖首次开窗与 Hide() 复用。
+static void EnableAntiFlash(Window window)
 {
-    void Cloak(int on)
+    void SetCloak(int on)
     {
-        var hwnd = new WindowInteropHelper(w).Handle;
+        var hwnd = new WindowInteropHelper(window).Handle;
         if (hwnd != IntPtr.Zero) DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, ref on, sizeof(int));
     }
-    w.SourceInitialized += (_, _) => Cloak(1);
-    w.ContentRendered   += (_, _) => Cloak(0);
+    window.SourceInitialized += (_, _) => SetCloak(1);
+    window.ContentRendered += (_, _) => { if (window.IsVisible) SetCloak(0); };
+    window.IsVisibleChanged += (_, e) =>
+    {
+        if (e.NewValue is false) { SetCloak(1); return; } // 隐藏态不参与合成，为下次显示重设 cloak
+        // 兜底：若复用显示未再触发 ContentRendered，在 ContextIdle 摘掉 cloak；期间再次隐藏则保持 cloak。
+        window.Dispatcher.BeginInvoke(() => { if (window.IsVisible) SetCloak(0); }, DispatcherPriority.ContextIdle);
+    };
 }
 ```
 
-若已看见面板内容又看见底下的窗口，先查[透明度与失焦收起](#面板刚唤出就消失)。无边框透明窗口也可能发生这两种情况。
-
-## 面板刚唤出就消失
-
-在同一次唤出中按时间记录 `Show()`、`IsVisibleChanged`、`Deactivated` 和调用 `Hide()` 的位置，同时读取内容根元素的有效 `Opacity` 与当前前台 HWND。
-
-- 窗口一直可见，但内容透明度从 1 回到 0 时，查入场动画是否在 `Show()` 后才设置起点。即时面板可直接显示最终状态。若需保留渐入，在显示前设置起点，分别复验首次和再次显示。
-- 若记录到了 `Hide()`，沿触发它的失焦事件追查。已有前台切换保护的面板，应在 `Show()` 之前启用保护。处理排队的前台变更通知和结束保护时，用 `GetForegroundWindow()` 核对当前前台。复验面板能接收键盘输入，以及用户随即切换到其他应用时仍会按预期收起。
-
-## 改完第一次不闪了，托盘里第二次打开照旧闪
-
-上面那段代码有个前提：**它只对「每次用完就关、下次新建」的窗口成立**。设置窗口、管理器窗口都是这样，每开一次走一遍 `SourceInitialized`。
-
-若托盘窗口通过 `Hide()` 复用同一个 HWND，`SourceInitialized` 只触发一次。先采样确认再次显示时也露出了合成白帧，再调整 cloak 时机。
-
-补法是在窗口隐藏之后重新 cloak，为下一次显示备好。**这段接在上面 `EnableAntiFlash` 的函数体里**——`Cloak` 和 `w` 都是那个函数的局部，单独贴到别处编译不过：
-
-```csharp
-w.IsVisibleChanged += (_, e) =>
-{
-    if (e.NewValue is false) { Cloak(1); return; }   // 隐藏态不参与合成，此时 cloak 不可见
-    // 兜底：正常由 ContentRendered 摘掉；万一某次没触发，
-    // 卡在 cloak 里的窗口就是「点了托盘没反应」的隐形应用
-    w.Dispatcher.BeginInvoke(() => Cloak(0), DispatcherPriority.ContextIdle);
-};
-```
-
-那个兜底不是洁癖。cloak 的失败方向很不对称：没设上只是白闪照旧，回到修之前；设上没摘掉，应用就彻底隐形，用户只会以为程序坏了。`ContextIdle` 排在 `Render` 和 `Loaded` 之后，正常路径跑到它时 `ContentRendered` 早已摘干净，这一次就是空操作。
-
-验证要连着三态一起看，只测第一次会漏掉这个坑：首次显示 `cloaked=0` → 隐到托盘 `cloaked=1` → 再次显示 `cloaked=0`。读法用 `DWMWA_CLOAKED`（14），注意它的签名是 `out` 不是 `ref`：
+cloak 的失败方向很不对称：没设上只是白闪照旧，设上没摘掉则会变成隐形窗口；`ContextIdle` 排在 `Render` 和 `Loaded` 之后，正常路径由 `ContentRendered` 先摘干净。验证要连着三态与快速隐藏一起看：首次显示 `cloaked=0` → 隐到托盘 `cloaked=1` → 再次显示 `cloaked=0`。读法用 `DWMWA_CLOAKED`（14），注意它的签名是 `out` 不是 `ref`：
 
 ```csharp
 [DllImport("dwmapi.dll")]
 static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int size);
 DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, out int cloaked, sizeof(int));
 ```
+
+若已看见面板内容又看见底下的窗口，先查[透明度与失焦收起](#面板刚唤出就消失)。无边框透明窗口也可能发生这两种情况。
+
+## 面板刚唤出就消失
 
 ## 托盘图标不见了，快捷键仍能唤出窗口
 

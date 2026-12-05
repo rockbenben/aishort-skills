@@ -282,7 +282,7 @@ if (isTauri || hasElectron || dotnet) {
 }
 report.ciFindings.push(...policyNotes);
 report.ciFindings.push(...deliveryFindings(scan.files
-  .filter(file => /\.cs$|\.iss$|(?:release|publish)[^/]*\.(?:[cm]?js|ps1)$|(?:^|\/)package\.json$|electron-builder\.(?:json5?|ya?ml)$/.test(file))
+  .filter(file => /\.cs$|\.iss$|(?:release|publish)[^/]*\.(?:[cm]?js|ps1)$|(?:^|\/)package\.json$|electron-builder\.(?:json5?|ya?ml)$|(?:^|\/)(?:tauri(?:\.windows)?\.conf\.json5?|Tauri(?:\.windows)?\.toml)$/.test(file))
   .map(file => ({file, text: text(file) ?? ''})), language));
 
 // ---------------- Node toolchain pins ----------------
@@ -672,7 +672,8 @@ for (const f of [...report.ciFindings, ...report.frameworkFindings]) {
   const acc = acceptedRules.get(f.id);
   if (!acc) continue;
   if (f.id === 'installer-ui-language') {
-    const key = /\.iss$/i.test(f.file) ? 'innoMessagesFile' : 'electron';
+    const key = /\.iss$/i.test(f.file) ? 'innoMessagesFile'
+      : /(?:^|\/)(?:tauri|Tauri)(?:\.windows)?\.(?:conf\.|toml$)/.test(f.file) ? 'tauri' : 'electron';
     if (Object.hasOwn(declaredLanguage, key)) continue;
   }
   f.accepted = acc;

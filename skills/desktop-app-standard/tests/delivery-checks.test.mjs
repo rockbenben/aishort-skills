@@ -118,3 +118,40 @@ test('workflow checks catch incomplete archive and checksum rerun patterns', () 
   assert.ok(scan('sha256sum * > SHA256SUMS').includes('checksum-self-reference'));
   assert.equal(scan("find . -type f ! -name SHA256SUMS -print0 | xargs -0 sha256sum > SHA256SUMS").includes('checksum-self-reference'), false);
 });
+
+test('Tauri NSIS language checks support default English, platform overrides, policy and unverified formats', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tauri-lang-'));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const script = fileURLToPath(new URL('../scripts/delivery-checks.mjs', import.meta.url));
+  const base = path.join(root, 'tauri.conf.json');
+  const win = path.join(root, 'tauri.windows.conf.json');
+  const policy = path.join(root, '.desktop-policy.json');
+  const run = (...args) => spawnSync(process.execPath, [script, '--installer', ...args], {cwd: root, encoding: 'utf8'});
+
+  assert.deepEqual(ids('src-tauri/tauri.conf.json', JSON.stringify({bundle: {targets: ['nsis']}})), []);
+  assert.deepEqual(ids('src-tauri/tauri.conf.json', JSON.stringify({bundle: {windows: {nsis: {languages: ['English'], displayLanguageSelector: false}}}})), []);
+  assert.ok(ids('src-tauri/tauri.conf.json', JSON.stringify({bundle: {windows: {nsis: {languages: ['English', 'SimpChinese']}}}})).includes('installer-ui-language'));
+  assert.ok(ids('src-tauri/tauri.conf.json', JSON.stringify({bundle: {windows: {nsis: {displayLanguageSelector: true}}}})).includes('installer-ui-language'));
+  assert.deepEqual(deliveryFindings([
+    {file: 'src-tauri/tauri.conf.json', text: JSON.stringify({bundle: {windows: {nsis: {languages: ['SimpChinese'], displayLanguageSelector: true}}}})},
+    {file: 'src-tauri/tauri.windows.conf.json', text: JSON.stringify({bundle: {targets: ['msi']}})},
+  ]), []);
+  const overrideFindings = deliveryFindings([
+    {file: 'src-tauri/tauri.conf.json', text: JSON.stringify({bundle: {targets: ['nsis']}})},
+    {file: 'src-tauri/tauri.windows.conf.json', text: JSON.stringify({bundle: {windows: {nsis: {languages: ['SimpChinese']}}}})},
+  ]);
+  assert.deepEqual(overrideFindings.map(item => [item.id, item.file]), [['installer-ui-language', 'src-tauri/tauri.windows.conf.json']]);
+
+  const json5Notice = deliveryFindings([{file: 'src-tauri/tauri.conf.json5', text: '{ bundle: { windows: { nsis: { languages: ["English"] } } } }'}]);
+  assert.equal(json5Notice[0]?.id, 'installer-config-unverified');
+  assert.equal(json5Notice[0]?.severity, 'notice');
+
+  fs.writeFileSync(base, JSON.stringify({bundle: {targets: ['nsis']}}));
+  assert.equal(run(base).status, 0);
+  fs.writeFileSync(win, JSON.stringify({bundle: {windows: {nsis: {languages: ['SimpChinese']}}}}));
+  assert.equal(run(base).status, 1);
+  fs.writeFileSync(policy, JSON.stringify({installerLanguage: {tauri: 'SimpChinese'}}));
+  assert.equal(run(base).status, 0);
+  fs.writeFileSync(win, JSON.stringify({bundle: {windows: {nsis: {languages: ['SimpChinese'], displayLanguageSelector: true}}}}));
+  assert.equal(run(base).status, 1);
+});

@@ -31,7 +31,7 @@ Tauri 矩阵串行写入共享的 `latest.json`。优化时先量各目标和总
 - **Tauri** 使用基础 JSON 配置和 Windows、macOS、Linux 的平台 JSON 配置。新项目引用 `../package.json`；已有固定版本随 tag 注入，未声明版本的平台继续继承。JSON5、TOML、自定义路径或附加 CLI 配置需按实际入口适配脚本。各矩阵目标核对 Action 返回的应用版本。
 - **预发布** 接受 Tauri 的严格 SemVer 后缀，如 `v1.2.3-beta.1`。模板排除 `+build`。Windows x64 生成 MSI 时，检查合并后 WiX 版本的数值范围。带字母的 beta 可选择 NSIS，或配置符合升级顺序的数字 WiX 版本。Electron 模板仅接受稳定版；启用预发布须同步适配更新通道与清单。
 - **重跑与 Latest** 使用 [release-state.mjs](../scripts/release-state.mjs)。写入前检查远端 tag 的提交与公开状态；中断的草稿可重试，公开后的修复另发新版本。发布尚未公开且日志显示 runner 或测试出现偶发失败时，待原运行结束后用 `gh run rerun <run-id> --failed` 重跑失败作业及其依赖方，继续跟踪同一个 tag。重复失败则按日志排查原因。公开步骤按仓库共用的并发组排队，在组内重新读取当前 Latest 并按版本的三个数字比较。首个稳定版及更高稳定版提升为 Latest，维护线补发与预发布保留原指向。公开后回读验证。其他能改 Latest 的工作流应加入同组。[GitHub Actions 发布队列](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency)
-- **可选的主分支定版** 将 tag 入口替换为可信主分支测试成功后的版本计划。可用 Release Please 维护版本 PR 和变更记录；确定唯一创建并公开 Release 的步骤。自行计算版本时，从最近公开稳定版到已测试 SHA 分析 Conventional Commits，取最高升级级别，纯维护提交跳过。将候选版本和 SHA 传给各 job，创建 tag 后复核远端提交并按相同草稿策略发布。
+- **可选的主分支定版** 将 tag 入口替换为可信主分支测试成功后的版本计划。可用 Release Please 维护版本 PR 和变更记录；确定唯一创建并公开 Release 的步骤。自行计算版本时，检出完整历史，从最近公开稳定版到已测试 SHA 分析 Conventional Commits，取最高升级级别，纯维护提交跳过，并避开裸 tag 与草稿占用的版本。将候选版本和 SHA 传给各 job，创建 tag 后复核远端提交并按相同草稿策略发布。
 
 - 仓库已开启 immutable releases 时按 GitHub 的资产不可变限制及所用 Action 的支持情况适配。审批、provenance、SBOM、严格构建证据等按用户或仓库要求添加。
 
@@ -70,5 +70,3 @@ macOS 更新需要应用签名及适用的公证；Windows 可用 Azure Artifact
 逐平台直接上传时，完成文件和更新清单齐备后才允许消费 release。中央巡检应等待校验和及应用必需资产，不仅凭 draft:false 选取新版本。校验清单覆盖所有下载，重跑排除校验和文件自身，缺摘要或缺平台清单应失败。登记和生成清单在本地完成，公开 Release 和提交 PR 按用户授权执行。
 
 从 [winget-readiness.example.json](../templates/winget-readiness.example.json) 适配所选 tag 的完整必需文件集合，包含安装包、各架构 ZIP、更新清单和完成标记。中央巡检读取公开 Release API 后可运行 `node release-assets.mjs ready release.json readiness.json`，失败时保留原登记等待下轮，成功后再读取真实 URL/摘要并生成清单。它只做本地校验，不提交或联网；PackageIdentifier、InstallerType、Scope 和 ARP 仍由中央 registry 管理。
-
-自动更新能力要按包型验收。自定义下载器按进程架构选包，缓存包含架构和版本，下载完成并验 SHA256 后再解包、最后写完成标记；纯离线应用保持手动更新。安装器自动升级、便携包校验下载和离线手动更新使用各自的真实说明。

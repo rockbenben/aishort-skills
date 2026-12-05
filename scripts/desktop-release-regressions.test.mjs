@@ -6,6 +6,7 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import * as yaml from 'js-yaml';
+import {runTraps, defaultContext} from '../skills/desktop-app-standard/scripts/ci-traps.mjs';
 
 const workflow = yaml.load(fs.readFileSync('skills/wpf-desktop/templates/ci.yml', 'utf8'));
 
@@ -78,6 +79,7 @@ test('default desktop workflows publish automatically through gated release jobs
   assert.equal(release.steps[upload].with.draft, true);
   assert.equal(release.steps[upload].with.overwrite_files, false);
   assert.match(release.steps[upload + 1].run, /publish-release\.ps1 -Phase Publish/);
+  assert.deepEqual(runTraps([{file: '.github/workflows/ci.yml', text: fs.readFileSync('skills/wpf-desktop/templates/ci.yml', 'utf8')}], defaultContext()), []);
 });
 
 test('WPF build, package and publication reject the same malformed tags before touching assets', {
@@ -291,6 +293,17 @@ test('desktop release jobs install with the tag version even when the source ver
         }
       }
     }
+    write('src-tauri/tauri.windows.conf.json', {bundle: {targets: ['nsis'], windows: {nsis: {languages: ['SimpChinese']}}}});
+    const drifted = spawnSync(process.execPath, ['.github/scripts/release-version.mjs', 'apply', 'tauri'], {
+      cwd: root, encoding: 'utf8', env: {...process.env, APP_VERSION: '1.2.3'},
+    });
+    assert.notEqual(drifted.status, 0);
+    assert.match(drifted.stderr, /Tauri NSIS requires languages/);
+    write('.desktop-policy.json', {installerLanguage: {tauri: 'SimpChinese'}});
+    const matched = spawnSync(process.execPath, ['.github/scripts/release-version.mjs', 'apply', 'tauri'], {
+      cwd: root, encoding: 'utf8', env: {...process.env, APP_VERSION: '1.2.3'},
+    });
+    assert.equal(matched.status, 0, matched.stderr);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

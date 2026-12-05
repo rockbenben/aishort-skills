@@ -6,7 +6,7 @@
 
 ## 设置页与状态回读
 
-把 Windows 最近确认的模式、磁盘偏好和表单草稿分开。打开设置页、刷新及变更后的查询都应异步完成。同步系统 API 在后台执行，再由 Dispatcher 更新界面。有效回读只回填未编辑的字段。查询失败或返回未知时保留草稿与磁盘偏好。
+把 Windows 最近确认的模式、磁盘偏好和表单草稿分开。异步回读、草稿保留与乱序失效遵循[设置页草稿](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-style/references/forms.md#设置页)与[异步结果回写](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-style/references/content.md#异步结果回写)，同步系统 API 在后台执行后再由 Dispatcher 更新界面：
 
 | 当前状态 | 设置页和命令入口应允许的操作 |
 | --- | --- |
@@ -15,7 +15,7 @@
 | 已确认，表单与实际模式、已保存延迟一致 | 当前模式需要修复时才开放「修复」。普通自启修复走 `Plain`，管理员自启修复走 `Repair`。 |
 | 自启变更执行中或写入结果未确认 | 阻止重复写入，等待操作结束并重新回读。旧查询晚到时，只有仍对应当前操作的结果才能更新控件、状态文字或命令。 |
 
-按钮和直接调用的命令共用上述条件。查询与提交可以用递增序号区分先后，每次开始新查询或提交时使旧结果失效。普通设置的回填另见[设置回归](dev-switches.md#设置回归回填与保存)。
+按钮和直接调用的命令共用上述条件。普通设置的回填与保存见[设置回归](dev-switches.md#设置回归回填与保存)。
 
 ### 异步回读的隔离回归
 

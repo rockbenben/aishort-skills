@@ -366,4 +366,24 @@ test('a custom release uploader is delegated evidence requiring script inspectio
   assert.deepEqual(coverage.release, []);
   assert.deepEqual(coverage.delegated, ['release.yml']);
   assert.deepEqual(workflowCoverage([{file: 'ci.yml', text: text.replace('      contents: write', '      contents: read')}]).delegated, []);
+  const pwsh = 'on: push\njobs:\n  upload:\n    permissions:\n      contents: write\n    steps:\n      - run: ./tools/publish-release.ps1 -Phase Publish\n';
+  assert.deepEqual(workflowCoverage([{file: 'release.yml', text: pwsh}]).delegated, ['release.yml']);
+});
+
+test('WPF release workflow conventions pass CI traps, dotnet test gates and release-job winget dependencies', () => {
+  const wpfDraftAndPublish = [
+    'on:', '  push:', '    tags: ["v*"]',
+    'permissions:', '  contents: read',
+    'jobs:', '  test:', '    steps:', '      - run: dotnet test',
+    '  release:', '    needs: test', '    permissions:', '      contents: write',
+    '    steps:',
+    '      - uses: softprops/action-gh-release@v3', '        with:', '          draft: true',
+    '      - run: ./tools/publish-release.ps1 -Phase Publish',
+  ].join('\n');
+  assert.deepEqual(runTraps([{file: '.github/workflows/ci.yml', text: wpfDraftAndPublish}], defaultContext()), []);
+  assert.equal(scan("jobs:\n  release:\n    steps:\n      - run: gh api -X PATCH x -F draft=false\n  winget:\n    needs: release\n    steps:\n      - uses: vedantmgoyal9/winget-releaser@v2\n").includes('winget-before-publish'), false);
+  const dotnetTag = "on:\n  push:\n    tags: [v*]\npermissions:\n  contents: write\njobs:\n  build:\n    steps:\n      - run: dotnet test\n      - uses: softprops/action-gh-release@v3\n";
+  assert.equal(scan(dotnetTag).includes('release-without-test-gate'), false);
+  const dotnetBranch = "on:\n  push:\n    branches: [main]\njobs:\n  build:\n    steps:\n      - run: dotnet test\n  plan:\n    needs: build\n    steps: []\n  publish:\n    needs: plan\n    steps:\n      - uses: softprops/action-gh-release@v3\n";
+  assert.equal(scan(dotnetBranch).includes('release-trigger-missing'), false);
 });

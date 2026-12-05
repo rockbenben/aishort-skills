@@ -40,29 +40,34 @@ test('CLI reports WPF update caching and release source regressions alongside CI
   } finally { fs.rmSync(root, {recursive: true, force: true}); }
 });
 
-test('audit applies the declared Electron and Inno languages and reports drift', t => {
+test('audit applies the declared Tauri, Electron and Inno languages and reports drift', t => {
   const root = temp();
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));
   const messagesFile = 'resources\\ChineseSimplified.isl';
   const pkg = {build: {nsis: {installerLanguages: ['zh_CN'], displayLanguageSelector: false}}};
+  const tauri = {bundle: {targets: ['nsis'], windows: {nsis: {languages: ['SimpChinese'], displayLanguageSelector: false}}}};
   const inno = `[Setup]\nShowLanguageDialog=no\n[Languages]\nName: "zh"; MessagesFile: "${messagesFile}"\n`;
   write(root, 'package.json', pkg);
+  write(root, 'src-tauri/tauri.conf.json', tauri);
   write(root, 'app.iss', inno);
   const drift = () => {
     const result = run('audit.mjs', [root, '--ci-only', '--offline', '--json']);
     assert.equal(result.status, 2, result.stderr);
     return JSON.parse(result.stdout).ciFindings.filter(f => f.id === 'installer-ui-language' && !f.accepted).map(f => f.file).sort();
   };
-  assert.deepEqual(drift(), ['app.iss', 'package.json']);
-  write(root, '.desktop-policy.json', {installerLanguage: {electron: 'zh_CN', innoMessagesFile: messagesFile},
+  assert.deepEqual(drift(), ['app.iss', 'package.json', 'src-tauri/tauri.conf.json']);
+  write(root, '.desktop-policy.json', {installerLanguage: {tauri: 'SimpChinese', electron: 'zh_CN', innoMessagesFile: messagesFile},
     deviations: [{rule: 'installer-ui-language', reason: 'Legacy waiver', revisitWhen: 'Next release'}]});
   assert.deepEqual(drift(), []);
   pkg.build.nsis.installerLanguages = ['en_US'];
+  tauri.bundle.windows.nsis.languages = ['English'];
   write(root, 'package.json', pkg);
+  write(root, 'src-tauri/tauri.conf.json', tauri);
   write(root, 'app.iss', inno.replace(messagesFile, 'compiler:Default.isl'));
-  assert.deepEqual(drift(), ['app.iss', 'package.json']);
+  assert.deepEqual(drift(), ['app.iss', 'package.json', 'src-tauri/tauri.conf.json']);
   write(root, 'app.iss', inno);
-  write(root, '.desktop-policy.json', {installerLanguage: {electron: 'zh_CN'},
+  write(root, 'src-tauri/tauri.conf.json', tauri);
+  write(root, '.desktop-policy.json', {installerLanguage: {electron: 'zh_CN', innoMessagesFile: messagesFile},
     deviations: [{rule: 'installer-ui-language', reason: 'Legacy waiver', revisitWhen: 'Next release'}]});
   assert.deepEqual(drift(), ['package.json']);
 });

@@ -5,7 +5,7 @@ description: >-
   用于 WPF 原生实现与排障，包括窗口生命周期、多屏 DPI、登录自启、NuGet 和 .NET 10 LTS 发布。
 
 metadata:
-  version: "1.3.68"
+  version: "1.3.69"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
@@ -17,6 +17,7 @@ metadata:
       - github-actions.md
       - templates/app.manifest.xml
       - templates/DialogWorkArea.cs
+      - templates/WindowBounds.cs
       - templates/ShellFileTypeIcons.cs
       - templates/ci.yml
       - templates/setup-x64.isi
@@ -58,7 +59,9 @@ metadata:
 | 场景 | 默认实现 | 何时需要专项验证 |
 | --- | --- | --- |
 | 单实例应用启动 | 先分流隔离烟测，再在正式初始化前取得[单实例锁](references/window-lifecycle.md#双击-exe-之后忙碌光标长时间旋转)。普通重复启动复用已有转发入口。 | 转发或重启交接发生变化时，分别核对请求送达和接管结果。 |
-| 反复打开工具窗口 | 调用 `Close()` 后，下次打开时创建新实例。需要复用同一窗口时用 `Hide()`。托盘和快捷键共用打开入口，还原已最小化的实例。[窗口生命周期](references/window-lifecycle.md#di-容器里的窗口注册成单例关闭后第二次打开必崩) | 改变关闭、隐藏或退出策略时，走一次关闭、重开和真正退出。 |
+| 反复打开工具窗口 | 托盘、快捷键和重复启动共用 `ShowRequestedWindow` 入口：关闭后重开需新建实例，复用实例用 `Hide()`，最小化时按系统命令还原并激活；确认存在合成白帧时再接入 `EnableAntiFlash`。[窗口生命周期](references/window-lifecycle.md#di-容器里的窗口注册成单例关闭后第二次打开必崩) · [首帧与复用防白闪](references/window-lifecycle.md#窗口出现前白闪一下) | 改变关闭、隐藏、退出策略或防白闪时，走一次关闭／隐藏、最小化还原、快速隐藏与重开。 |
+| 记住窗口位置 | 复用 [WindowBounds.cs](templates/WindowBounds.cs) 跨 `Minimized` 保留普通边界与最大化标记，恢复时按有效工作区约束并保留副屏负数坐标。[窗口位置与多形态恢复](references/window-layout.md#窗口位置保存与多形态恢复) | 改变窗口持久化、多形态切换或 DPI 坐标换算时，在多屏和缩放下复验。 |
+| 全局热键与快捷键录制 | Win32 `RegisterHotKey` 传入 `MOD_NOREPEAT`；WPF 录制控件拦截 `PreviewKeyDown` 并处理 `Key.System`（取 `e.SystemKey`），由同一套已解析绑定驱动录制、命令与注册；冲突提示、取消和迁移沿用 `desktop-app-style`。[热键注册与录制](references/shell-input.md#全局热键与快捷键录制) | 改键或全局热键后端变化时，验证长按不连发、冲突提示、取消及重启保留。 |
 | 主题与布局 | 运行时换色引用语义画刷并使用 `DynamicResource`。可变长正文用有限宽度的列承载，操作区单独留位。[主题与控件](references/project-setup.md#界面主题与控件库) · [窗口布局](references/window-layout.md#德语界面上控件被挤没) | 自绘模板、原生标题栏或最小窗口约束变化时，复验受影响的主题或尺寸。 |
 | 多屏 DPI | 新项目复制 [DPI 清单](templates/app.manifest.xml) 为 `app.manifest`，已有清单合并 DPI 设置。内容定高的对话框可直接接入[工作区高度与滚动正文](references/window-layout.md#对话框在小屏上确定按钮跑到任务栏底下)。[项目接入](references/project-setup.md#按边界组织工程与测试) | 更改 DPI 感知模式、跨屏定位或像素与 DIP 换算时，在相应缩放组合复验。 |
 | 配置与设置回填 | 初始化与用户编辑分开，异步回读只更新所属字段。读取已有配置失败时，在公共写入入口保护原文件。[配置保护](references/data-settings.md#配置损坏后自动保存把原文件覆盖成默认配置) · [回填与保存](references/dev-switches.md#设置回归回填与保存) | 改变绑定、迁移或保存路径时，用含非默认值的隔离配置保存并重读。 |

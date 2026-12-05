@@ -20,6 +20,8 @@
 | 记住窗口位置 | 保存普通状态的边界和最大化标记。最小化时保留上一次可用状态，多种窗口形态各自保存。重启时按当前工作区约束普通边界，再应用最大化。 | 宿主坐标单位、可用显示器、首次位置和最小尺寸 |
 | 用户主动再次打开窗口 | 托盘、快捷键和重复启动共用显示入口。在对应文档或窗口范围内复用已有实例，隐藏时显示，最小化时按宿主原有状态还原，然后请求激活。 | 实例的作用范围、普通启动与后台启动的区别 |
 | 界面响应与资源释放 | 文件和网络 I/O 优先用异步接口。将会阻塞界面的同步调用或 CPU 密集工作交给宿主的后台执行机制。窗口或任务结束时，释放由它拥有的监听器、定时器、句柄和临时 URL。 | 宿主的后台执行方式、资源所有者、需要跨窗口继续的任务 |
+| 用户配置读写保护 | 读取失败或格式不受支持时保留原文件，不自动覆盖为默认配置。[读写保护规则](#用户配置的读取与写入) | 首次缺失与读取失败的区分、修复流程 |
+| 导出与剪贴板暂存 | 向外交付本地路径时写入自有暂存目录并按协议清理。[暂存文件规则](#导出与剪贴板临时文件) | 暂存目录、完成通知或保留期 |
 | 隔离测试启动 | 让会写库、迁移或备份的测试入口在打开存储前解析并检查专用档案。传参无效或解析到正式数据目录时终止测试启动。复用这一个入口做烟测和界面走查。 | 数据与备份的最终路径、单实例唤起及系统注册等副作用 |
 | 日常 CI | 按锁文件还原依赖，在同一源码提交运行项目检查、测试和构建。[CI 模板](../templates/workflows/ci.yml) | 目录、包管理器、项目命令 |
 | GitHub 发布 | 统一 tag 定版、发布队列、草稿校验、已公开版本保护、Latest 与资产摘要回读。按已承诺架构验证实际产物。[发布流程](release-flow.md) | 支持矩阵、资产名、签名状态、下载说明 |
@@ -49,7 +51,7 @@
 - 默认覆盖全部 6 个目标。runner 不可用（如私有仓库没有 arm runner）时用交叉编译或在 policy 中声明偏离，不静默缩减。
 - Linux 构建用 ubuntu-22.04（较旧 glibc，兼容面更广）；只有依赖要求时才升级。
 - 安装包是正式产物；portable 只是便利。updater 指向的必须是可被替换的安装产物。
-- **安装包界面语言。** 安装和卸载向导默认使用英文。用户或项目明确指定其他语言时，两个向导和自定义文案均遵循该约定。保留单一语言并关闭语言选择器。Tauri 在 `bundle.windows.nsis.languages` 指定打包器语言名（默认 `["English"]`），electron-builder 用 `nsis.installerLanguages`（默认 `["en_US"]`），两者都设 `displayLanguageSelector: false`。Electron 项目明确要求简体中文时，在应用根目录的 `.desktop-policy.json` 声明 `"installerLanguage": {"electron": "zh_CN"}`，配置检查和发布门禁均按该值核验。先确认安装器遇到已有安装时会显示向导还是直接升级。只需预览且启动可能触发升级或卸载时，在可还原的系统环境中打开实际产物，分别核对首次安装和已有安装的路径、自定义页面、按钮和提示。应用的临时数据目录无法隔离安装目录和注册表。系统和应用的界面语言可以独立切换。[Tauri 配置](https://v2.tauri.app/reference/config/#nsisconfig)、[electron-builder NSIS 配置](https://www.electron.build/docs/api/app-builder-lib.interface.nsisoptions/)
+- **安装包界面语言。** 安装和卸载向导默认使用英文。用户或项目明确指定其他语言时，两个向导和自定义文案均遵循该约定。保留单一语言并关闭语言选择器。Tauri 在 `bundle.windows.nsis.languages` 指定打包器语言名（默认 `["English"]`、`displayLanguageSelector` 默认 `false`，英文可省略），electron-builder 显式设置 `nsis.installerLanguages`（默认 `["en_US"]`）和 `displayLanguageSelector: false`，Inno Setup 配置见 `wpf-desktop`。明确指定其他语言时，在应用根目录的 `.desktop-policy.json` 声明 `installerLanguage`（`tauri`、`electron`、`innoMessagesFile` 对应各自目标语言，如 `{"electron": "zh_CN"}`），配置检查、工作流与审计均按该值核验。先确认安装器遇到已有安装时会显示向导还是直接升级。只需预览且启动可能触发升级或卸载时，在可还原的系统环境中打开实际产物，分别核对首次安装和已有安装的路径、自定义页面、按钮和提示。应用的临时数据目录无法隔离安装目录和注册表。系统和应用的界面语言可以独立切换。[Tauri 配置](https://v2.tauri.app/reference/config/#nsisconfig)、[electron-builder NSIS 配置](https://www.electron.build/docs/api/app-builder-lib.interface.nsisoptions/)
 - Electron Forge 与商店渠道按 [实际包型与更新协议](electron.md#选择打包和更新协议) 验收。
 
 ## 工具链

@@ -27,9 +27,7 @@ foreach (dynamic item in shell.NameSpace("shell:AppsFolder").Items())
 
 ## 右键菜单和外壳扩展项显示 Windows 默认白纸图标
 
-症状：应用各窗口在运行时任务栏显示正常、窗口左上角图标也对，但是在 Windows 资源管理器右键扩展菜单项（Shell Context Menu，如「加入暂存」）、发送到菜单（SendTo）、或者未固定的外部快捷方式上，却显示为 Windows 默认的通用白纸程序图标。
-
-Explorer 读取 EXE 的 Win32 PE 图标，XAML 窗口 Icon 不会补上该资源。配置及验证统一见[应用原生图标](project-setup.md#应用原生图标)，安装器图标见 [Inno 配置](project-setup.md#inno-setup-6-最佳实践配置要点)；同时核对 Shell 注册的实际图标路径。
+Explorer 读取 EXE 的 Win32 PE 图标，XAML 窗口 Icon 不会补上该资源。核对[应用原生图标](project-setup.md#应用原生图标)、[Inno 图标配置](project-setup.md#inno-setup-6-最佳实践配置要点)以及 Shell 注册的实际图标路径；任务栏、快捷方式与 `AppUserModelID` 排查见[Windows 安装版图标](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-standard/references/verification-performance.md#windows-安装版图标)。
 
 ## 提取文件原生图标卡死 UI 线程并泄漏 GDI 句柄
 
@@ -37,34 +35,22 @@ Explorer 读取 EXE 的 Win32 PE 图标，XAML 窗口 Icon 不会补上该资源
 
 UI 在绑定仍有效时应用结果，回退图留在显示层。更换数据源或主动刷新时，按[异步结果回写](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-style/references/content.md#异步结果回写)处理迟到的成功与失败。显示 EXE 内嵌图标、快捷方式自定义图标或缩略图时，应按实际条目及所需尺寸查询和缓存。
 
-## 全局热键长按疯狂连发与按键穿透（MOD_NOREPEAT 与按键录制盒）
+## 全局热键与快捷键录制
 
-症状：
-1. **长按连发**：用户按住全局热键（如 <kbd>Win</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd>）不松手时，系统按键重复触发，导致浮动小窗疯狂交替开闭闪烁，甚至热键中的字符键（如 S）被当作普通字符打入了当前活动的应用中。
-2. **手动输入体验差**：设置界面用普通的 `TextBox` 让用户手打快捷键字符串，极易因空格、大小写、键名拼写错误（如 `Ctrl` vs `Control`）导致静默注册失败。
+Win32 `RegisterHotKey` 默认在按住不放时持续投递 `WM_HOTKEY`，且普通 `TextBox` 容易因别名或键名拼写导致注册失败：
 
-根因：
-1. Win32 `RegisterHotKey` 默认在按键按住时持续发送 `WM_HOTKEY` 消息；
-2. 普通文本框无法感知原始 Virtual Key 与修饰键组合状态。
-
-改法：
-1. 注册 Win32 热键时加入 `MOD_NOREPEAT = 0x4000` 标志位，由 Windows 内核直接抑制长按重复触发：
+1. 注册 Win32 全局热键时加入 `MOD_NOREPEAT = 0x4000`，由系统抑制长按连发：
 
 ```csharp
 const uint MOD_NOREPEAT = 0x4000;
 RegisterHotKey(hwnd, id, modifiers | MOD_NOREPEAT, vk);
 ```
 
-2. 编写专用交互式录制控件 `HotkeyBox : Control`：通过 `PreviewKeyDown` 拦截原始 `KeyEventArgs` 并设 `e.Handled = true`；提取 `Keyboard.Modifiers` 并针对 `Key.System` 获取 `e.SystemKey`，支持按 <kbd>Esc</kbd> 取消录制、按 <kbd>Backspace</kbd>/<kbd>Delete</kbd> 清除，标准化序列化为统一格式（如 `Win+Alt+S`）。
+2. 专用录制控件 `HotkeyBox : Control` 通过 `PreviewKeyDown` 拦截原始 `KeyEventArgs` 并设 `e.Handled = true`；提取 `Keyboard.Modifiers` 并在 `e.Key == Key.System` 时读取 `e.SystemKey`，标准化序列化（如 `Win+Alt+S`）。
+3. 沿用应用现有的键名解析器，用同一份有效绑定驱动录制控件、命令与 Win32 注册；按键录制（忽略单独修饰键、录制中按 `Esc` 取消不关闭外层窗口、显式清除／解绑）、作用域冲突、注册失败回退和升级迁移统一遵循[自定义快捷键与录制](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-style/references/commands.md#应用菜单与右键菜单)。改了 Win32 注册时从正常入口确认改绑后只有目标命令收到热键。
 
 ## 启用全局监听后，前台程序收到的普通输入改变
 在另一个接收窗口分别关闭、开启监听，输入同一组未绑定按键，比较最终生成的字符。例如捷克键盘的死键组合应得到相同的 Š。涉及鼠标事件补发时，让用户在补发期间按右键或中键，核对接收窗口仍收到该次点击。明确绑定并应被消费的组合，另外验其约定行为。
-
-## 升级后已解绑的快捷键又出现，或改绑后仍触发旧动作
-
-沿用应用现有的键名解析器，用同一份有效绑定驱动录制控件、命令和 Win32 注册。`Control+K` 和 `Ctrl+K` 等项目支持的别名在同一作用域参加冲突检查。改绑先处理用户确认和注册结果，再更新持久化值；注册失败时按实际仍生效的绑定显示。字段缺失按旧版本迁移，显式解绑和自定义值应保留。
-
-若本次改了 Win32 注册，以正常入口确认改绑后只有目标命令收到热键。涉及配置迁移时，同时保存、重启并核对旧绑定。表单反馈和菜单提示可在这次操作中观察。[自定义快捷键](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-style/references/commands.md#应用菜单与右键菜单)
 
 ## 切换开机启动方式后，设置和系统实际状态不一致
 
