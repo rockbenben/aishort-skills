@@ -5,6 +5,71 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 
+test('WPF guide measures the initial content and restores a minimized tool window to its prior state', {
+  skip: process.platform !== 'win32', timeout: 90000,
+}, t => {
+  const guide = fs.readFileSync('skills/wpf-desktop/references/window-lifecycle.md', 'utf8');
+  const blocks = [...guide.matchAll(/^```csharp\r?\n([\s\S]*?)^```/gm)].map(match => match[1]);
+  const example = signature => {
+    const code = blocks.find(block => block.startsWith(signature));
+    assert.ok(code, signature);
+    return code;
+  };
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-tool-window-'));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  fs.writeFileSync(path.join(root, 'Probe.csproj'), `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF>
+    </PropertyGroup></Project>`);
+  fs.writeFileSync(path.join(root, 'Program.cs'), `
+    using System;
+    using System.Windows;
+    using System.Windows.Controls;
+    using System.Windows.Interop;
+    using System.Windows.Threading;
+
+    class MeasuredContent : Border {
+      public int Measures, Arranges;
+      protected override Size MeasureOverride(Size available) { Measures++; return base.MeasureOverride(available); }
+      protected override Size ArrangeOverride(Size final) { Arranges++; return base.ArrangeOverride(final); }
+    }
+    class Probe {
+      ${example('static void PrelayoutInitialContent(')}
+      ${example('private static void ShowRequestedWindow(')}
+      static void Pump(Window w) => w.Dispatcher.Invoke(() => {}, DispatcherPriority.ApplicationIdle);
+
+      [STAThread] static void Main() {
+        var content = new MeasuredContent();
+        var w = new Window { Content=content, Width=240, Height=160, Opacity=0,
+          ShowActivated=false, ShowInTaskbar=false, WindowStyle=WindowStyle.ToolWindow };
+        try {
+          PrelayoutInitialContent(w, new Size(double.PositiveInfinity, 100));
+          if (content.Measures != 0) throw new Exception("Invalid viewport reached layout");
+          PrelayoutInitialContent(w, new Size(200, 100));
+          if (content.Measures == 0 || content.Arranges == 0 || w.IsVisible || new WindowInteropHelper(w).Handle != 0)
+            throw new Exception("Expected content layout without opening the window");
+          w.Show();
+          Pump(w);
+          var measuresAfterShow = content.Measures;
+          PrelayoutInitialContent(w, new Size(20, 10));
+          if (content.Measures != measuresAfterShow) throw new Exception("Late prelayout changed a visible window");
+          foreach (var prior in new[] { WindowState.Normal, WindowState.Maximized }) {
+            w.WindowState = prior;
+            Pump(w);
+            w.WindowState = WindowState.Minimized;
+            Pump(w);
+            if (w.WindowState != WindowState.Minimized || !w.IsVisible)
+              throw new Exception("Fixture did not reach the visible, minimized state");
+            ShowRequestedWindow(w);
+            Pump(w);
+            if (!w.IsVisible || w.WindowState != prior) throw new Exception("Prior window state was lost: " + prior);
+          }
+        } finally { w.Close(); }
+      }
+    }`);
+  const result = spawnSync('dotnet', ['run', '-c', 'Release'], {cwd: root, encoding: 'utf8', timeout: 75000});
+  assert.equal(result.status, 0, result.error?.message || result.stdout + result.stderr);
+});
+
 test('portable WPF startup template passes isolated transaction and UAC regressions', {
   skip: process.platform !== 'win32', timeout: 120000,
 }, () => {

@@ -8,9 +8,9 @@
 
 压体积别往 `PublishTrimmed` 和 NativeAOT 上想，[微软官方文档](https://learn.microsoft.com/dotnet/core/deploying/trimming/incompatibilities)写得很直接：WPF 大量用反射，裁剪后几乎跑不起来，所以 .NET SDK 里 WPF 的裁剪支持是关闭状态。剩下的就只有 `EnableCompressionInSingleFile` 和 `PublishReadyToRun`，后者默认别开。
 
-压缩也有启动时解压成本，需一起测量包体积与启动时间。[官方说明](https://learn.microsoft.com/dotnet/core/deploying/single-file/overview#compress-assemblies-in-single-file-apps)。压缩可用范围按 [pubxml 配置](project-setup.md#发布四份-pubxmlx64--arm64--自包含--框架依赖csproj-一个发布属性都不放)执行。
+压缩可用范围按 [pubxml 配置](project-setup.md#发布四份-pubxmlx64--arm64--自包含--框架依赖csproj-一个发布属性都不放)执行。评估压缩时同时测量下载体积与运行时的解压开销。[单文件压缩](https://learn.microsoft.com/dotnet/core/deploying/single-file/overview#compress-assemblies-in-single-file-apps)
 
-比较 R2R 开关前后的产物大小与启动耗时，并分开测首次解包、冷启动和热启动；不要无条件丢弃第一次运行，它可能正是需要优化的用户场景。热启动对照先稳定缓存状态，冷启动则控制相同条件。
+用同一发布 profile 对照 R2R 开关前后的体积和启动记录。单文件发布时，把首次解包单列，按[共用性能记录](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-standard/references/verification-performance.md#性能测量约定)标明每组缓存条件。
 
 框架程序集已有预编译映像，额外收益取决于应用代码在启动路径中的占比。按各发布 profile 分别决定，只有收益足以抵消体积与构建成本时才启用；取舍说明留在项目配置附近。
 

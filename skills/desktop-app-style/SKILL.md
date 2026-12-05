@@ -4,7 +4,7 @@ description: >-
   Design, implement or review desktop UI for Electron, Tauri and WPF.
   适用于窗口布局、主题与控件、键盘交互、截图评审和实机界面验收。
 metadata:
-  version: "0.1.54"
+  version: "0.1.55"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-style
     files:

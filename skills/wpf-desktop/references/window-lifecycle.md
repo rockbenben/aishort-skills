@@ -70,30 +70,22 @@ DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, out int cloaked, sizeof(int));
 
 ## 第一次打开窗口要等一下，之后就很快
 
-分别测量首次布局和复用窗口的打开耗时。若控件模板、主题字典或可视树构造占主要成本，可在应用空闲时预布局；先确认它不会写配置、抢焦点或触发业务操作。
+按[性能测量约定](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-standard/references/verification-performance.md#性能测量约定)先确定瓶颈。若首次开窗主要耗在已经构造的正文视图布局上，可在用户打开前，用预计的客户区尺寸（DIP）预先布局这棵视图。初始 `Window.Visibility` 为 `Collapsed`，直接对窗口调用 `Measure` 和 `Arrange` 会跳过其子内容。
 
 ```csharp
-// 启动时窗口不显示的那条分支上排一个，ApplicationIdle 保证不和开机任务抢资源
-if (!_main.IsVisible)
-    Dispatcher.BeginInvoke(WarmMainWindow, DispatcherPriority.ApplicationIdle);
-
-void WarmMainWindow()
+static void PrelayoutInitialContent(Window window, Size viewport)
 {
-    // Window.Width/Height 的默认值是 NaN（没在 XAML 里写死尺寸、或用 SizeToContent 的窗口
-    // 就是这样），而 UIElement.Measure 明确拒绝 NaN 并抛 InvalidOperationException。
-    // 这段跑在每次启动的路径上，直接照抄进一个自适应尺寸的窗口就是启动即崩。
-    var w = double.IsNaN(_main.Width) ? _main.RestoreBounds.Width : _main.Width;
-    var h = double.IsNaN(_main.Height) ? _main.RestoreBounds.Height : _main.Height;
-    if (double.IsNaN(w) || w <= 0) w = _main.MinWidth > 0 ? _main.MinWidth : 800;
-    if (double.IsNaN(h) || h <= 0) h = _main.MinHeight > 0 ? _main.MinHeight : 600;
-    var size = new Size(w, h);
-    _main.Measure(size);
-    _main.Arrange(new Rect(new Point(), size));
-    _main.UpdateLayout();
+    if (window.IsVisible || window.Content is not FrameworkElement view ||
+        view.Visibility == Visibility.Collapsed ||
+        !double.IsFinite(viewport.Width) || viewport.Width <= 0 ||
+        !double.IsFinite(viewport.Height) || viewport.Height <= 0) return;
+
+    view.Measure(viewport);
+    view.Arrange(new Rect(viewport));
 }
 ```
 
-预布局不能保证消除首次 HWND/DWM 呈现成本。用实际开窗路径复测收益，避免为未测出的差异增加离屏渲染步骤。
+这个示例用于窗口直接持有且布局没有业务副作用的正文视图。若通过 Dispatcher 延后执行，回调只处理仍待首次显示的那一实例。`ApplicationIdle` 是调度优先级。比较时从实际唤出操作计到同一终点，并计入预布局对启动的影响。视图布局完成后仍有原生窗口创建和屏幕呈现的开销。[DispatcherPriority](https://learn.microsoft.com/en-us/dotnet/api/system.windows.threading.dispatcherpriority)
 
 ## 面板重复唤出时随条目数变慢
 
@@ -193,31 +185,17 @@ Dispatcher.ShutdownStarted += (s, e) =>
 
 ## 非模态窗口上的 IsCancel="True" 静默失效
 
-症状：在二级窗口（设置、操作历史、关于、预设等）里写了 `<Button Content="取消" IsCancel="True" />`，点击「取消」按钮窗口毫无反应，按键盘 <kbd>Esc</kbd> 窗口也不关闭。
-
-根因：WPF 的 `Button.IsCancel = true` 仅在**模态对话框（`ShowDialog()`）** 中会自动设置 `DialogResult = false` 并关闭窗口。在托盘小工具广泛使用的**非模态窗口（`Show()`）** 中，设置 `DialogResult` 会直接抛出 `InvalidOperationException`；WPF 在非模态下仅负责把 <kbd>Esc</kbd> 键转发给该按钮的 `Click` 事件。若按钮**没有显式绑定 `Click` 事件或 `Command`**，点击和 <kbd>Esc</kbd> 都会**静默失效（完全没有任何操作发生）**。
-
-改法：非模态窗口的取消/关闭按钮不能偷懒，必须显式挂载 `Click="OnCancel"`（后台调用 `Close()`）或绑定 Command：
+由 `ShowDialog()` 打开的窗口可用 `IsCancel="True"` 关闭并返回取消结果。由 `Show()` 打开的非模态窗口，在取消按钮上显式绑定关闭处理或既有的取消命令。例如，下列一次性窗口将编辑保存在独立草稿中，关闭窗口即丢弃草稿。
 
 ```xml
-<!-- 错误：非模态窗口下静默失效，关不掉窗口 -->
-<Button Content="取消" IsCancel="True" />
-
-<!-- 正确：显式绑定 Click 或 Command -->
-<Button Content="取消" IsCancel="True" Click="OnCancel" />
+<Button Content="取消" IsCancel="True" Click="OnCancel"/>
 ```
 
 ```csharp
-private void OnCancel(object sender, RoutedEventArgs e)
-{
-    // 若绑定的 ViewModel 支持未保存改动回滚，取消时需重新从磁盘加载配置
-    if (DataContext is SettingsViewModel vm)
-    {
-        vm.CancelCommand.Execute(null); // 内部执行 _settingsService.Load() 回滚内存改动
-    }
-    Close();
-}
+private void OnCancel(object sender, RoutedEventArgs e) => Close();
 ```
+
+窗口通过隐藏复用时，在同一取消入口丢弃本次草稿，再隐藏窗口。已即时生效的设置按产品约定保留。按 Esc 时优先让正在交互的输入法或子菜单处理本层操作。[WPF 关闭窗口](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/windows/how-to-close-window-dialog-box) · [设置草稿](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-style/references/forms.md#设置页)
 
 ## DI 容器里的窗口注册成单例，关闭后第二次打开必崩
 
@@ -226,26 +204,29 @@ private void OnCancel(object sender, RoutedEventArgs e)
 
 窗口关闭后，再次从 DI 容器解析 `AddSingleton<SettingsWindow>()` 仍会得到已关闭的实例。需要保留该实例时，拦截普通关闭操作并隐藏窗口，明确退出应用时再关闭。需要每次重新加载设置时，通过工厂或 transient 注册创建窗口。[WPF 窗口的关闭与隐藏](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/windows/how-to-close-window-dialog-box)
 
-同类窗口只允许打开一份时，托盘和快捷键共用一个入口。以下示例使用已有的 DI 容器：
+全应用只打开一份的非模态工具窗，可从托盘、快捷键和重复启动共用下面的入口。若每个文档各有一份，按所属文档查找实例。首次创建沿用现有工厂或 DI 容器。
 
 ```csharp
 private void OpenWindow<TWindow>() where TWindow : Window
 {
     if (_host is null) return;
-
-    // 1. 若当前已有活着并显示的实例，直接激活置顶，避免重复开窗
-    var existing = Application.Current.Windows.OfType<TWindow>().FirstOrDefault();
-    if (existing is not null)
-    {
-        if (!existing.IsVisible) existing.Show();
-        WindowEffects.BringToFront(existing);
-        return;
-    }
-
-    // 2. 没有活着的实例，通过 DI 解析新的 Transient 实例并打开
-    var window = _host.Services.GetRequiredService<TWindow>();
-    window.Show();
+    var window = Application.Current.Windows.OfType<TWindow>().FirstOrDefault()
+        ?? _host.Services.GetRequiredService<TWindow>();
+    ShowRequestedWindow(window);
 }
 ```
 
-主窗口和工具窗口都按实际关闭/隐藏策略选择生命周期，验证首次打开、关闭后重开及应用退出。
+```csharp
+private static void ShowRequestedWindow(Window window)
+{
+    if (!window.IsVisible) window.Show();
+    if (window.WindowState == WindowState.Minimized)
+        SystemCommands.RestoreWindow(window);
+    else if (!window.IsActive)
+        window.Activate();
+}
+```
+
+最小化窗口的 `IsVisible` 仍可为 true。系统还原命令沿用最小化前的普通或最大化状态。此入口用于用户主动唤出窗口。后台预加载沿用应用原有的非激活路径。若用户报告显示后无法输入，按[前台与焦点排查](#点了设置窗口偶尔没到最前面)核对实际键盘目标。[WPF 系统还原命令](https://learn.microsoft.com/en-us/dotnet/api/system.windows.systemcommands.restorewindow) · [WPF 激活请求](https://learn.microsoft.com/en-us/dotnet/api/system.windows.window.activate)
+
+修改唤出入口时，按支持的状态检查隐藏后显示、最小化后还原或关闭后新建。

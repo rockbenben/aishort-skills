@@ -92,10 +92,10 @@ private void RunSmoke()
 private static readonly Stopwatch _sw = Stopwatch.StartNew();
 private static readonly List<string> _log = new();
 private static void Mark(string what) => _log.Add($"{_sw.ElapsedMilliseconds,5}ms  {what}");
-// OnStartup 末尾：Dispatcher.BeginInvoke(new Action(Dump), DispatcherPriority.ApplicationIdle);
+// 在所测阶段的最后一个 Mark 之后写出本次记录。
 ```
 
-在每个阶段之间打点，退出时写文件。左边一列是**累计**值，所以每一阶段自身的耗时要用相邻两行相减——这一步别省，耗时大头往往就藏在两个看起来平平无奇的打点之间。
+在同一线程的串行阶段前后打点，用相邻累计值之差计算该阶段耗时。示例的列表只由 UI 线程写入。并行阶段可各自用同一单调时钟取开始和结束时间，再合并记录。这个秒表从初始化时起算。从进程创建开始计时可使用启动器的时间戳。将记录统一写出，避免把逐项日志 I/O 算进下一阶段。
 
 按耗时分布决定优化对象。首次库初始化的就绪与异常处理见[冷启动耗时排查](window-lifecycle.md#冷启动慢耗时却不在磁盘)。
 
