@@ -33,50 +33,9 @@ Explorer 读取 EXE 的 Win32 PE 图标，XAML 窗口 Icon 不会补上该资源
 
 ## 提取文件原生图标卡死 UI 线程并泄漏 GDI 句柄
 
-症状：文件列表或暂存架需要展示每个文件的 Windows 原生图标（真实关联的 Word、Excel、VS Code、PDF 等）。使用 Win32 `SHGetFileInfo(filePath, ...)` 提取图标时，遇到深层网络路径、离线 U 盘、只读受限或大文件时，UI 线程出现明显顿挫甚至数秒无响应；运行数天后程序更可能由于 GDI 句柄耗尽崩溃。
+列表只需显示按扩展名关联的小图标时，复制 [ShellFileTypeIcons.cs](../templates/ShellFileTypeIcons.cs)。在应用已初始化 COM 的后台 Shell 线程创建并复用实例，传入 `Path.GetExtension(path)`。模板按扩展名查询合成路径，成功后冻结位图、释放 `HICON` 并缓存。查询无结果时返回 `null`，下一次仍可重试。系统关联需要刷新时换用新的缓存实例。[SHGetFileInfoW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shgetfileinfow)
 
-根因：
-1. `SHGetFileInfo` 默认会尝试真实访问磁盘以获取属性，带来同步磁盘/网络 I/O 阻塞；
-2. 提取出来的 Win32 原生 `HICON`（句柄）通过 `Imaging.CreateBitmapSourceFromHIcon` 转换为 WPF 位图后，若未显式调用 `DestroyIcon`，会造成底层 GDI/USER 句柄泄漏（Windows 单进程上限为 10,000 个）。
-
-只需要扩展名对应的类型图标时，可采用合成路径并加上标志 `SHGFI_USEFILEATTRIBUTES` 配合 `FILE_ATTRIBUTE_NORMAL`。此标志让 Shell 按提供的文件属性查关联图标，目标文件可以不存在。若要显示 EXE 自带图标或快捷方式指定的图标，则按实际条目查询并区分缓存键。首次加载图标和 Shell 扩展仍可能耗时，在后台线程查询并缓存结果。在 `finally` 中销毁句柄并 `Freeze()` 缓存位图：
-
-```csharp
-[DllImport("shell32.dll", CharSet = CharSet.Auto)]
-static extern IntPtr SHGetFileInfo(string pszPath, uint dwFileAttributes, ref SHFILEINFO psfi, uint cbFileInfo, uint uFlags);
-
-[DllImport("user32.dll", SetLastError = true)]
-static extern bool DestroyIcon(IntPtr hIcon);
-
-const uint SHGFI_ICON = 0x000000100;
-const uint SHGFI_SMALLICON = 0x000000001;
-const uint SHGFI_USEFILEATTRIBUTES = 0x000000010;
-const uint FILE_ATTRIBUTE_NORMAL = 0x00000080;
-
-private static readonly ConcurrentDictionary<string, ImageSource> _cache = new(StringComparer.OrdinalIgnoreCase);
-
-public static ImageSource GetIconForExtension(string ext)
-{
-    if (string.IsNullOrWhiteSpace(ext)) ext = ".dat";
-    return _cache.GetOrAdd(ext, static extension =>
-    {
-        var shinfo = new SHFILEINFO();
-        IntPtr hImg = SHGetFileInfo("dummy" + extension, FILE_ATTRIBUTE_NORMAL, ref shinfo,
-            (uint)Marshal.SizeOf(shinfo), SHGFI_ICON | SHGFI_SMALLICON | SHGFI_USEFILEATTRIBUTES);
-        if (hImg == IntPtr.Zero || shinfo.hIcon == IntPtr.Zero) return FallbackIcon;
-        try
-        {
-            var bs = Imaging.CreateBitmapSourceFromHIcon(shinfo.hIcon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
-            bs.Freeze(); // 冻结位图以便安全跨线程共享
-            return bs;
-        }
-        finally
-        {
-            DestroyIcon(shinfo.hIcon); // 彻底杜绝 Win32 GDI 句柄泄漏
-        }
-    });
-}
-```
+UI 在绑定仍有效时应用结果，回退图留在显示层。更换数据源或主动刷新时，按[异步结果回写](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-style/references/content.md#异步结果回写)处理迟到的成功与失败。显示 EXE 内嵌图标、快捷方式自定义图标或缩略图时，应按实际条目及所需尺寸查询和缓存。
 
 ## 全局热键长按疯狂连发与按键穿透（MOD_NOREPEAT 与按键录制盒）
 

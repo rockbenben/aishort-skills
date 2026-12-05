@@ -6,36 +6,27 @@
 
 ## 扫用户目录，一处读不了就颗粒无收
 
-递归扫描遇到拒绝访问的目录时，不能让根目录级 `catch` 丢掉全部已采集结果。对允许部分结果的选择器，可使用以下选项并在最小失败范围处理错误；需要完整采集的审计则报告被跳过的范围。
-
-按功能选择 `EnumerationOptions`，例如跳过隐藏/系统目录和重解析点：
+只需列出可访问文件的选择器，可按产品范围显式选择跳过的属性。下面的 .NET 选项跳过隐藏项、系统项、重解析点和拒绝访问的项，避免沿联结重复遍历。
 
 ```csharp
-new EnumerationOptions {
+var options = new EnumerationOptions {
     RecurseSubdirectories = true,
-    IgnoreInaccessible = true,   // 读不了的跳过去接着走，而不是掀桌子
-    // 一旦设了这个属性，默认的 Hidden|System 就不再自动生效，要显式写全
+    IgnoreInaccessible = true,
     AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint,
-}
+};
 ```
 
-`ReparsePoint` 那一项顺带解决第二个问题：那个联结只是 `Programs` 的另一个名字，跟进去等于把整棵树数两遍。
-
-Shell 命名空间枚举也按条目隔离属性读取失败，保留其余结果。跟随重解析点时另行处理循环与重复，不把跳过目录误报为完整扫描。
+需要报告遗漏范围的清单或审计应逐目录枚举。使用 `RecurseSubdirectories = false` 和 `IgnoreInaccessible = false`，在每个目录实际迭代的循环外捕获访问或 I/O 异常，记录路径和原因，保留已取得的条目，继续处理其余目录。区分预先声明的排除项与范围内的读取失败；后一种情况标记结果不完整。产品确需跟随重解析点时，应检测循环与重复。Shell 命名空间的属性读取同样按条目处理。[EnumerationOptions.IgnoreInaccessible](https://learn.microsoft.com/en-us/dotnet/api/system.io.enumerationoptions.ignoreinaccessible)
 
 ## 托盘常驻应用的临时导出/物化文件长期堆积
 
-OLE `CF_HDROP` 拖出需要本地路径，内存或 Blob 内容必须先物化。托盘应用可能长期不退出，只在启动时清理会持续积累文件。
-
-- 按接收方的实际读取周期选择保留期，跟踪活动拖放，避免删除仍会被使用的文件；文件未锁定不等于已无人使用。
-- 在常驻任务与退出流程中清理已过期且归本应用管理的文件，隔离处理失败，不按固定时长套用所有产品。
-- 手动清理覆盖同一目录与规则，刷新实际剩余占用；仍在使用或清理失败的文件如实显示，不强制归零。
+用 OLE `CF_HDROP` 交付内存或 Blob 内容时，先物化为文件，再按[导出与剪贴板临时文件](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-standard/references/house-style.md#导出与剪贴板临时文件)管理路径。若数据对象通过 `IDataObjectAsyncCapability` 与目标协商了异步提取，`DoDragDrop` 返回时检查 `InOperation`，仍在传输则等 `EndOperation`。仅交付路径且没有接收方完成通知时，沿用约定保留期；一次打开文件未遇到共享冲突无法证明接收方已读完。[Shell 异步拖放](https://learn.microsoft.com/en-us/windows/win32/shell/datascenarios#dragging-and-dropping-shell-objects-asynchronously)
 
 ## 配置损坏后，自动保存把原文件覆盖成默认配置
 
-读取配置失败后用默认值继续展示界面，随后语言解析、迁移或控件初始化又触发公共保存入口，原始损坏文件就被默认配置覆盖了。只拦退出保存，或只跳过一次保存，都挡不住这些路径。
+WPF 设置绑定、语言解析、迁移和退出事件都可能触发保存。在共用保存入口执行[用户配置读写规则](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-standard/references/house-style.md#用户配置的读取与写入)。通过文件读取结果区分首次运行和读取错误；`File.Exists` 返回 false 也可能是访问失败。
 
-保留独立的「原配置未读成功」状态，在共同写入入口守住；不能用「当前模型存在」代表原文件可覆盖。备份成功也不等于可以自动重置。备份失败要报告实际错误，恢复写入应沿用产品明确的修复流程。测试用临时损坏文件走读取、初始化和公共保存链，断言原始字节未变，并覆盖备份失败。
+修改保存链时，用隔离配置分别走首次运行和损坏文件启动。前者应能保存，后者经过绑定初始化和退出后原始字节应保留。已有备份或修复功能时，覆盖其失败路径并检查显示的错误。[File.Exists](https://learn.microsoft.com/en-us/dotnet/api/system.io.file.exists)
 
 ## 替换配置或快捷方式时偶发拒绝访问
 

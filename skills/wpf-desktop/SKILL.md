@@ -5,7 +5,7 @@ description: >-
   用于 WPF 原生实现与排障，包括窗口生命周期、多屏 DPI、登录自启、NuGet 和 .NET 10 LTS 发布。
 
 metadata:
-  version: "1.3.65"
+  version: "1.3.66"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
@@ -17,6 +17,7 @@ metadata:
       - github-actions.md
       - templates/app.manifest.xml
       - templates/DialogWorkArea.cs
+      - templates/ShellFileTypeIcons.cs
       - templates/ci.yml
       - templates/setup-x64.isi
       - templates/per-user-uninstall.isi
@@ -61,6 +62,7 @@ metadata:
 | 主题与布局 | 运行时换色引用语义画刷并使用 `DynamicResource`。可变长正文用有限宽度的列承载，操作区单独留位。[主题与控件](references/project-setup.md#界面主题与控件库) · [窗口布局](references/window-layout.md#德语界面上控件被挤没) | 自绘模板、原生标题栏或最小窗口约束变化时，复验受影响的主题或尺寸。 |
 | 多屏 DPI | 新项目复制 [DPI 清单](templates/app.manifest.xml) 为 `app.manifest`，已有清单合并 DPI 设置。内容定高的对话框可直接接入[工作区高度与滚动正文](references/window-layout.md#对话框在小屏上确定按钮跑到任务栏底下)。[项目接入](references/project-setup.md#按边界组织工程与测试) | 更改 DPI 感知模式、跨屏定位或像素与 DIP 换算时，在相应缩放组合复验。 |
 | 配置与设置回填 | 初始化与用户编辑分开，异步回读只更新所属字段。读取已有配置失败时，在公共写入入口保护原文件。[配置保护](references/data-settings.md#配置损坏后自动保存把原文件覆盖成默认配置) · [回填与保存](references/dev-switches.md#设置回归回填与保存) | 改变绑定、迁移或保存路径时，用含非默认值的隔离配置保存并重读。 |
+| 文件列表的类型图标 | 需要按扩展名显示小图标时，在后台 Shell 线程复用 [ShellFileTypeIcons.cs](templates/ShellFileTypeIcons.cs)。[接入与缓存范围](references/shell-input.md#提取文件原生图标卡死-ui-线程并泄漏-gdi-句柄) | 改行绑定或刷新行为时覆盖乱序返回。显示指定 EXE、快捷方式图标或缩略图时按实际条目查询。 |
 | XAML 烟测 | 复用 [`--smoke` 入口](references/dev-switches.md#--smokeci-里防-xaml-错误带到发版)和[启动脚本](templates/test-release-smoke.ps1.txt)。应用提供窗口工厂、隔离数据路径和成功标记。 | 新增窗口时加入现有烟测。需要判断焦点、原生命中或实际上屏效果时，再走相应交互。 |
 
 ### 安装与分发
