@@ -239,7 +239,7 @@ test('Electron >= 42 runtime download: npm uses the installed Electron script; l
   assert.ok(scan(yml.replace('      - run: npm ci', '      - run: npm ci\n      - run: node node_modules/electron/not-install.js'), { electronMajor: 45 }).includes('electron-runtime-download'));
 });
 test('winget must follow publish; release:published is flagged (GITHUB_TOKEN does not trigger it)', () => {
-  const ok = "jobs:\n  publish:\n    steps:\n      - run: gh api -X PATCH x -F draft=false -f make_latest=true\n  winget:\n    needs: publish\n    steps:\n      - uses: vedantmgoyal9/winget-releaser@x\n";
+  const ok = "jobs:\n  publish:\n    steps:\n      - run: gh api -X PATCH repos/org/app/releases/123 -F draft=false -f make_latest=true\n  winget:\n    needs: publish\n    steps:\n      - uses: vedantmgoyal9/winget-releaser@x\n";
   assert.equal(scan(ok).includes('winget-before-publish'), false);
   const bad = "on:\n  release:\n    types: [published]\njobs:\n  w:\n    steps:\n      - run: komac update X --submit\n";
   const ids = scan(bad); assert.ok(ids.includes('winget-before-publish')); assert.ok(ids.includes('release-event-github-token'));
@@ -275,6 +275,104 @@ const warnsWinget = workflow => scan(workflow).includes('winget-before-publish')
 const publicationScript = command => wingetWorkflow('      - run: |\n          ' + command);
 const wingetSeverity = workflow => runTraps([{file: 'release.yml', text: workflow}], defaultContext())
   .find(f => f.id === 'winget-before-publish')?.severity;
+
+function shellAudit(run, shell = 'bash', submit = 'wingetcreate submit manifests', condition) {
+  const jobs = {
+    publish: {'runs-on': 'ubuntu-latest', steps: [{shell, run}]},
+    winget: {needs: 'publish', if: condition, 'runs-on': 'windows-latest', steps: [{shell, run: submit}]},
+  };
+  return wingetSeverity(JSON.stringify({on: 'workflow_dispatch', jobs}));
+}
+
+test('winget shell audit: skipped branches and early exits cannot prove publication', () => {
+  assert.equal(shellAudit('if false; then echo publishing; gh release create v1; fi'), 'P1');
+  assert.equal(shellAudit('if test -f skip; then exit 0; fi; gh release create v1'), 'notice');
+  assert.equal(shellAudit('exit 0 && gh release create v1'), 'notice');
+  assert.equal(shellAudit('if test -f tag; then gh release create v1; fi'), 'notice');
+  assert.equal(shellAudit('gh release create v1; if test -f skip; then exit 0; fi'), undefined);
+});
+
+test('winget shell audit: explicit errexit state governs earlier commands', () => {
+  assert.equal(shellAudit('set +e; gh release create v1; echo done'), 'notice');
+  assert.equal(shellAudit('set +e; set -e; gh release create v1; echo done'), undefined);
+  assert.equal(shellAudit('set +e; gh release create v1'), undefined);
+  assert.equal(shellAudit('gh release create v1; echo done', 'bash {0}'), 'notice');
+});
+
+test('winget shell audit: API publication requires a release write operation', () => {
+  const release = 'repos/owner/app/releases';
+  assert.equal(shellAudit('gh api --method GET ' + release + ' --field=draft=false'), 'P1');
+  assert.equal(shellAudit('gh api -X PATCH repos/owner/app/issues/123 -F draft=false'), 'P1');
+  assert.equal(shellAudit('gh api -X PATCH ' + release + '/123 -F draft=false'), undefined);
+  assert.equal(shellAudit('gh api -XPATCH "repos/$GITHUB_REPOSITORY/releases/$id" -Fdraft=false'), undefined);
+  assert.equal(shellAudit('gh api ' + release + ' -F draft=false -f tag_name=v1'), undefined);
+});
+
+test('winget shell audit: executable submissions survive wrappers and assignments', () => {
+  for (const [shell, script] of [['bash', 'exec wingetcreate submit manifests'],
+    ['bash', 'result=$(wingetcreate submit manifests)'],
+    ['bash', 'if test -d manifests; then wingetcreate submit manifests; fi'],
+    ['pwsh', '$result = wingetcreate submit manifests']]) {
+    assert.equal(shellAudit('echo ready', shell, script), 'P1', script);
+  }
+  for (const [shell, script] of [['bash', "result='$(wingetcreate submit manifests)'"],
+    ['pwsh', "$result = 'wingetcreate submit manifests'"]]) {
+    assert.equal(shellAudit('echo ready', shell, script), undefined);
+  }
+});
+
+test('winget shell audit: combined Bash redirection preserves native status', () => {
+  for (const redirect of ['&>publish.log', '&>>publish.log', '>publish.log 2>&1'])
+    assert.equal(shellAudit('gh release create v1 ' + redirect), undefined, redirect);
+  assert.equal(shellAudit('gh release create v1 &'), 'notice');
+});
+
+test('winget shell audit: pipefail follows runner defaults and set options', () => {
+  const pipeline = 'gh release create v1 | tee publish.log';
+  assert.equal(shellAudit(pipeline), undefined);
+  assert.equal(shellAudit(pipeline, 'sh'), 'notice');
+  assert.equal(shellAudit('set +o pipefail; ' + pipeline), 'notice');
+  assert.equal(shellAudit('set -o pipefail; ' + pipeline, 'bash {0}'), undefined);
+  assert.equal(shellAudit(pipeline + ' || echo failed'), 'notice');
+});
+
+test('winget shell audit: PowerShell logging preserves the native exit code', () => {
+  assert.equal(shellAudit('gh release create v1\nWrite-Host done', 'pwsh'), undefined);
+  assert.equal(shellAudit('gh release create v1\nWrite-Host done\nnode --version', 'pwsh'), 'notice');
+  assert.equal(shellAudit('gh release create v1\nWrite-Host $(node --version)', 'pwsh'), 'notice');
+});
+
+test('winget shell audit: boolean comparisons preserve success requirements', () => {
+  for (const condition of ['success() == true', 'true == success()', 'success() != false'])
+    assert.equal(shellAudit('gh release create v1', 'bash', undefined, condition), undefined, condition);
+  for (const condition of ['success() == false', '!(success() == true)', 'success() == true || inputs.force'])
+    assert.equal(shellAudit('gh release create v1', 'bash', undefined, condition), 'notice', condition);
+});
+
+test('winget publication evidence agrees with native Bash failure propagation', async t => {
+  const {spawnSync} = await import('node:child_process');
+  const {join} = await import('node:path');
+  const bash = process.platform === 'win32' ? join(process.env.ProgramFiles, 'Git/bin/bash.exe') : 'bash';
+  const stub = 'gh() { return 19; }\n';
+  const flags = ['--noprofile', '--norc', '-eo', 'pipefail', '-c'];
+  if (spawnSync(bash, [...flags, 'true']).error?.code === 'ENOENT') return t.skip('Bash is unavailable');
+  for (const script of [
+    'if false; then echo publishing; gh release create v1; fi',
+    'if true; then exit 0; fi; gh release create v1',
+    'set +e; gh release create v1; echo done',
+    'gh release create v1 &>/dev/null',
+    'gh release create v1 | cat',
+    'set +o pipefail; gh release create v1 | cat',
+    'exit 0 && gh release create v1',
+    'true && gh release create v1',
+    'export url=$(gh release create v1)',
+    'url=$(gh release create v1)',
+  ]) {
+    const run = spawnSync(bash, [...flags, stub + script], {encoding: 'utf8'});
+    assert.ok([0, 19].includes(run.status), run.error?.message ?? run.stderr);
+    assert.equal(shellAudit(script) === undefined, run.status === 19, script);
+  }
+});
 
 test('winget regression: export masks release command failure', () => {
   const command = 'url=$(gh release create v1 app.zip)';
@@ -563,7 +661,7 @@ test('WPF release workflow conventions pass CI traps, dotnet test gates and rele
     '      - run: ./tools/publish-release.ps1 -Phase Publish',
   ].join('\n');
   assert.deepEqual(runTraps([{file: '.github/workflows/ci.yml', text: wpfDraftAndPublish}], defaultContext()), []);
-  assert.equal(scan("jobs:\n  release:\n    steps:\n      - run: gh api -X PATCH x -F draft=false\n  winget:\n    needs: release\n    steps:\n      - uses: vedantmgoyal9/winget-releaser@v2\n").includes('winget-before-publish'), false);
+  assert.equal(scan("jobs:\n  release:\n    steps:\n      - run: gh api -X PATCH repos/org/app/releases/123 -F draft=false\n  winget:\n    needs: release\n    steps:\n      - uses: vedantmgoyal9/winget-releaser@v2\n").includes('winget-before-publish'), false);
   const dotnetTag = "on:\n  push:\n    tags: [v*]\npermissions:\n  contents: write\njobs:\n  build:\n    steps:\n      - run: dotnet test\n      - uses: softprops/action-gh-release@v3\n";
   assert.equal(scan(dotnetTag).includes('release-without-test-gate'), false);
   const dotnetBranch = "on:\n  push:\n    branches: [main]\njobs:\n  build:\n    steps:\n      - run: dotnet test\n  plan:\n    needs: build\n    steps: []\n  publish:\n    needs: plan\n    steps:\n      - uses: softprops/action-gh-release@v3\n";

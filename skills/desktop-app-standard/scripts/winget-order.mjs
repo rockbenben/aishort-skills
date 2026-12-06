@@ -1,5 +1,5 @@
 import {load} from './vendor/js-yaml.mjs';
-import {runPublication, submitsWinget} from './winget-commands.mjs';
+import {jobSubmission, runPublication} from './winget-commands.mjs';
 
 const wingetTool = /\b(?:wingetcreate|winget-releaser|komac)\b/i;
 
@@ -95,7 +95,14 @@ function guardsSuccess(condition, jobName) {
     }
     if (expression.startsWith('(') && outerEnd === expression.length - 1)
       return required(expression.slice(1, -1).trim());
-    if (/^success\s*\(\s*\)$/i.test(expression)) return true;
+    const success = /^success\s*\(\s*\)$/i;
+    if (success.test(expression)) return true;
+    const comparison = /^(.*?)\s*(==|!=)\s*(.*?)$/.exec(expression);
+    if (comparison) {
+      const [, left, operator, right] = comparison;
+      const literal = success.test(left) ? right : success.test(right) ? left : '';
+      if (literal.toLowerCase() === (operator === '==' ? 'true' : 'false')) return true;
+    }
     const match = /^(?:'success'\s*==\s*(.+)|(.+?)\s*==\s*'success')$/i.exec(expression);
     const dep = /^(?:needs\.([\w-]+)|needs\[\s*'([\w-]+)'\s*\])\.result$/i.exec(match?.[1] ?? match?.[2]);
     return !!dep && (dep[1] ?? dep[2]).toLowerCase() === jobName.toLowerCase();
@@ -142,15 +149,17 @@ export function wingetOrder(source, workflows) {
 
   let unresolved = null;
   for (const [name, job] of Object.entries(jobs)) {
-    if (!job?.steps?.some(step => submitsWinget(step, job, workflow))) continue;
+    const submission = jobSubmission(job, workflow);
+    if (submission === 'none') continue;
     const status = publication(workflow, resolveCall, job);
     if (status === 'public') continue;
     // Flow mappings and aliases may have no distinct job line. The detail always names the job.
     const headers = /^[\w-]+$/.test(name) ? [...source.matchAll(new RegExp(`^ +['"]?${name}['"]?:[ \\t]*$`, 'gm'))] : [];
     const line = headers.length === 1 ? source.slice(0, headers[0].index).split('\n').length : null;
-    if (status === 'none') return {line, detail: name + ' 的依赖链中未找到公开 Release 的步骤，提交时安装包可能仍不可用。',
+    if (status === 'none' && submission === 'submit') return {line, detail: name + ' 的依赖链中未找到公开 Release 的步骤，提交时安装包可能仍不可用。',
       fix: '让 winget job 依赖实际公开并核验 Release 的 job，再提交稳定版清单。'};
-    unresolved = {line, severity: 'notice', confidence: 'unknown', detail: name + ' 的依赖链包含未核验的发布条件或复用工作流。',
+    unresolved = {line, severity: 'notice', confidence: 'unknown', detail: submission === 'unknown'
+      ? name + ' 使用尚未解析的 shell，需确认提交命令及其发布依赖。' : name + ' 的依赖链包含未核验的发布条件或复用工作流。',
       fix: '检查依赖 job 的生效条件与复用工作流，确认提交清单前已公开安装包。'};
   }
   return unresolved;

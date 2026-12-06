@@ -1,22 +1,25 @@
+import {bashPublication, bashSubmits} from './winget-bash.mjs';
+
 // Inspect the command forms used by the release workflows without executing a shell.
 function dialect(shell, runner) {
   const program = String(shell ?? '').split(/\s/)[0].split(/[/\\]/).pop().replace(/\.exe$/i, '').toLowerCase();
   if (program === 'cmd') return 'cmd';
   if (['pwsh', 'powershell'].includes(program)) return 'pwsh';
+  if (program && !['bash', 'sh'].includes(program)) return 'other';
   return !program && /windows/i.test(runner) ? 'pwsh' : 'sh';
 }
 
-function runDialect(step, job, workflow) {
-  return dialect(step.shell ?? job.defaults?.run?.shell ?? workflow.defaults?.run?.shell, job['runs-on']);
+function runShell(step, job, workflow) {
+  return step.shell ?? job.defaults?.run?.shell ?? workflow.defaults?.run?.shell;
 }
 
-function commands(script, shell) {
+// Windows run steps use a separate command syntax from the Bash AST.
+function windowsCommands(script, shell) {
   if (typeof script !== 'string') return [];
   script = script.replace(/\r\n/g, '\n');
   const result = [];
-  const escape = {sh: '\\', pwsh: '`', cmd: '^'}[shell];
+  const escape = {pwsh: '`', cmd: '^'}[shell];
   let words = [], word = '', inWord = false, quote = '', start = 0, previous = '';
-  const captureQuotes = [];
   function finishWord() {
     if (inWord) words.push(word);
     word = ''; inWord = false;
@@ -29,24 +32,16 @@ function commands(script, shell) {
   }
   for (let i = 0; i < script.length; i++) {
     const ch = script[i], next = script[i + 1];
-    if (ch === escape && next && quote !== "'" && !(shell === 'cmd' && quote) &&
-        !(shell === 'sh' && quote && !/["\\$`\n]/.test(next))) {
+    if (ch === escape && next && quote !== "'" && !(shell === 'cmd' && quote)) {
       i++;
       if (next !== '\n') { word += next; inWord = true; }
       continue;
-    }
-    // Keep a Bash substitution inside its containing command, including nested separators.
-    if (shell === 'sh' && quote !== "'" && ch === '$' && next === '(') {
-      captureQuotes.push(quote); quote = ''; word += '$('; inWord = true; i++; continue;
-    }
-    if (captureQuotes.length && !quote && ch === ')') {
-      quote = captureQuotes.pop(); word += ch; continue;
     }
     if (ch === quote) { quote = ''; continue; }
     if (!quote && (ch === '"' || (ch === "'" && shell !== 'cmd'))) {
       quote = ch; inWord = true; continue;
     }
-    if (!quote && !captureQuotes.length) {
+    if (!quote) {
       if (shell !== 'cmd' && ch === '#' && !inWord) {
         const end = script.indexOf('\n', i);
         finish(i, '\n'); i = end < 0 ? script.length : end; start = i + 1; continue;
@@ -79,42 +74,53 @@ function ghPublication(args) {
   const api = subcommand === 'api';
   if (!api && !(subcommand === 'release' && ['create', 'edit'].includes(operation))) return 'none';
   let draft = api || operation === 'edit';
+  let endpoint, method, input;
   const values = api ? apiValues : releaseValues;
   for (let i = api ? 1 : 2; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--') break;
-    const [flag, inline] = arg.split(/=(.*)/s);
+    const attached = api && /^(-[XFf])([^=].*)$/s.exec(arg);
+    const [flag, inline] = attached ? attached.slice(1) : arg.split(/=(.*)/s);
     if (flag === '--help' || flag === '-h') return 'none';
     if (values.has(flag)) {
       const value = inline ?? args[++i];
       if (value === undefined) return 'none';
-      if (api && fieldFlags.has(flag) && value?.startsWith('draft=')) draft = value !== 'draft=false';
+      if (flag === '-X' || flag === '--method') method = value.toUpperCase();
+      if (flag === '--input') input = value;
+      if (api && fieldFlags.has(flag) && value?.startsWith('draft=')) draft = value !== 'draft=false' || ['-f', '--raw-field'].includes(flag);
     } else if (!api && (flag === '--draft' || (operation === 'create' && flag === '-d'))) {
       draft = inline !== 'false';
+    } else if (api && !arg.startsWith('-') && !endpoint) endpoint = arg;
+  }
+  if (api && !draft) {
+    // With --input fields go in the query string. GET fields are also query parameters.
+    if (input || !endpoint) return 'none';
+    const path = endpoint.replace(/^\//, '');
+    const release = /^repos\/(?:[^/?#]+\/[^/?#]+|\$GITHUB_REPOSITORY|\$\{GITHUB_REPOSITORY\}|\$env:GITHUB_REPOSITORY)\/releases(?:\/([^/?#]+))?$/.exec(path);
+    if (release) {
+      if (!release[1] && (method ?? 'POST') === 'POST') return 'public';
+      if (method === 'PATCH' && /^(?:\d+|\$\w+|\$\{\w+\})$/.test(release[1])) return 'public';
     }
+    return ['PATCH', 'POST'].includes(method ?? 'POST') && path.includes('$') ? 'unknown' : 'none';
   }
   return draft ? 'none' : 'public';
 }
 
-function executable(words, shell, raw) {
-  if (shell === 'pwsh' && words[0] === '&') return words.slice(1);
-  if (shell === 'pwsh' && /^['"]/.test(raw)) return [];
-  if (shell === 'sh') {
-    let i = 0;
-    while (/^[A-Za-z_]\w*=/.test(words[i])) i++;
-    if (i) return words.slice(i);
+function windowsExecutable(command, shell) {
+  let {words, raw} = command;
+  if (shell === 'pwsh') {
+    const assignment = /^\$[\w:]+\s*=\s*/.exec(raw);
+    if (assignment) {
+      raw = raw.slice(assignment[0].length);
+      words = windowsCommands(raw, shell)[0]?.words ?? [];
+    }
+    if (words[0] === '&') return words.slice(1);
+    if (/^['"]/.test(raw)) return [];
   }
   return words;
 }
 
-function publishes(command, shell) {
-  const {raw, words} = command;
-  const capture = shell === 'sh' && /^(?:(export|readonly|local|declare)\s+)?[A-Za-z_]\w*=(?:"\$\(([\s\S]*)\)"|\$\(([\s\S]*)\))$/.exec(raw);
-  if (capture && words.length === (capture[1] ? 2 : 1)) {
-    const inner = scriptPublication(capture[2] ?? capture[3], shell, true);
-    return capture[1] && inner === 'public' ? 'unknown' : inner;
-  }
-  const [program, ...args] = executable(words, shell, raw);
+function publishes([program, ...args]) {
   if (/^(?:gh|gh\.exe)$/i.test(program)) return ghPublication(args);
   if (/^node(?:\.exe)?$/i.test(program) && /(?:^|[/\\])release-state\.mjs$/i.test(args[0]) &&
       args[1] === 'publish') return 'public';
@@ -125,48 +131,59 @@ function publishes(command, shell) {
   return 'none';
 }
 
-function scriptPublication(script, shell, inCapture = false) {
+function windowsPublication(script, shell, builtin) {
+  const list = windowsCommands(script, shell);
+  // Literal Write-Host messages leave the runner's $LASTEXITCODE untouched.
+  let lastNative = list.length - 1;
+  if (shell === 'pwsh' && builtin) {
+    while (lastNative >= 0 && /^Write-Host(?:\s+(?:[\w.-]+|'[^']*'|"[^"$`]*"))*\s*$/i.test(list[lastNative].raw))
+      lastNative--;
+  }
   let result = 'none';
-  const list = commands(script, shell);
-  const last = list.length - 1;
-  // A successful final A && B chain requires both commands to have succeeded.
-  let tail = last;
+  let tail = lastNative;
   while (tail > 0 && list[tail].previous === '&&') tail--;
-  const requiredChain = tail < last && !['||', '|'].includes(list[tail].previous) &&
-    !['||', '|', '&', '&&'].includes(list[last].separator);
+  const requiredChain = tail < lastNative && !['||', '|'].includes(list[tail].previous);
   for (const [i, command] of list.entries()) {
-    const status = publishes(command, shell);
+    const status = publishes(windowsExecutable(command, shell));
     if (status === 'none') continue;
-    // Actions runs Bash steps with errexit. Substitutions and Windows shells can mask
-    // an earlier native failure when a later command supplies the exit status.
-    const standalone = (i === last || (shell === 'sh' && !inCapture)) &&
-      !['||', '&&', '|'].includes(command.previous) && !['||', '&&', '|', '&'].includes(command.separator);
-    if (status === 'public' && (standalone || (requiredChain && i >= tail))) return 'public';
+    const required = i === lastNative && !['||', '&&', '|'].includes(command.previous);
+    if (status === 'public' && !['||', '|', '&'].includes(list[lastNative]?.separator) &&
+        (required || (requiredChain && i >= tail && i <= lastNative))) return 'public';
     result = 'unknown';
   }
   return result;
 }
 
 export function runPublication(step, job, workflow) {
-  return scriptPublication(step.run, runDialect(step, job, workflow));
+  const configured = runShell(step, job, workflow);
+  const shell = dialect(configured, job['runs-on']);
+  if (shell === 'sh') return bashPublication(step.run, configured, publishes);
+  if (shell === 'other') return /\bgh\b.*\b(?:release|api)\b|release-state\.mjs|publish-release\.ps1/i.test(step.run) ? 'unknown' : 'none';
+  return windowsPublication(step.run, shell, !configured || /^(?:pwsh|powershell|cmd)$/i.test(configured));
 }
 
-function submits(command, shell) {
-  const [path, operation, ...args] = executable(command.words, shell, command.raw);
+function submits([path, operation, ...args]) {
   const tool = path?.split(/[/\\]/).pop().toLowerCase().replace(/\.exe$/, '');
   if (!['komac', 'wingetcreate'].includes(tool) || args.some(arg => ['-h', '--help', '--dry-run'].includes(arg))) return false;
   if (operation === 'submit') return true;
   return ['new', 'update'].includes(operation) && (args.includes('--submit') || args.includes('-s'));
 }
 
-export function submitsWinget(step, job, workflow) {
-  if (/\/winget-releaser@/i.test(step.uses)) return true;
-  if (/^nick-fields\/retry@/i.test(step.uses)) {
+export function jobSubmission(job, workflow) {
+  let status = 'none';
+  for (const step of job?.steps ?? []) {
+    if (/\/winget-releaser@/i.test(step.uses)) return 'submit';
+    const retry = /^nick-fields\/retry@/i.test(step.uses);
     const inputs = step.with ?? {};
-    const shell = dialect(inputs.shell, job['runs-on']);
-    return [inputs.command, inputs.on_retry_command, inputs.new_command_on_retry]
-      .some(script => commands(script, shell).some(command => submits(command, shell)));
+    const shell = dialect(retry ? inputs.shell : runShell(step, job, workflow), job['runs-on']);
+    const scripts = retry ? [inputs.command, inputs.on_retry_command, inputs.new_command_on_retry] : [step.run];
+    for (const script of scripts) {
+      if (typeof script !== 'string') continue;
+      if (shell === 'other') {
+        if (/\b(?:komac|wingetcreate)\b.*\bsubmit\b/i.test(script)) status = 'unknown';
+      } else if (shell === 'sh' ? bashSubmits(script, submits) :
+        windowsCommands(script, shell).some(command => submits(windowsExecutable(command, shell)))) return 'submit';
+    }
   }
-  const shell = runDialect(step, job, workflow);
-  return commands(step.run, shell).some(command => submits(command, shell));
+  return status;
 }
