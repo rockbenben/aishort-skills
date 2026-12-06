@@ -392,6 +392,41 @@ test('winget review: release API requests accept validated absolute URLs', () =>
   assert.equal(shellAudit('gh api -X PATCH ' + url.replace('api.github.com', 'api.github.com.example.org') + ' -F draft=false'), 'P1');
 });
 
+test('winget evidence boundary: conflicting helper definitions leave submission unresolved', () => {
+  const submit = 'deliver() { wingetcreate submit manifests; }; ';
+  const preview = 'deliver() { echo preview; }';
+  for (const script of [
+    submit + 'if [[ "$DRY_RUN" == 1 ]]; then ' + preview + '; fi; deliver',
+    submit + '(' + preview + '); deliver',
+    submit + 'dispatch() { deliver; }; dispatch; ' + preview,
+    'wingetcreate() { echo preview; }; unset -f wingetcreate; wingetcreate submit manifests',
+  ]) assert.equal(shellAudit('echo ready', 'bash', script), 'notice', script);
+  assert.equal(shellAudit('echo ready', 'bash', submit + preview + '; echo ready'), undefined);
+});
+
+test('winget evidence boundary: registered or exported submission helpers need review', () => {
+  const helper = 'deliver() { wingetcreate submit manifests; }; ';
+  for (const use of ['trap deliver EXIT; echo ready', "trap 'deliver manifests' EXIT",
+    "export -f deliver; bash -c 'deliver'"])
+    assert.equal(shellAudit('echo ready', 'bash', helper + use), 'notice', use);
+  assert.equal(shellAudit('echo ready', 'bash', helper + "trap 'echo cleaned' EXIT"), undefined);
+});
+
+test('winget evidence boundary: quoted separators preserve unsupported-shell submission hints', () => {
+  const update = 'wingetcreate update Demo.App -v 2 -u https://example.org/app.exe';
+  for (const args of [" --prtitle 'Release; update' --submit", ' --prtitle "Release; update" -s'])
+    assert.equal(shellAudit('echo ready', 'env bash {0}', update + args), 'notice');
+  assert.equal(shellAudit('echo ready', 'env bash {0}', update + '; echo --submit'), undefined);
+});
+
+test('winget evidence boundary: a dynamic API host does not disprove a release write', () => {
+  const endpoint = '"https://${API_HOST}/repos/org/app/releases/123"';
+  assert.equal(shellAudit('gh api -X PATCH ' + endpoint + ' -F draft=false'), 'notice');
+  assert.equal(shellAudit('gh api -X GET ' + endpoint + ' -F draft=false'), 'P1');
+  assert.equal(shellAudit('gh api -X PATCH ' + endpoint.replace('releases', 'issues') + ' -F draft=false'), 'P1');
+  assert.equal(shellAudit('gh api -X PATCH ' + endpoint.replace('${API_HOST}', 'api.github.com.fake') + ' -F draft=false'), 'P1');
+});
+
 test('winget publication evidence agrees with native Bash failure propagation', async t => {
   const {spawnSync} = await import('node:child_process');
   const {join} = await import('node:path');

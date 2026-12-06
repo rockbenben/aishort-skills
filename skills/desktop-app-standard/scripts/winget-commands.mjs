@@ -95,17 +95,26 @@ function ghPublication(args) {
   if (api && !draft) {
     // With --input fields go in the query string. GET fields are also query parameters.
     if (input || !endpoint) return 'none';
-    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(endpoint)) {
-      if (!URL.canParse(endpoint)) return 'none';
-      const url = new URL(endpoint);
-      if (url.origin !== 'https://api.github.com' || url.username || url.password) return 'none';
-      endpoint = url.pathname;
+    let dynamicHost = false;
+    const absolute = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)(.*)$/i.exec(endpoint);
+    if (absolute) {
+      const [, scheme, authority, rest] = absolute;
+      if (scheme.toLowerCase() !== 'https' || authority.includes('@')) return 'none';
+      dynamicHost = authority.includes('$');
+      if (dynamicHost) endpoint = rest;
+      else {
+        if (!URL.canParse(endpoint)) return 'none';
+        const url = new URL(endpoint);
+        if (url.origin !== 'https://api.github.com' || url.username || url.password) return 'none';
+        endpoint = url.pathname;
+      }
     }
     const path = endpoint.split(/[?#]/, 1)[0].replace(/^\//, '');
     const release = /^repos\/(?:[^/?#]+\/[^/?#]+|\$GITHUB_REPOSITORY|\$\{GITHUB_REPOSITORY\}|\$env:GITHUB_REPOSITORY)\/releases(?:\/([^/?#]+))?$/.exec(path);
     if (release) {
-      if (!release[1] && (method ?? 'POST') === 'POST') return 'public';
-      if (method === 'PATCH' && /^(?:\d+|\$\w+|\$\{\w+\})$/.test(release[1])) return 'public';
+      const create = !release[1] && (method ?? 'POST') === 'POST';
+      const edit = method === 'PATCH' && /^(?:\d+|\$\w+|\$\{\w+\})$/.test(release[1]);
+      if (create || edit) return dynamicHost ? 'unknown' : 'public';
     }
     return ['PATCH', 'POST'].includes(method ?? 'POST') && path.includes('$') ? 'unknown' : 'none';
   }
@@ -188,7 +197,9 @@ export function jobSubmission(job, workflow) {
     for (const script of scripts) {
       if (typeof script !== 'string') continue;
       if (shell === 'other') {
-        for (const [, tail] of script.matchAll(/\b(?:komac|wingetcreate)\b([^;\r\n]*)/gi)) {
+        // A quoted argument may contain semicolons. This is only a submission hint.
+        const hints = script.replace(/"(?:\\.|[^"\\\r\n])*"|'[^'\r\n]*'/g, arg => arg.replaceAll(';', ' '));
+        for (const [, tail] of hints.matchAll(/\b(?:komac|wingetcreate)\b([^;\r\n]*)/gi)) {
           const tokens = tail.match(/[\w.-]+/g) ?? [];
           if (tokens.includes('submit') || hasSubmitFlag(tokens)) status = 'unknown';
         }

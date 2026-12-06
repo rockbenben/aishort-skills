@@ -26,42 +26,70 @@ function literalCondition(clause) {
 }
 
 // Walk potentially executed commands, keeping quoted examples and untaken literal branches out.
-function any(node, predicate, onDefinition) {
-  if (!node) return false;
-  if (onDefinition && node.type === 'Function') {
-    onDefinition(node);
-    return false;
-  }
+function any(node, predicate, skipDefinitions = false) {
+  if (!node || (skipDefinitions && node.type === 'Function')) return false;
   if (predicate(node)) return true;
   if (node.type === 'If' && !node.elif.length) {
     const condition = literalCondition(node.clause);
-    if (condition !== undefined) return any(condition ? node.then : node.else, predicate, onDefinition);
+    if (condition !== undefined) return any(condition ? node.then : node.else, predicate, skipDefinitions);
   }
   let match = false;
-  forEachChild(node, child => { if (!match) match = any(child, predicate, onDefinition); });
+  forEachChild(node, child => { if (!match) match = any(child, predicate, skipDefinitions); });
   return match;
 }
 
 export function bashSubmission(script, submits) {
-  const functions = new Map(), visited = new Set(), pending = [parse(script)];
-  let indirect = false;
-  while (pending.length) {
-    const block = pending.pop();
-    if (visited.has(block)) continue;
-    visited.add(block);
-    const found = any(block, node => {
-      if (node.type !== 'Command') return false;
-      if (node.name?.value === 'eval' || node.name?.text.includes('$')) indirect = true;
-      const body = functions.get(node.name?.value);
-      if (!body) return submits(invocation(node));
-      pending.push(body);
-      return false;
-    }, fn => functions.set(fn.name.value, fn.body));
-    if (found) return 'submit';
+  const tree = parse(script);
+  const functions = new Map();
+  const topLevel = new Set(tree.commands.filter(s => !s.background).map(s => s.command));
+  let hasUnset = false;
+  any(tree, node => {
+    if (node.type === 'Function') {
+      const name = node.name.value;
+      if (!functions.has(name)) functions.set(name, []);
+      functions.get(name).push(node);
+    } else if (node.type === 'Command' && shellControl(node)[0] === 'unset') hasUnset = true;
+    return false;
+  });
+
+  // Follow plain calls first. For ambiguous bindings and callback references,
+  // only ask whether *some* referenced body contains a submit. Never run it.
+  const direct = [tree], possible = [];
+  let shadowedTool = false;
+  for (const pending of [direct, possible]) {
+    const seen = new Set();
+    while (pending.length) {
+      const block = pending.pop();
+      if (seen.has(block)) continue;
+      seen.add(block);
+      const found = any(block, node => {
+        if (node.type !== 'Command') return false;
+        const bindings = functions.get(node.name?.value);
+        if (submits(invocation(node))) {
+          if (!bindings) return true;
+          shadowedTool = true;
+        }
+        if (bindings) {
+          for (const fn of bindings) {
+            const plainCall = bindings.length === 1 && topLevel.has(fn) && fn.end <= node.pos && !hasUnset;
+            (plainCall ? pending : possible).push(fn.body);
+          }
+        }
+        const [control, ...args] = shellControl(node);
+        let references;
+        if (control === 'trap') references = args[0] === '--' ? args[1] : args[0];
+        if (control === 'export' && args.some(arg => /^-[a-zA-Z]*f/.test(arg))) references = args.join(' ');
+        const dynamic = control === 'eval' || node.name?.text.includes('$') || references?.includes('$');
+        const names = dynamic ? functions.keys() : references?.match(/[\w.-]+/g) ?? [];
+        for (const name of names) {
+          for (const fn of functions.get(name) ?? []) possible.push(fn.body);
+        }
+        return false;
+      }, true);
+      if (found) return pending === direct ? 'submit' : 'unknown';
+    }
   }
-  // A dynamic call may reach a declared helper. Do not infer which function ran.
-  if (indirect && [...functions.values()].some(body =>
-    any(body, node => node.type === 'Command' && submits(invocation(node))))) return 'unknown';
+  if (shadowedTool) return 'unknown';
   return 'none';
 }
 
