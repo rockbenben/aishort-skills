@@ -159,7 +159,7 @@ export function wingetOrder(source, workflows) {
     if (status === 'none' && submission === 'submit') return {line, detail: name + ' 的依赖链中未找到公开 Release 的步骤，提交时安装包可能仍不可用。',
       fix: '让 winget job 依赖实际公开并核验 Release 的 job，再提交稳定版清单。'};
     unresolved = {line, severity: 'notice', confidence: 'unknown', detail: submission === 'unknown'
-      ? name + ' 使用尚未解析的 shell，需确认提交命令及其发布依赖。' : name + ' 的依赖链包含未核验的发布条件或复用工作流。',
+      ? name + ' 的脚本可能提交清单，需确认实际命令及其发布依赖。' : name + ' 的依赖链包含未核验的发布条件或复用工作流。',
       fix: '检查依赖 job 的生效条件与复用工作流，确认提交清单前已公开安装包。'};
   }
   return unresolved;

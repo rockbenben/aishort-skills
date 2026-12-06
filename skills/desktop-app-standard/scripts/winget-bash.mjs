@@ -26,35 +26,63 @@ function literalCondition(clause) {
 }
 
 // Walk potentially executed commands, keeping quoted examples and untaken literal branches out.
-function any(node, predicate) {
+function any(node, predicate, onDefinition) {
   if (!node) return false;
+  if (onDefinition && node.type === 'Function') {
+    onDefinition(node);
+    return false;
+  }
   if (predicate(node)) return true;
   if (node.type === 'If' && !node.elif.length) {
     const condition = literalCondition(node.clause);
-    if (condition !== undefined) return any(condition ? node.then : node.else, predicate);
+    if (condition !== undefined) return any(condition ? node.then : node.else, predicate, onDefinition);
   }
   let match = false;
-  forEachChild(node, child => { if (!match) match = any(child, predicate); });
+  forEachChild(node, child => { if (!match) match = any(child, predicate, onDefinition); });
   return match;
 }
 
-export function bashSubmits(script, submits) {
-  return any(parse(script), node => node.type === 'Command' && submits(invocation(node)));
+export function bashSubmission(script, submits) {
+  const functions = new Map(), visited = new Set(), pending = [parse(script)];
+  let indirect = false;
+  while (pending.length) {
+    const block = pending.pop();
+    if (visited.has(block)) continue;
+    visited.add(block);
+    const found = any(block, node => {
+      if (node.type !== 'Command') return false;
+      if (node.name?.value === 'eval' || node.name?.text.includes('$')) indirect = true;
+      const body = functions.get(node.name?.value);
+      if (!body) return submits(invocation(node));
+      pending.push(body);
+      return false;
+    }, fn => functions.set(fn.name.value, fn.body));
+    if (found) return 'submit';
+  }
+  // A dynamic call may reach a declared helper. Do not infer which function ran.
+  if (indirect && [...functions.values()].some(body =>
+    any(body, node => node.type === 'Command' && submits(invocation(node))))) return 'unknown';
+  return 'none';
 }
 
+// Only these options have modelled effects. In particular, -n/noexec makes
+// subsequent text syntax-only. Unknown switches are a boundary for the proof.
 function setOptions(args, options) {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '--' || !/^[-+][a-zA-Z]+$/.test(arg)) break;
+    if (arg === '--' || arg === '{0}') break;
+    if (!/^[-+][euox]+$/.test(arg)) return false;
     const enabled = arg[0] === '-';
     for (const flag of arg.slice(1)) {
       if (flag === 'e') options.errexit = enabled;
       if (flag === 'o') {
         const option = args[++i];
         if (option === 'errexit' || option === 'pipefail') options[option] = enabled;
+        else return false;
       }
     }
   }
+  return true;
 }
 
 function captureScript(command) {
@@ -65,9 +93,20 @@ function captureScript(command) {
   if (parts?.length === 1 && parts[0].type === 'CommandExpansion') return parts[0].script;
 }
 
+function shellControl(node) {
+  if (node.type !== 'Command') return [];
+  const args = words(node);
+  let i = 0;
+  while (['builtin', 'command'].includes(args[i])) {
+    i++;
+    if (args[i] === '--') i++;
+  }
+  return args.slice(i);
+}
+
 function mayBypassLaterCommands(node) {
-  return any(node, n => n.type === 'Function' || (n.type === 'Command' &&
-    ['exit', 'return', 'exec', 'eval', '.', 'source', 'trap'].includes(n.name?.value)));
+  return any(node, n => n.type === 'Function' ||
+    ['exit', 'return', 'exec', 'eval', '.', 'source', 'trap'].includes(shellControl(n)[0]));
 }
 
 // A candidate found by tree traversal becomes public only when a successful step
@@ -89,11 +128,10 @@ export function bashPublication(script, shell, publish) {
           if (proves(cmd, local, final && i === node.commands.length - 1)) return true;
           // Paths which exit successfully here can skip every later command.
           if (mayBypassLaterCommands(cmd)) break;
-          if (cmd.type === 'Command' && cmd.name?.value === 'set') setOptions(words(cmd).slice(1), local);
-          else if (any(cmd, n => n.type === 'Command' && n.name?.value === 'set')) {
-            local.errexit = false;
-            local.pipefail = false;
-          }
+          const [name, ...args] = shellControl(cmd);
+          if (name === 'set') {
+            if (!setOptions(args, local)) return false;
+          } else if (any(cmd, n => shellControl(n)[0] === 'set')) return false;
         }
         return false;
       }
@@ -106,15 +144,16 @@ export function bashPublication(script, shell, publish) {
       case 'Pipeline': {
         if (node.prefixes.some(prefix => prefix.type === 'Negation') || !(final || options.errexit)) return false;
         const required = options.pipefail ? node.commands : node.commands.slice(-1);
-        return required.some(cmd => proves(cmd, {...options, errexit: false}, true));
+        return required.some(cmd => cmd.type === 'Command' && publish(invocation(cmd)) === 'public');
       }
       case 'AndOr': {
         if (!final || !node.operators.every(op => op === '&&')) return false;
-        const local = {...options, errexit: false};
+        // Bash suppresses errexit in tested compound commands, even across
+        // an inner set -e. Only use straightforward invocations as evidence here.
         for (const cmd of node.commands) {
-          if (proves(cmd, local, true)) return true;
-          if (mayBypassLaterCommands(cmd)) break;
-          if (any(cmd, n => n.type === 'Command' && n.name?.value === 'set')) local.pipefail = false;
+          if (cmd.type !== 'Command') return false;
+          if (publish(invocation(cmd)) === 'public') return true;
+          if (mayBypassLaterCommands(cmd) || shellControl(cmd)[0] === 'set') break;
         }
         return false;
       }
@@ -134,6 +173,6 @@ export function bashPublication(script, shell, publish) {
   // Explicit bash uses -eo pipefail. The implicit Unix shell and sh use -e.
   // A custom shell template supplies its own invocation flags.
   const options = {errexit: !shell || ['sh', 'bash'].includes(shell), pipefail: shell === 'bash'};
-  if (shell?.includes('{0}')) setOptions(shell.split(/\s+/).slice(1), options);
+  if (shell?.includes('{0}') && !setOptions(shell.split(/\s+/).slice(1), options)) return 'unknown';
   return proves(tree, options, true) ? 'public' : 'unknown';
 }

@@ -1,4 +1,4 @@
-import {bashPublication, bashSubmits} from './winget-bash.mjs';
+import {bashPublication, bashSubmission} from './winget-bash.mjs';
 
 // Inspect the command forms used by the release workflows without executing a shell.
 function dialect(shell, runner) {
@@ -95,7 +95,13 @@ function ghPublication(args) {
   if (api && !draft) {
     // With --input fields go in the query string. GET fields are also query parameters.
     if (input || !endpoint) return 'none';
-    const path = endpoint.replace(/^\//, '');
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(endpoint)) {
+      if (!URL.canParse(endpoint)) return 'none';
+      const url = new URL(endpoint);
+      if (url.origin !== 'https://api.github.com' || url.username || url.password) return 'none';
+      endpoint = url.pathname;
+    }
+    const path = endpoint.split(/[?#]/, 1)[0].replace(/^\//, '');
     const release = /^repos\/(?:[^/?#]+\/[^/?#]+|\$GITHUB_REPOSITORY|\$\{GITHUB_REPOSITORY\}|\$env:GITHUB_REPOSITORY)\/releases(?:\/([^/?#]+))?$/.exec(path);
     if (release) {
       if (!release[1] && (method ?? 'POST') === 'POST') return 'public';
@@ -147,7 +153,7 @@ function windowsPublication(script, shell, builtin) {
     const status = publishes(windowsExecutable(command, shell));
     if (status === 'none') continue;
     const required = i === lastNative && !['||', '&&', '|'].includes(command.previous);
-    if (status === 'public' && !['||', '|', '&'].includes(list[lastNative]?.separator) &&
+    if (status === 'public' && (shell !== 'pwsh' || builtin) && !['||', '|', '&'].includes(list[lastNative]?.separator) &&
         (required || (requiredChain && i >= tail && i <= lastNative))) return 'public';
     result = 'unknown';
   }
@@ -162,11 +168,13 @@ export function runPublication(step, job, workflow) {
   return windowsPublication(step.run, shell, !configured || /^(?:pwsh|powershell|cmd)$/i.test(configured));
 }
 
+const hasSubmitFlag = args => args.includes('--submit') || args.includes('-s');
+
 function submits([path, operation, ...args]) {
   const tool = path?.split(/[/\\]/).pop().toLowerCase().replace(/\.exe$/, '');
   if (!['komac', 'wingetcreate'].includes(tool) || args.some(arg => ['-h', '--help', '--dry-run'].includes(arg))) return false;
   if (operation === 'submit') return true;
-  return ['new', 'update'].includes(operation) && (args.includes('--submit') || args.includes('-s'));
+  return ['new', 'update'].includes(operation) && hasSubmitFlag(args);
 }
 
 export function jobSubmission(job, workflow) {
@@ -180,9 +188,15 @@ export function jobSubmission(job, workflow) {
     for (const script of scripts) {
       if (typeof script !== 'string') continue;
       if (shell === 'other') {
-        if (/\b(?:komac|wingetcreate)\b.*\bsubmit\b/i.test(script)) status = 'unknown';
-      } else if (shell === 'sh' ? bashSubmits(script, submits) :
-        windowsCommands(script, shell).some(command => submits(windowsExecutable(command, shell)))) return 'submit';
+        for (const [, tail] of script.matchAll(/\b(?:komac|wingetcreate)\b([^;\r\n]*)/gi)) {
+          const tokens = tail.match(/[\w.-]+/g) ?? [];
+          if (tokens.includes('submit') || hasSubmitFlag(tokens)) status = 'unknown';
+        }
+      } else if (shell === 'sh') {
+        const evidence = bashSubmission(script, submits);
+        if (evidence === 'submit') return evidence;
+        if (evidence === 'unknown') status = evidence;
+      } else if (windowsCommands(script, shell).some(command => submits(windowsExecutable(command, shell)))) return 'submit';
     }
   }
   return status;

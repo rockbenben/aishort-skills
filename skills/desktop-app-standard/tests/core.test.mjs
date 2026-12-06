@@ -349,6 +349,49 @@ test('winget shell audit: boolean comparisons preserve success requirements', ()
     assert.equal(shellAudit('gh release create v1', 'bash', undefined, condition), 'notice', condition);
 });
 
+test('winget review: wrapped shell controls can mask or skip publication', () => {
+  assert.equal(shellAudit('builtin set +o pipefail; gh release create v1 | cat'), 'notice');
+  assert.equal(shellAudit('if test -f SKIP; then command exit 0; fi; gh release create v1 | cat'), 'notice');
+});
+
+test('winget review: noexec is not evidence of publication', () => {
+  assert.equal(shellAudit('set -n; gh release create v1 | cat'), 'notice');
+  assert.equal(shellAudit('gh release create v1', 'bash -n {0}'), 'notice');
+  assert.equal(shellAudit('if test -f skip; then set -o noexec; fi; gh release create v1'), 'notice');
+});
+
+test('winget review: errexit within a tested command group cannot prove success', () => {
+  assert.equal(shellAudit('{ set -e; gh release create v1 | cat; echo done; } && echo ok'), 'notice');
+  assert.equal(shellAudit('true && gh release create v1'), undefined);
+});
+
+test('winget review: an unsupported shell can contain a short submission flag', () => {
+  const submit = 'wingetcreate update Demo.App -v 2.0 -u https://example.com/app.exe';
+  assert.equal(shellAudit('echo ready', 'env bash {0}', submit + ' -s'), 'notice');
+  assert.equal(shellAudit('echo ready', 'env bash {0}', submit), undefined);
+});
+
+test('winget review: custom PowerShell has no implicit native exit-code wrapper', () => {
+  assert.equal(shellAudit('$out = gh release create v1', 'pwsh -File {0}'), 'notice');
+  assert.equal(shellAudit('$out = gh release create v1', 'pwsh'), undefined);
+});
+
+test('winget review: defining a submission helper does not call it', () => {
+  const definition = 'submit_manifest() { wingetcreate submit "$@"; }; ';
+  assert.equal(shellAudit('echo ready', 'bash', definition + 'echo ready'), undefined);
+  assert.equal(shellAudit('echo ready', 'bash', definition + 'submit_manifest manifests'), 'P1');
+  assert.equal(shellAudit('echo ready', 'bash', definition + 'echo submit_manifest'), undefined);
+  assert.equal(shellAudit('echo ready', 'bash', definition + '"$handler" manifests'), 'notice');
+});
+
+test('winget review: release API requests accept validated absolute URLs', () => {
+  const url = 'https://api.github.com/repos/org/app/releases/123';
+  assert.equal(shellAudit('gh api -X PATCH ' + url + ' -F draft=false'), undefined);
+  assert.equal(shellAudit('gh api -X PATCH ' + url + '?x=1 -F draft=false'), undefined);
+  assert.equal(shellAudit('gh api -X GET ' + url + ' -F draft=false'), 'P1');
+  assert.equal(shellAudit('gh api -X PATCH ' + url.replace('api.github.com', 'api.github.com.example.org') + ' -F draft=false'), 'P1');
+});
+
 test('winget publication evidence agrees with native Bash failure propagation', async t => {
   const {spawnSync} = await import('node:child_process');
   const {join} = await import('node:path');
@@ -367,6 +410,10 @@ test('winget publication evidence agrees with native Bash failure propagation', 
     'true && gh release create v1',
     'export url=$(gh release create v1)',
     'url=$(gh release create v1)',
+    'builtin set +o pipefail; gh release create v1 | cat',
+    'if true; then command exit 0; fi; gh release create v1 | cat',
+    'set -n; gh release create v1 | cat',
+    '{ set -e; gh release create v1 | cat; echo done; } && echo ok',
   ]) {
     const run = spawnSync(bash, [...flags, stub + script], {encoding: 'utf8'});
     assert.ok([0, 19].includes(run.status), run.error?.message ?? run.stderr);
