@@ -99,10 +99,12 @@ function ghPublication(args) {
     const absolute = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)(.*)$/i.exec(endpoint);
     if (absolute) {
       const [, scheme, authority, rest] = absolute;
-      if (scheme.toLowerCase() !== 'https' || authority.includes('@')) return 'none';
+      if (scheme.toLowerCase() !== 'https') return 'none';
       dynamicHost = authority.includes('$');
-      if (dynamicHost) endpoint = rest;
-      else {
+      if (dynamicHost) {
+        if (authority.includes('@')) return 'none';
+        endpoint = rest;
+      } else {
         if (!URL.canParse(endpoint)) return 'none';
         const url = new URL(endpoint);
         if (url.origin !== 'https://api.github.com' || url.username || url.password) return 'none';

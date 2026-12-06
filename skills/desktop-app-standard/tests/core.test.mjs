@@ -392,6 +392,13 @@ test('winget review: release API requests accept validated absolute URLs', () =>
   assert.equal(shellAudit('gh api -X PATCH ' + url.replace('api.github.com', 'api.github.com.example.org') + ' -F draft=false'), 'P1');
 });
 
+test('winget release API accepts empty user information in a static URL', () => {
+  const publish = authority => shellAudit(`gh api -X PATCH https://${authority}/repos/org/app/releases/123 -F draft=false`);
+  assert.equal(publish('@api.github.com'), undefined);
+  assert.equal(publish('user@api.github.com'), 'P1');
+  assert.equal(publish('@example.org'), 'P1');
+});
+
 test('winget evidence boundary: conflicting helper definitions leave submission unresolved', () => {
   const submit = 'deliver() { wingetcreate submit manifests; }; ';
   const preview = 'deliver() { echo preview; }';
