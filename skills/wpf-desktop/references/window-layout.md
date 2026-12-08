@@ -90,6 +90,14 @@ WPF 与 WinForms 混用时，先确定谁拥有应用入口。WPF 入口沿用�
 
 还有一个反直觉的组合要避开。给带 `TextTrimming` 的 `TextBlock` 加 `MinWidth`，会让它的测量宽度超过所在单元格，负责截断的主体就从 TextBlock 变成父容器的裁剪。TextBlock 自己截断是从文本末尾切并补省略号，父容器裁剪只按流向切掉超出部分。左到右布局下切的是尾巴看不出问题，阿拉伯语这种右到左布局下切掉的是字符串开头，而且没有省略号。
 
+## 胶囊标签或圆角边框被拉成椭圆
+
+WPF 的 `Border.CornerRadius` 不会像 CSS 的 `border-radius: 999px` 那样按短边统一封顶。当圆角值超过宽高的一半时，WPF 会按 `Width / 2` 与 `Height / 2` 各自独立缩放水平和垂直圆角半径，把矩形标签或徽章拉成没有上下平直边的椭圆，首尾字符也会被圆弧挤压。
+
+- 做胶囊标签（pill / chip / badge）时，按单行控件实际高度的一半设置具体半径（例如约 `20 DIP` 高用 `CornerRadius="10"`，`30 DIP` 高用 `CornerRadius="15"`），并留足水平 `Padding` 让文字落在平直边内，保持 `2 × CornerRadius <= ActualHeight` 且 `ActualWidth > 2 × CornerRadius`；不要沿用 CSS 习惯写 `CornerRadius="999"` 等超大值。
+- 徽章与更高字号的标题并排放在 `WrapPanel` 或横向行内时，为 `Border` 及其内部 `TextBlock` 显式设置 `VerticalAlignment="Center"`（必要时加 `SnapsToDevicePixels="True"`），避免容器按同行最高元素拉高边框或让文字贴顶。
+- 可在 XAML 样式测试中同时断言源码不使用超大 `CornerRadius`（如 `>= 100`），并核对渲染后 `ActualWidth` / `ActualHeight` 与 `CornerRadius` 的比例及垂直居中，防止后续样式调整回退。
+
 ## 切了语言，日期还是英文格式
 
 先确认日期和数字应跟随界面语言还是系统区域。绑定未指定 `ConverterCulture` 时，WPF 按目标元素的 `Language` 转换，默认是 `en-US`。在窗口或页面根元素设置 `Language = XmlLanguage.GetLanguage(formatCulture.IetfLanguageTag)`，其中 `formatCulture` 取产品选定的区域。切换语言时按这项约定更新已打开与新开的窗口。用界面语言和系统区域不同的组合检查一项真实日期或数字。[WPF 绑定的转换区域](https://learn.microsoft.com/dotnet/api/system.windows.data.binding.converterculture)

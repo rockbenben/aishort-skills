@@ -5,7 +5,7 @@ description: >-
   用于 WPF 原生实现与排障，包括窗口生命周期、多屏 DPI、登录自启、NuGet 和 .NET 10 LTS 发布。
 
 metadata:
-  version: "1.3.72"
+  version: "1.3.73"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
@@ -62,7 +62,7 @@ metadata:
 | 反复打开工具窗口 | 托盘、快捷键和重复启动共用 `ShowRequestedWindow` 入口：关闭后重开需新建实例，复用实例用 `Hide()`，最小化时按系统命令还原并激活；确认存在合成白帧时再接入 `EnableAntiFlash`。[窗口生命周期](references/window-lifecycle.md#di-容器里的窗口注册成单例关闭后第二次打开必崩) · [首帧与复用防白闪](references/window-lifecycle.md#窗口出现前白闪一下) | 改变关闭、隐藏、退出策略或防白闪时，走一次关闭／隐藏、最小化还原、快速隐藏与重开。 |
 | 记住窗口位置 | 复用 [WindowBounds.cs](templates/WindowBounds.cs) 跨 `Minimized` 保留普通边界与最大化标记，恢复时按有效工作区约束并保留副屏负数坐标。[窗口位置与多形态恢复](references/window-layout.md#窗口位置保存与多形态恢复) | 改变窗口持久化、多形态切换或 DPI 坐标换算时，在多屏和缩放下复验。 |
 | 全局热键与快捷键录制 | Win32 `RegisterHotKey` 传入 `MOD_NOREPEAT`；WPF 录制控件拦截 `PreviewKeyDown` 并处理 `Key.System`（取 `e.SystemKey`），由同一套已解析绑定驱动录制、命令与注册；冲突提示、取消和迁移沿用 `desktop-app-style`。[热键注册与录制](references/shell-input.md#全局热键与快捷键录制) | 改键或全局热键后端变化时，验证长按不连发、冲突提示、取消及重启保留。 |
-| 主题与布局 | 运行时换色引用语义画刷并使用 `DynamicResource`。可变长正文用有限宽度的列承载，操作区单独留位。[主题与控件](references/project-setup.md#界面主题与控件库) · [窗口布局](references/window-layout.md#德语界面上控件被挤没) | 自绘模板、原生标题栏或最小窗口约束变化时，复验受影响的主题或尺寸。 |
+| 主题与布局 | 运行时换色引用语义画刷并使用 `DynamicResource`。可变长正文用有限宽度的列承载，操作区单独留位。胶囊或徽章按单行高度一半设具体 `CornerRadius`（不用 `999` 等超大值），行内标签显式设 `VerticalAlignment="Center"`。[主题与控件](references/project-setup.md#界面主题与控件库) · [窗口布局](references/window-layout.md#德语界面上控件被挤没) · [胶囊圆角](references/window-layout.md#胶囊标签或圆角边框被拉成椭圆) | 自绘模板、胶囊样式、原生标题栏或最小窗口约束变化时，复验受影响的主题或尺寸。 |
 | 多屏 DPI | 新项目复制 [DPI 清单](templates/app.manifest.xml) 为 `app.manifest`，已有清单合并 DPI 设置。内容定高的对话框可直接接入[工作区高度与滚动正文](references/window-layout.md#对话框在小屏上确定按钮跑到任务栏底下)。[项目接入](references/project-setup.md#按边界组织工程与测试) | 更改 DPI 感知模式、跨屏定位或像素与 DIP 换算时，在相应缩放组合复验。 |
 | 配置与设置回填 | 初始化与用户编辑分开，异步回读只更新所属字段。读取已有配置失败时，在公共写入入口保护原文件。[配置保护](references/data-settings.md#配置损坏后自动保存把原文件覆盖成默认配置) · [回填与保存](references/dev-switches.md#设置回归回填与保存) | 改变绑定、迁移或保存路径时，用含非默认值的隔离配置保存并重读。 |
 | 文件列表的类型图标 | 需要按扩展名显示小图标时，在后台 Shell 线程复用 [ShellFileTypeIcons.cs](templates/ShellFileTypeIcons.cs)。[接入与缓存范围](references/shell-input.md#提取文件原生图标卡死-ui-线程并泄漏-gdi-句柄) | 改行绑定或刷新行为时覆盖乱序返回。显示指定 EXE、快捷方式图标或缩略图时按实际条目查询。 |
@@ -96,7 +96,7 @@ metadata:
 | --- | --- |
 | 首开白闪、冷启动慢、窗口重开失效、托盘图标消失或焦点异常 | [启动、窗口与托盘生命周期](references/window-lifecycle.md) |
 | 面板反复唤出时随条目数变慢，或显示后马上消失 | [检查列表布局](references/window-lifecycle.md#面板重复唤出时随条目数变慢) · [检查透明度与失焦收起](references/window-lifecycle.md#面板刚唤出就消失) |
-| 跨屏坐标、小屏对话框、标题栏命中、系统贴靠、主题或长译文错位 | [窗口布局、DPI 与主题](references/window-layout.md) |
+| 跨屏坐标、小屏对话框、标题栏命中、系统贴靠、主题、胶囊变椭圆或长译文错位 | [窗口布局、DPI 与主题](references/window-layout.md) |
 | Shell 图标、热键、登录自启或权限状态异常 | [Shell 集成与输入](references/shell-input.md) |
 | 配置回写、扫描卡顿、临时文件或列表状态异常 | [配置、文件与视图状态](references/data-settings.md)。设置互相覆盖时查[回填与保存回归](references/dev-switches.md#设置回归回填与保存)。 |
 | 测试引用失败、包大小或版本异常、XAML 漏检、更新缓存残缺 | [构建、发布与更新故障](references/packaging-issues.md) |
