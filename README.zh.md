@@ -19,6 +19,7 @@ clawhub install wpf-desktop
 clawhub install nextjs-to-tauri
 clawhub install nextjs-to-electron
 clawhub install desktop-app-standard
+clawhub install ship-check
 
 # skills.sh —— 装整个仓库（Claude Code、Cursor 等）
 npx skills add rockbenben/aishort-skills
@@ -109,9 +110,21 @@ clawhub install nextjs-to-electron
 
 ```bash
 clawhub install desktop-app-standard
+clawhub install ship-check
 ```
 
 - 审计脚本需要 Node.js 22+。在线模式访问包源与上游 API，`--offline` 只采集本地证据。[命令示例](skills/desktop-app-standard/README.md#直接运行)
+
+### [ship-check](skills/ship-check/) —— 发版前代码、体验与产品体检
+
+新建或翻新工具后的发版前全面体检，提供三种模式：白盒对抗性代码查真 bug（`code`）、以普通新用户视角真实跑一遍并直接修低风险体验卡点（`ux`），以及输出带 `✅ / 🟡 / ❌` 裁决、可执行方案与点菜回复菜单的功能/交互建议（`product`）。所有发现均需经过反方证伪门禁、尽力验证、最小对症修改与连续两轮收敛。
+
+```bash
+clawhub install ship-check
+```
+
+- **需要**：无（纯工作流规范，按目标项目运行其本地环境与测试）。
+- **参考**：[`SKILL.md`](skills/ship-check/SKILL.md)
 
 ### [release-notes](skills/release-notes/) — 撰写 GitHub 发布说明
 
@@ -131,6 +144,7 @@ skills/
 ├── nextjs-to-tauri/       # Next.js 16 → Tauri 2 桌面应用迁移
 ├── nextjs-to-electron/    # Next.js → Electron 桌面应用（离线 / 无 WebView2）
 ├── desktop-app-standard/ # Tauri/Electron house style —— 骨架、巡检，以及 .NET 运行时/SDK 审计
+├── ship-check/           # 发版前体检：代码对抗自检、新用户体验直修与点菜式改进建议
 └── release-notes/        # GitHub 发布说明（中文、英文或双语）
 assets/               # 仓库社交预览图 + html-shot 首屏图（HTML 源文件与渲染出的 PNG），放在 skills/ 之外，装技能时不会带上
 scripts/              # validate-skills.mjs —— CI 卡发布用的 frontmatter、打包文件与体积检查

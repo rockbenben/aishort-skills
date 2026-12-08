@@ -19,6 +19,7 @@ clawhub install wpf-desktop
 clawhub install nextjs-to-tauri
 clawhub install nextjs-to-electron
 clawhub install desktop-app-standard
+clawhub install ship-check
 
 # skills.sh — add the whole repo (Claude Code, Cursor, and more)
 npx skills add rockbenben/aishort-skills
@@ -109,9 +110,21 @@ The .NET runtime/SDK lifecycle is **automated** with `audit.mjs --dotnet`: it re
 
 ```bash
 clawhub install desktop-app-standard
+clawhub install ship-check
 ```
 
 - Node.js 22+ for the audit CLI. Online mode uses package sources and upstream APIs. Use `--offline` to collect local evidence. [CLI examples](skills/desktop-app-standard/README.md#直接运行)
+
+### [ship-check](skills/ship-check/) — pre-release code, UX, and product checkup
+
+Audit a newly built or rebuilt tool before shipping across three modes: adversarial code bug hunting (`code`), first-time-user real dogfooding with minimal low-risk UX fixes (`ux`), and prioritized product/UX proposals with an actionable reply menu (`product`). Every finding passes a falsification gate, real execution/workaround verification, minimal-fix discipline, and a two-round convergence stop.
+
+```bash
+clawhub install ship-check
+```
+
+- **Needs:** None (workflow-only skill; runs the target project's own runtime and tests).
+- **Reference:** [`SKILL.md`](skills/ship-check/SKILL.md)
 
 ### [release-notes](skills/release-notes/) — GitHub release notes
 
@@ -131,6 +144,7 @@ skills/
 ├── nextjs-to-tauri/       # Next.js 16 → Tauri 2 desktop app migration
 ├── nextjs-to-electron/    # Next.js → Electron desktop app (offline / no-WebView2)
 ├── desktop-app-standard/ # Tauri/Electron house style — scaffold, audit, and .NET runtime/SDK audit
+├── ship-check/           # Pre-release checkup: adversarial code audit, first-time-user UX fixes, and proposal menu
 └── release-notes/        # GitHub release notes in Chinese, English, or both
 assets/               # Repo social preview + the html-shot hero (HTML source and rendered PNG), kept outside skills/ so an install never carries them
 scripts/              # validate-skills.mjs — the frontmatter, bundle membership and size checks CI gates publishing on
