@@ -11,6 +11,7 @@ import { createViewerServer } from './serve-viewer.mjs';
 import * as yaml from 'js-yaml';
 import semver from 'semver';
 import { parseSkillMetadata, getSkillVersion } from './skill-metadata.mjs';
+import { readVersion } from './publish-skill.mjs';
 import { TOOL_VERSION } from '../skills/desktop-app-standard/scripts/core.mjs';
 import { listenOnSafePort } from '../skills/html-shot/lib.mjs';
 import { createHash } from 'node:crypto';
@@ -208,29 +209,18 @@ for (const historicalFormat of ['legacy', 'nested']) {
   });
 }
 
-test('publish workflow emits the version for nested and legacy skills', () => {
-  const workflow = yaml.load(fs.readFileSync(path.join(root, '.github/workflows/publish-clawhub.yml'), 'utf8'));
-  const step = workflow.jobs.publish.steps.find(step => step.id === 'version');
-  const code = step.run.match(/<<'NODE'\n([\s\S]*?)\nNODE/)[1];
+test('the publisher reads nested and legacy skill versions from SKILL.md', () => {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'publish-version-'));
   assert.equal(path.dirname(temporary), path.resolve(os.tmpdir()));
   try {
-    fs.mkdirSync(path.join(temporary, 'scripts'));
-    fs.copyFileSync(path.join(root, 'scripts/skill-metadata.mjs'), path.join(temporary, 'scripts/skill-metadata.mjs'));
-    fs.symlinkSync(path.join(root, 'node_modules'), path.join(temporary, 'node_modules'), 'junction');
     for (const [skill, field, version] of [
       ['nested', 'metadata:\n  version: "1.2.3"', '1.2.3'],
       ['legacy', 'version: "2.3.4"', '2.3.4'],
     ]) {
-      fs.mkdirSync(path.join(temporary, 'skills', skill), {recursive: true});
-      fs.writeFileSync(path.join(temporary, 'skills', skill, 'SKILL.md'), `---\nname: ${skill}\n${field}\n---\n`);
-      const output = path.join(temporary, skill);
-      const result = spawnSync(process.execPath, ['--input-type=module'], {
-        cwd: temporary, encoding: 'utf8', input: code, timeout: 10000,
-        env: {...process.env, SKILL: skill, GITHUB_OUTPUT: output},
-      });
-      assert.equal(result.status, 0, result.stderr);
-      assert.equal(fs.readFileSync(output, 'utf8'), `value=${version}\n`);
+      const directory = path.join(temporary, skill);
+      fs.mkdirSync(directory);
+      fs.writeFileSync(path.join(directory, 'SKILL.md'), `---\nname: ${skill}\ndescription: Fixture\n${field}\n---\n`);
+      assert.equal(readVersion(directory), version);
     }
   } finally {
     fs.rmSync(temporary, {recursive: true, force: true});
@@ -279,7 +269,7 @@ test('validation and publishing refresh ClawHub latest instead of relying on the
   assert.equal(pkg.devDependencies.clawhub, 'latest');
   assert.equal(lock.packages[''].devDependencies.clawhub, 'latest');
   assert.ok(semver.valid(installed.version));
-  assert.equal(pkg.scripts['publish:skill'], 'clawhub publish');
+  assert.equal(pkg.scripts['publish:skill'], 'node scripts/publish-skill.mjs');
   assert.equal(pkg.scripts['prepublish:skill'], 'npm install --no-save --package-lock=false clawhub@latest');
   const workflow = yaml.load(fs.readFileSync(path.join(root, '.github/workflows/publish-clawhub.yml'), 'utf8'));
   for (const job of ['detect', 'publish']) {
@@ -288,7 +278,12 @@ test('validation and publishing refresh ClawHub latest instead of relying on the
   const refresh = workflow.jobs.detect.steps.findIndex(step => step.run === pkg.scripts['prepublish:skill']);
   const validate = workflow.jobs.detect.steps.findIndex(step => step.name === 'Validate skills');
   assert.ok(refresh >= 0 && refresh < validate, 'validate the bundle with the latest CLI');
-  assert.match(workflow.jobs.publish.steps.at(-1).run, /^npm run publish:skill -- /);
+  const publish = workflow.jobs.publish.steps.at(-1);
+  assert.match(publish.run, /^npm run publish:skill -- /);
+  // npm claims --version for itself, so the step hands over a directory only and the
+  // wrapper reads the version from SKILL.md.
+  assert.doesNotMatch(publish.run, /--version/);
+  assert.equal(publish.env?.VERSION, undefined);
 });
 
 test('md-web publication uploads original file bytes through tickets and submits JSON metadata', () => {

@@ -30,8 +30,9 @@ concurrency:
 
 jobs:
   # Decide which skills to publish: on push, only the ones whose files changed;
-  # on manual dispatch, the chosen skill (or all). Avoids re-publishing an
-  # unchanged skill at the same version (ClawHub rejects duplicate versions).
+  # on manual dispatch, the chosen skill (or all). Keeps most unchanged skills out
+  # of the matrix; any version that is still already on the registry is skipped by
+  # scripts/publish-skill.mjs instead of failing the run.
   detect:
     runs-on: ubuntu-latest
     outputs:
@@ -157,6 +158,7 @@ jobs:
           needs.detect.result == 'success' && needs.detect.outputs.skills != '[]' &&
           (needs.wpf-packaging.result == 'success' || needs.wpf-packaging.result == 'skipped') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -178,21 +180,12 @@ jobs:
         env:
           CLAWHUB_TOKEN: ${{ secrets.CLAWHUB_TOKEN }}
 
-      - name: Read the validated skill version
-        id: version
-        env:
-          SKILL: ${{ matrix.skill }}
-        run: |
-          node --input-type=module <<'NODE'
-          import fs from 'node:fs';
-          import { parseSkillMetadata, getSkillVersion } from './scripts/skill-metadata.mjs';
-          const metadata = parseSkillMetadata(fs.readFileSync(`skills/${process.env.SKILL}/SKILL.md`, 'utf8'));
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, `value=${getSkillVersion(metadata)}\n`);
-          NODE
-
+      # Published versions are immutable, so a re-run — or a dispatch that publishes every
+      # skill — retries versions the registry already carries. scripts/publish-skill.mjs
+      # reads the version from SKILL.md (the file the validator checked) and turns exactly
+      # that response into a skipped step; every other publish error still fails.
       - name: Publish skill
         env:
           SKILL: ${{ matrix.skill }}
-          VERSION: ${{ steps.version.outputs.value }}
           CLAWHUB_CONFIG_PATH: /tmp/clawhub/config.json
-        run: npm run publish:skill -- "skills/$SKILL" --version "$VERSION"
+        run: npm run publish:skill -- "skills/$SKILL"
