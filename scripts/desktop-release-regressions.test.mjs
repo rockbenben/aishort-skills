@@ -5,10 +5,24 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
+import {stripVTControlCharacters} from 'node:util';
 import * as yaml from 'js-yaml';
 import {runTraps, defaultContext} from '../skills/desktop-app-standard/scripts/ci-traps.mjs';
 
 const workflow = yaml.load(fs.readFileSync('skills/wpf-desktop/templates/ci.yml', 'utf8'));
+const normalizePwshOutput = (text) => stripVTControlCharacters(text).replace(/[ \t]*\r?\n[ \t]*\|[ \t]+/g, ' ');
+
+test('normalizePwshOutput unwraps 80-column ConciseView errors with ANSI escapes', () => {
+  const wrapped =
+    '\x1B[31;1mException: \x1B[0m/tmp/wpf-publish-S48piJ/publish-release.ps1:55\x1B[0m\n' +
+    '\x1B[31;1m\x1B[0m\x1B[36;1mLine |\x1B[0m\n' +
+    '\x1B[31;1m\x1B[0m\x1B[36;1m\x1B[36;1m  55 | \x1B[0m         \x1B[36;1mthrow "Release manifest does not describe the packaged assets\x1B[0m …\x1B[0m\n' +
+    '\x1B[31;1m\x1B[0m\x1B[36;1m\x1B[36;1m\x1B[0m\x1B[36;1m\x1B[0m\x1B[36;1m     | \x1B[31;1m         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\x1B[0m\n' +
+    '\x1B[31;1m\x1B[0m\x1B[36;1m\x1B[36;1m\x1B[0m\x1B[36;1m\x1B[0m\x1B[36;1m\x1B[31;1m\x1B[31;1m\x1B[36;1m     | \x1B[31;1mRelease manifest does not describe the packaged assets with LF line\x1B[0m\n' +
+    '\x1B[31;1m\x1B[0m\x1B[36;1m\x1B[36;1m\x1B[0m\x1B[36;1m\x1B[0m\x1B[36;1m\x1B[31;1m\x1B[31;1m\x1B[36;1m\x1B[31;1m\x1B[36;1m     | \x1B[31;1mendings: /tmp/wpf-publish-S48piJ/assets\x1B[0m\n';
+  assert.doesNotMatch(wrapped, /LF line endings/);
+  assert.match(normalizePwshOutput(wrapped), /Release manifest does not describe the packaged assets with LF line endings: \/tmp\/wpf-publish-S48piJ\/assets/);
+});
 
 test('WPF manifest keeps the default execution level when enabling per-monitor DPI', {
   skip: process.platform !== 'win32',
@@ -212,7 +226,7 @@ if ($Phase -eq 'Publish') { $options.ReleaseId = '42' }
         env.PATH = `${gitBin}${path.delimiter}${process.env.PATH}`;
       }
       const result = spawnSync('pwsh', ['-NoProfile', '-File', path.join(root, 'test.ps1'), phase], {env, encoding: 'utf8'});
-      const output = result.stdout + result.stderr;
+      const output = normalizePwshOutput(result.stdout + result.stderr);
       assert.equal(result.status, expected ? 1 : 0, output);
       if (expected) assert.match(output, expected);
       assert.equal(fs.existsSync(mutation), published, output);
@@ -354,18 +368,18 @@ test('WPF CI accepts only stable .NET 10 SDK and matching publish profiles', {sk
     writeProfile('win-x64-needs-dotnet10', 'win-x64', true);
     const mislabeled = run('profiles.ps1');
     assert.notEqual(mislabeled.status, 0);
-    assert.match(mislabeled.stderr, /must target .NET 10 Windows with RID win-x64 and SelfContained=false/);
+    assert.match(normalizePwshOutput(mislabeled.stderr), /must target .NET 10 Windows with RID win-x64 and SelfContained=false/);
     writeProfile('win-x64-needs-dotnet10', 'win-x64', false);
     writeProfile('win-arm64', 'win-x64', true);
     const wrongArchitecture = run('profiles.ps1');
     assert.notEqual(wrongArchitecture.status, 0);
-    assert.match(wrongArchitecture.stderr, /RID win-arm64/);
+    assert.match(normalizePwshOutput(wrongArchitecture.stderr), /RID win-arm64/);
     writeProfile('win-arm64', 'win-arm64', true);
     writeProject('net11.0-windows');
     const wrongFramework = run('profiles.ps1');
     assert.notEqual(wrongFramework.status, 0);
     assert.doesNotMatch(wrongFramework.stdout, /publish accepted/);
-    assert.match(wrongFramework.stderr, /net11\.0-windows/);
+    assert.match(normalizePwshOutput(wrongFramework.stderr), /net11\.0-windows/);
   } finally { fs.rmSync(root, {recursive: true, force: true}); }
 });
 
@@ -453,48 +467,48 @@ test('WPF package step checks the EXE version, preserves resources and runs the 
     }
     const stale = run('pwsh', ['-NoProfile', '-File', 'package.ps1'], {...env, TAG: 'v1.2.4'});
     assert.notEqual(stale.status, 0, 'An older EXE was packaged under a newer tag');
-    assert.match(stale.stdout + stale.stderr, /Expected product version 1\.2\.4[\s\S]*1\.2\.3\+fixture/);
+    assert.match(normalizePwshOutput(stale.stdout + stale.stderr), /Expected product version 1\.2\.4[\s\S]*1\.2\.3\+fixture/);
     for (const name of ['Xxx-v1.2.4-setup.exe', 'Xxx-v1.2.4-win-x64.zip']) {
       assert.equal(fs.existsSync(path.join(root, name)), false, name);
     }
     const lowercase = run('pwsh', ['-NoProfile', '-File', 'package.ps1'], {...env, SMOKE_RESULT: 'ok'});
     assert.notEqual(lowercase.status, 0);
-    assert.match(lowercase.stdout + lowercase.stderr, /Smoke failed:.*ok/s);
+    assert.match(normalizePwshOutput(lowercase.stdout + lowercase.stderr), /Smoke failed:.*ok/s);
     // A missing external resource must make the same production smoke step fail.
     fs.unlinkSync(path.join(root, 'src/Xxx.App/bin/Release/publish-x64/resources/required.txt'));
     env.RUNNER_TEMP = path.join(root, 'runner-broken');
     fs.mkdirSync(env.RUNNER_TEMP);
     const broken = run('pwsh', ['-NoProfile', '-File', 'package.ps1'], env);
     assert.notEqual(broken.status, 0);
-    assert.match(broken.stdout + broken.stderr, /Packaged smoke failed/);
+    assert.match(normalizePwshOutput(broken.stdout + broken.stderr), /Packaged smoke failed/);
     fs.writeFileSync(path.join(root, 'src/Xxx.App/bin/Release/publish-x64/resources/required.txt'), 'required payload');
     env.REQUIRE_SIGNING = 'true';
     const unsigned = run('pwsh', ['-NoProfile', '-File', 'package.ps1'], env);
     assert.notEqual(unsigned.status, 0);
-    assert.match(unsigned.stdout + unsigned.stderr, /Configured signing did not produce valid signatures/);
+    assert.match(normalizePwshOutput(unsigned.stdout + unsigned.stderr), /Configured signing did not produce valid signatures/);
     env.REQUIRE_SIGNING = 'false';
     const armExe = path.join(root, 'src/Xxx.App/bin/Release/publish-arm64/Xxx.exe');
     const armBytes = fs.readFileSync(armExe);
     fs.copyFileSync(path.join(fixture, 'Xxx.exe'), armExe);
     const wrongArch = run('pwsh', ['-NoProfile', '-File', 'package.ps1'], env);
     assert.notEqual(wrongArch.status, 0);
-    assert.match(wrongArch.stdout + wrongArch.stderr, /Wrong PE architecture/);
+    assert.match(normalizePwshOutput(wrongArch.stdout + wrongArch.stderr), /Wrong PE architecture/);
     fs.writeFileSync(armExe, armBytes);
     const armLibrary = path.join(path.dirname(armExe), 'required-native.dll');
     fs.copyFileSync(path.join(fixture, 'Xxx.exe'), armLibrary);
     const wrongLibrary = run('pwsh', ['-NoProfile', '-File', 'package.ps1'], env);
     assert.notEqual(wrongLibrary.status, 0);
-    assert.match(wrongLibrary.stdout + wrongLibrary.stderr, /Wrong PE architecture[\s\S]*required-native\.dll/);
+    assert.match(normalizePwshOutput(wrongLibrary.stdout + wrongLibrary.stderr), /Wrong PE architecture[\s\S]*required-native\.dll/);
     fs.writeFileSync(armLibrary, armBytes);
     const missingNative = run('pwsh', ['-NoProfile', '-File', 'tools/package-release.ps1', '-AppName', 'Xxx', '-Tag', 'v1.2.3',
       '-PublishRoot', 'src/Xxx.App/bin/Release', '-Installer', env.INSTALLER, '-RequiredFiles', 'e_sqlite3.dll'], env);
     assert.notEqual(missingNative.status, 0);
-    assert.match(missingNative.stdout + missingNative.stderr, /Missing published file:[\s\S]*e_sqlite3/);
+    assert.match(normalizePwshOutput(missingNative.stdout + missingNative.stderr), /Missing published file:[\s\S]*e_sqlite3/);
     const installerStep = workflow.jobs['build-release'].steps.find(step => step.id === 'installer');
     fs.writeFileSync(path.join(root, 'installer.ps1'), '$ErrorActionPreference = "Stop"\n' + installerStep.run);
     const installer = run('pwsh', ['-NoProfile', '-File', 'installer.ps1'], env);
     assert.notEqual(installer.status, 0);
-    assert.match(installer.stdout + installer.stderr, /Expected installer script/);
+    assert.match(normalizePwshOutput(installer.stdout + installer.stderr), /Expected installer script/);
 
   } finally {
     fs.rmSync(marker, {force: true});
