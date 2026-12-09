@@ -21,8 +21,9 @@ New-Item -ItemType Directory -Path $settings -Force | Out-Null
 New-Item -ItemType File -Path $sentinel -Value '{}' -ErrorAction Stop | Out-Null
 
 $flags = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
-$setup = Start-Process $Installer -ArgumentList "$flags /SP- /DIR=`"$install`"" -WindowStyle Hidden -Wait -PassThru
-if ($setup.ExitCode) { throw "Installer exited $($setup.ExitCode)" }
+$setup = Start-Process $Installer -ArgumentList ($flags + ' /SP- /DIR="' + $install + '"') -WindowStyle Hidden -Wait -PassThru
+$code = $setup.ExitCode
+if ($code) { throw ('Installer exited ' + $code) }
 $exe = Join-Path $install 'Xxx.exe'
 if ((Get-FileHash -LiteralPath $exe).Hash -ne $ExpectedHash) { throw 'Installed executable differs from the published x64 build' }
 & "$PSScriptRoot/test-release-smoke.ps1" -Executable $exe

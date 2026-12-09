@@ -83,7 +83,7 @@ jobs:
           foreach ($p in 'win-x64', 'win-x64-needs-dotnet10', 'win-arm64', 'win-arm64-needs-dotnet10') {
             $settings = dotnet msbuild src/Xxx.App/Xxx.App.csproj -p:Configuration=Release -p:PublishProfile=$p -p:Version=$v '-getProperty:TargetFramework,RuntimeIdentifier,SelfContained'
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            $props = (ConvertFrom-Json -InputObject ($settings -join "`n")).Properties
+            $props = (ConvertFrom-Json -InputObject ($settings -join [char]10)).Properties
             $rid = $p -replace '-needs-dotnet10$', ''
             $selfContained = if ($p -eq $rid) { 'true' } else { 'false' }
             if ($props.TargetFramework -notmatch '^net10\.0-windows(?:\d+(?:\.\d+)*)?$' -or
@@ -135,7 +135,8 @@ jobs:
           }
           if (-not (Test-Path -LiteralPath $compiler)) { throw 'Inno Setup 6 compiler not found' }
           $name = "Xxx-$env:TAG-setup"
-          & $compiler "/DAppVersion=$($env:TAG.Substring(1))" "/O$PWD" "/F$name" $scripts[0].FullName
+          $appVersion = $env:TAG.Substring(1)
+          & $compiler "/DAppVersion=$appVersion" "/O$PWD" "/F$name" $scripts[0].FullName
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if (-not (Test-Path "$name.exe" -PathType Leaf)) { throw "Missing $name.exe" }
           "asset=$name.exe" >> $env:GITHUB_OUTPUT

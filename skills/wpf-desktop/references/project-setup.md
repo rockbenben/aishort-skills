@@ -145,7 +145,7 @@ tests/Xxx.Core.Tests/ net10.0, OutputType=Exe   xunit.v3
 
 #### MTP 测试模式
 
-使用 MTP 的 `dotnet test` 模式时保留 `"test": {"runner":"Microsoft.Testing.Platform"}`；缺少它可能切回 VSTest，使 MTP 专用参数失败。怀疑 SDK 能力或配置未生效时，在隔离目录用指定 SDK 运行目标命令，并比较开启/关闭该配置的行为，避免只凭源码位置或成功退出码推断。
+使用 MTP 的 `dotnet test` 模式时保留 `"test"` 段里的 `"runner": "Microsoft.Testing.Platform"` 配置；缺少它可能切回 VSTest，使 MTP 专用参数失败。怀疑 SDK 能力或配置未生效时，在隔离目录用指定 SDK 运行目标命令，并比较开启/关闭该配置的行为，避免只凭源码位置或成功退出码推断。
 
 同一配置作用域内参与本次 `dotnet test` 的项目须支持所选模式。混合 MTP／VSTest 方案沿各自兼容入口运行，勿为套用示例直接覆盖全仓库的 `test.runner`。[模式兼容性](https://learn.microsoft.com/en-us/dotnet/core/testing/unit-testing-with-dotnet-test#mtp-mode-of-dotnet-test)
 

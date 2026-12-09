@@ -29,7 +29,7 @@ function Read-GitHubJson {
 
     $json = & gh api @Arguments
     if ($LASTEXITCODE) { throw "GitHub API failed: $($Arguments -join ' ')" }
-    ConvertFrom-Json -InputObject ($json -join "`n") -NoEnumerate
+    ConvertFrom-Json -InputObject ($json -join [char]10) -NoEnumerate
 }
 
 function Assert-TagCommit {
