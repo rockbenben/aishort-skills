@@ -59,7 +59,7 @@ RegisterHotKey(hwnd, id, modifiers | MOD_NOREPEAT, vk);
 ## 读取外部窗口标题卡死线程或锁定键查询触发杀软误报
 
 - **非阻塞读取外部窗口标题。** 枚举顶层窗口或在钩子／后台路径读取其它进程窗口标题时，`GetWindowTextW` 跨进程会同步发送 `WM_GETTEXT`，遇到无响应窗口会阻塞调用线程。改用 `SendMessageTimeoutW(hwnd, WM_GETTEXT, ..., SMTO_ABORTIFHUNG | SMTO_BLOCK, timeoutMs, out _)`（如 `100`–`200 ms` 超时），超时或失败返回空串而不挂起线程。
-- **锁键状态优先托管 API。** 仅需读取 `CapsLock`、`NumLock` 或 `ScrollLock` 开关状态时，若项目已启用 WinForms 互操作，优先调用 `System.Windows.Forms.Control.IsKeyLocked(Keys.CapsLock)`，减少不必要的原始 `GetKeyState` / `GetAsyncKeyState` P/Invoke，降低被安全软件启发式规则误报的风险。
+- **锁键状态优先托管 API。** 仅需读取 `CapsLock`、`NumLock` 或 `ScrollLock` 开关状态时，若项目已启用 WinForms 互操作，优先调用 `System.Windows.Forms.Control.IsKeyLocked(Keys.CapsLock)`，减少不必要的原始 Win32 按键状态轮询（如 `GetKeyState` 等 user32 P/Invoke），降低被安全软件启发式规则误报的风险。
 
 ## 切换开机启动方式后，设置和系统实际状态不一致
 
