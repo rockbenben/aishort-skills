@@ -5,13 +5,14 @@ description: >-
   offline targets without WebView2. 将 Next.js 静态导出打包为 Windows 桌面应用。
 
 metadata:
-  version: "1.1.21"
+  version: "1.1.22"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/nextjs-to-electron
     emoji: "⚛️"
     requires:
       bins: ["node"]
     files:
+      - templates/**
       - electron-files.md
 ---
 
@@ -29,13 +30,13 @@ Use this migration for a first Windows Electron shell with bundled Chromium, inc
 
 ## Procedure
 
+Use the bundled `templates/` files linked by the guides. Merge fragments into existing files, preserve project-specific settings and replace placeholders. When upgrading from inline examples, install the complete skill directory before following the new links.
+
 1. **Verify static export & layout:** Configure the desktop build with `output: "export"` and `images.unoptimized: true`, or retain an export-compatible image loader. If the web build uses different settings, enable these only for the desktop build and use that same build command in packaging. Inspect `out/` for the actual launch page and `_next/` assets. For `out/index.html` the template starts at `/`. For a locale-only export, pass the shipped default locale to `startUrl(store, defaultLocale)` in `main.js` and populate `LOCALES` from the exported routes.
 
 2. **Install the shell and wire its entry points:** Add `electron` and `electron-builder` as dev dependencies. Follow the [package scripts and CommonJS scope](electron-files.md#packagejson-additions), including the binary installation step when required by the selected Electron version. Start the Next dev server separately at the URL configured in `main.js`. Use the desktop export command confirmed in step 1 for local packaging and CI.
 
-3. **Create the `electron/` layer** from [electron-files.md](electron-files.md), keeping pure modules free of `require("electron")` so `node --test` runs them directly:
-   - **Pure modules + unit tests:** `constants.js`, `resolvePath.js` (`.html` → `/index.html` → `404.html` + traversal guard), `store.js`, `locale.js`, `window-state.js`.
-   - **Electron-bound modules:** `protocol.js`, `tray.js`, `main.js`.
+3. Copy the [shell and tests](electron-files.md#layout) from templates/. Keep pure modules free of Electron imports so Node can run their tests.
 
 4. **Register `app://` & harden renderer:** Register scheme privileges before `ready`, install `protocol.handle` after `ready`, and load `startUrl(store)`. Keep `contextIsolation: true`, `sandbox: true`, and `nodeIntegration: false`.
 

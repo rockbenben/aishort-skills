@@ -5,16 +5,15 @@ description: >-
   用于 WPF 原生实现与排障，包括窗口生命周期、多屏 DPI、登录自启、NuGet 和 .NET 10 LTS 发布。
 
 metadata:
-  version: "1.3.78"
+  version: "1.3.79"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
     os: ["win32"]
     files:
       - references/**
-      - project-setup.md
-      - pitfalls.md
-      - github-actions.md
+      - templates/SmokeStartup.cs
+      - templates/SettingsFile.cs
       - templates/app.manifest.xml
       - templates/DialogWorkArea.cs
       - templates/WindowBounds.cs
@@ -52,35 +51,18 @@ metadata:
 
 ## 通用方案优先
 
-按任务采用下列做法。模板的隔离回归可直接引用。首次接入从本应用的正常入口确认参数、绑定及结果，后续复用覆盖该接入的运行记录。只读任务指出实现差异。发现模板本身需要通用修正时，在模板及其回归用例中修正后再同步应用。
+先找已有实现，按任务选模板。首次接入从应用正常入口验证，后续复用覆盖相同配置的记录。隔离测试只证明模板行为。
 
 ### 窗口、设置与测试入口
 
-| 场景 | 默认实现 | 何时需要专项验证 |
-| --- | --- | --- |
-| 单实例应用启动 | 先分流隔离烟测，再在正式初始化前取得[单实例锁](references/window-lifecycle.md#双击-exe-之后忙碌光标长时间旋转)。普通重复启动复用已有转发入口。 | 转发或重启交接发生变化时，分别核对请求送达和接管结果。 |
-| 反复打开工具窗口 | 托盘、快捷键和重复启动共用 `ShowRequestedWindow` 入口：关闭后重开需新建实例，复用实例用 `Hide()`，最小化时按系统命令还原并激活；确认存在合成白帧时再接入 `EnableAntiFlash`。[窗口生命周期](references/window-lifecycle.md#di-容器里的窗口注册成单例关闭后第二次打开必崩) · [首帧与复用防白闪](references/window-lifecycle.md#窗口出现前白闪一下) | 改变关闭、隐藏、退出策略或防白闪时，走一次关闭／隐藏、最小化还原、快速隐藏与重开。 |
-| 记住窗口位置 | 复用 [WindowBounds.cs](templates/WindowBounds.cs) 跨 `Minimized` 保留普通边界与最大化标记，恢复时按有效工作区约束并保留副屏负数坐标。[窗口位置与多形态恢复](references/window-layout.md#窗口位置保存与多形态恢复) | 改变窗口持久化、多形态切换或 DPI 坐标换算时，在多屏和缩放下复验。 |
-| 全局热键与快捷键录制 | Win32 `RegisterHotKey` 传入 `MOD_NOREPEAT`；WPF 录制控件拦截 `PreviewKeyDown` 并处理 `Key.System`（取 `e.SystemKey`），由同一套已解析绑定驱动录制、命令与注册；冲突提示、取消和迁移沿用 `desktop-app-style`。[热键注册与录制](references/shell-input.md#全局热键与快捷键录制) | 改键或全局热键后端变化时，验证长按不连发、冲突提示、取消及重启保留。 |
-| 主题与布局 | 运行时换色引用语义画刷并使用 `DynamicResource`。可变长正文用有限宽度的列承载，操作区单独留位。胶囊或徽章按单行高度一半设具体 `CornerRadius`（不用 `999` 等超大值），行内标签显式设 `VerticalAlignment="Center"`。[主题与控件](references/project-setup.md#界面主题与控件库) · [窗口布局](references/window-layout.md#德语界面上控件被挤没) · [胶囊圆角](references/window-layout.md#胶囊标签或圆角边框被拉成椭圆) | 自绘模板、胶囊样式、原生标题栏或最小窗口约束变化时，复验受影响的主题或尺寸。 |
-| 多屏 DPI | 新项目复制 [DPI 清单](templates/app.manifest.xml) 为 `app.manifest`，已有清单合并 DPI 设置。内容定高的对话框可直接接入[工作区高度与滚动正文](references/window-layout.md#对话框在小屏上确定按钮跑到任务栏底下)，WinForms 托盘菜单按工作区落位与跨线程主题快照见[托盘右键菜单](references/window-layout.md#托盘右键菜单压住任务栏或跨线程主题不同步)。[项目接入](references/project-setup.md#按边界组织工程与测试) | 更改 DPI 感知模式、跨屏定位或像素与 DIP 换算时，在相应缩放组合复验。 |
-| 配置与设置回填 | 初始化与用户编辑分开，异步回读只更新所属字段。读取已有配置失败时，在公共写入入口保护原文件。[配置保护](references/data-settings.md#配置损坏后自动保存把原文件覆盖成默认配置) · [回填与保存](references/dev-switches.md#设置回归回填与保存) | 改变绑定、迁移或保存路径时，用含非默认值的隔离配置保存并重读。 |
-| 文件列表的类型图标 | 需要按扩展名显示小图标时，在后台 Shell 线程复用 [ShellFileTypeIcons.cs](templates/ShellFileTypeIcons.cs)。[接入与缓存范围](references/shell-input.md#提取文件原生图标卡死-ui-线程并泄漏-gdi-句柄) | 改行绑定或刷新行为时覆盖乱序返回。显示指定 EXE、快捷方式图标或缩略图时按实际条目查询。 |
-| XAML 烟测 | 复用 [`--smoke` 入口](references/dev-switches.md#--smokeci-里防-xaml-错误带到发版)和[启动脚本](templates/test-release-smoke.ps1.txt)。应用提供窗口工厂、隔离数据路径和成功标记。 | 新增窗口时加入现有烟测。需要判断焦点、原生命中或实际上屏效果时，再走相应交互。 |
+- [启动分流](templates/SmokeStartup.cs) 先处理隔离烟测，再取得单实例锁。托盘、热键和重复启动共用唤回逻辑。关闭后重建，隐藏可复用，最小化先还原。
+- 合并 [DPI 清单](templates/app.manifest.xml)，用 [WindowBounds](templates/WindowBounds.cs) 保存普通边界及最大化状态，[DialogWorkArea](templates/DialogWorkArea.cs) 限制对话框。动态主题用语义资源，长文本留出操作空间。
+- 热键避免重复触发，录制处理系统键。按扩展名取图标时在后台 Shell 线程用 [ShellFileTypeIcons](templates/ShellFileTypeIcons.cs)。
+- [配置保护](references/data-settings.md#配置损坏后自动保存把原文件覆盖成默认配置) 区分损坏与缺失。初始化回填避免触发保存。用 [烟测脚本](templates/test-release-smoke.ps1.txt) 验证真实布局。
 
 ### 安装与分发
 
-按已承诺的包型和权限模式，复制或同步相应模板、配置与测试。应用名、路径、包身份、启动参数和成功标记由项目提供。
-
-| 场景 | 优先复用 | 应用接入时核对 |
-| --- | --- | --- |
-| 安装、原地升级与卸载 | [x64 安装与升级配置](templates/setup-x64.isi)、[安装范围](references/project-setup.md#inno-setup-6-最佳实践配置要点)、[确认后的卸载清理与隔离升级用例](references/github-actions.md#升级与卸载验收) | 保留已有 AppId、账户范围、旧版卸载记录及用户文件约定；用实际安装脚本和上一版安装布局验证有变化的路径。 |
-| 登录自启与 UAC | [ElevatedStartup 与随附隔离测试](references/startup-template.md) | 按产品已有模式选择 Run、快捷方式或管理员任务；保留旧名称迁移、入口参数、SID、取消回读和保存行为。只有用户需要管理员自启的产品才接入提权部分。 |
-| x64／ARM64 分发 | [打包脚本与 CI](references/github-actions.md#产物验证) | 发布前在原生 ARM64 runner 验证同一批自包含与框架依赖 ZIP，通过后才公开。应用提供实际 ZIP 名、烟测入口、成功标记及原生库探针。 |
-| CI 与 GitHub Releases | [CI 模板与发布脚本](references/github-actions.md#github-release-发布门槛) | 复用 PR 验证、EXE 产品版本检查和草稿发布流程。锁定同一批产物，公开前核对草稿清单和摘要，发布后回读 Latest 和下载文件。 |
-| 应用内下载自包含 ZIP | 按随附命名规则发布时复用 [UpdatePackage.cs](templates/UpdatePackage.cs)，按进程架构选包，按架构和版本隔离缓存。 | 应用提供资产名、可信摘要来源和解包入口。更改命名、包型或更新协议时，按[应用内更新](references/github-actions.md#应用内更新)从相应旧版验证。 |
-
-改了安装身份、清理逻辑、自启事务、登录入口或原生依赖，就针对该变化补验。界面改动可复用未受影响的发布和自启记录。隔离测试、系统回读与真实登录各自说明已验证的行为；明确要求真实 UAC、登录或 ARM64 运行时，使用对应账户或设备的结果。
+按 [项目配置](references/project-setup.md) 选择安装器和便携包。自启接入 [隔离模板](references/startup-template.md)，按 [部署诊断](references/startup.md) 回读系统状态。安装身份、清理或自启变化时用旧版本升级复验；改原生依赖时按目标架构运行发布件。应用内下载自包含 ZIP 可用 [UpdatePackage](templates/UpdatePackage.cs)。
 
 ### 例外
 

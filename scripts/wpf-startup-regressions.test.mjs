@@ -103,7 +103,7 @@ test('WPF startup examples isolate smoke and forward duplicate launches before n
       const blocks = [...guide.matchAll(/^```csharp\r?\n([\s\S]*?)^```/gm)];
       return blocks.find(([, code]) => code.startsWith(firstLine))[1];
     }
-    const startup = snippet('dev-switches.md', 'protected override void OnStartup');
+    const startup = fs.readFileSync('skills/wpf-desktop/templates/SmokeStartup.cs', 'utf8');
     const mutex = snippet('window-lifecycle.md', 'private Mutex?').replace('Xxx.App', path.basename(root));
     fs.writeFileSync(path.join(root, 'Probe.csproj'), `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
       <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF>
@@ -388,4 +388,44 @@ test('EnableAntiFlash handles initial show, Hide reuse, re-show, and rapid hide 
     }`);
   const result = spawnSync('dotnet', ['run', '-c', 'Release'], {cwd: root, encoding: 'utf8', timeout: 75000});
   assert.equal(result.status, 0, result.error?.message || result.stdout + result.stderr);
+});
+
+test('settings survive first run, reload, rejected writes and corrupt startup', {
+  skip: process.platform !== 'win32', timeout: 90000,
+}, () => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'settings-'));
+  try {
+    fs.copyFileSync('skills/wpf-desktop/templates/SettingsFile.cs', path.join(cwd, 'SettingsFile.cs'));
+    fs.writeFileSync(path.join(cwd, 'Settings.csproj'), `<Project Sdk="Microsoft.NET.Sdk">
+      <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>`);
+    fs.writeFileSync(path.join(cwd, 'Program.cs'), `
+      using System;
+      using System.IO;
+      using System.Text.Json;
+      const string file = "settings.json";
+      var store = new SettingsFile<Settings>(file);
+      var prefs = store.Load();
+      prefs.Language = "中文";
+      store.Save(prefs);
+      using (File.OpenRead(file)) {
+        try { store.Save(new Settings()); throw new Exception("lock ignored"); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {}
+      }
+      if (new SettingsFile<Settings>(file).Load().Language != "中文" ||
+          Directory.GetFiles(".", "*.tmp").Length != 0) throw new Exception("replace failed");
+      foreach (var broken in new[] { "{", "null" }) {
+        File.WriteAllText(file, broken);
+        try { store.Load(); throw new Exception("accepted invalid data"); }
+        catch (JsonException) {}
+        try { store.Save(new Settings()); throw new Exception("autosaved"); }
+        catch (InvalidOperationException) {}
+        if (File.ReadAllText(file) != broken) throw new Exception("changed original file");
+      }
+      class Settings { public string Language {get; set;} }
+    `);
+    const result = spawnSync('dotnet', ['run'], {cwd, encoding: 'utf8', timeout: 85000});
+    assert.equal(result.status, 0, result.error?.message || result.stdout + result.stderr);
+  } finally {
+    fs.rmSync(cwd, {recursive: true, force: true});
+  }
 });

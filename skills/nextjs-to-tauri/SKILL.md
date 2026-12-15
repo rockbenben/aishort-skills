@@ -5,13 +5,14 @@ description: >-
   with native packaging and optional updates. 将 Next.js 静态导出迁移到 Tauri 2。
 
 metadata:
-  version: "1.1.26"
+  version: "1.1.27"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/nextjs-to-tauri
     emoji: "🦀"
     requires:
       bins: ["node"]
     files:
+      - templates/**
       - tauri-files.md
       - frontend-integration.md
       - desktop-build.yml
@@ -35,31 +36,11 @@ Wrap a **static-exportable** Next.js 16 (App Router) app in a thin Tauri 2 nativ
 
 ## Procedure
 
-1. **Verify target-compatible stable versions (Tauri 2):**
-   - **npm & crates:** Check published versions of `@tauri-apps/cli`, `tauri`, and each required plugin. Select compatible stable **2.x** releases. In crates.io metadata, use the non-yanked entries in `versions` for the target major.
-   - **Actions & Node:** Query latest stable Action majors (`gh api repos/actions/checkout/releases/latest --jq .tag_name`, plus `setup-node`, `rust-cache`, `upload-artifact`; check `tauri-apps/tauri-action@v1` README). Pin the current Active LTS Node major from the [Node schedule](https://raw.githubusercontent.com/nodejs/Release/main/schedule.json) in both `desktop-build.yml` and `tauri-build.yml`. Set `engines.node` from actual Next.js/Tauri CLI floors, not as a copy of the CI major.
-   - *(Optional)* If `desktop-app-standard` is installed, its audit script can supplement version/CI checks, though this migration does not require it.
+Use the bundled `templates/` files linked by the guides. Merge fragments into existing files, preserve project-specific settings and replace placeholders. When upgrading from inline examples, install the complete skill directory before following the new links.
 
-2. **Gate static export on Tauri** in `next.config.*` using `TAURI_BUILD=1` (gotcha #1; retain existing reliable gating if present), preserving wrappers like `next-intl`:
-   ```ts
-   // Keep the NextConfig annotation so wrappers receive the literal "export" type.
-   import type { NextConfig } from "next";
+1. Check stable Tauri 2 npm and non-yanked Rust releases, including plugins. Verify Action majors and pin Active LTS Node in both workflows. Use actual Next and CLI minimums for engines.node.
 
-   const isTauri = process.env.TAURI_BUILD === "1"; // set by `yarn build:tauri`
-
-   const nextConfig: NextConfig = {
-     // ...your existing config...
-     ...(isTauri ? { output: "export", trailingSlash: true } : {}),
-     images: {
-       // ...preserve existing image settings...
-       ...(isTauri ? { unoptimized: true } : {}),
-     },
-   };
-
-   export default nextConfig;
-   ```
-   If the project already wraps its config, retain the existing export, for example `export default withNextIntl(nextConfig)` in a next-intl app.
-   Add `cross-env` (`yarn add -D cross-env`) and `"build:tauri": "cross-env TAURI_BUILD=1 next build"` in `package.json` so `tauri.conf.json`'s `beforeBuildCommand` sets the flag.
+2. Merge [next.config.ts](templates/next.config.ts) into your config. Gate desktop export with TAURI_BUILD=1, preserving image settings and wrappers like next-intl. Add cross-env as a dev dependency and `"build:tauri": "cross-env TAURI_BUILD=1 next build"` to package.json for beforeBuildCommand.
 
 3. **Scaffold Tauri & icons** (JS CLI only; no local Rust needed yet):
    ```bash

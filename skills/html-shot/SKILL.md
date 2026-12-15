@@ -4,7 +4,7 @@ description: >-
   Render trusted HTML, SVG or web pages to PNG/JPEG/WebP, or generate favicon,
   PWA and desktop icon sets from local artwork. HTML 转图片、网页截图、SVG 转 PNG、应用图标。
 metadata:
-  version: "1.2.19"
+  version: "1.2.20"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/html-shot
     emoji: "📸"
@@ -75,15 +75,9 @@ Requires **Node ≥ 20.9** on Windows, macOS, or glibc Linux (Alpine/musl unsupp
    node "{SKILL_DIR}/icons.mjs" mark.svg public --only ico
    ```
    Use `--wait-for "#ready"` (not long arbitrary `--wait` sleeps) for client-rendered content, and `--offline` for self-contained local designs. Respect timeout/pixel-budget failures by reducing capture area or density before raising limits.
-3. **Verify exit code 0 & inspect visually + programmatically:**
-   - Check the exit status before opening the requested path. An incomplete capture preserves an existing target and reports a diagnostic path. Inspect that diagnostic and rerender. Only single-image rendering accepts incomplete output with explicit `--allow-missing`. View the successful output at delivery size to check clipping, glyphs, contrast, padding and 16/32px icon legibility.
-   - Verify exact pixel dimensions, byte size, and real pixel opacity (`hasAlpha` alone does not prove transparency):
-     ```bash
-     node "{SKILL_DIR}/inspect.mjs" output.png
-     ```
-   - For GitHub social previews, confirm `1280×640` and `bytes < 1000000`, and verify legibility when scaled down to ~360px feed thumbnail width (avoid `<16px` text inside cards). If oversized, test `--palette` on flat artwork (inspect gradients/type carefully; avoid on photos) or export JPEG with `--quality`, then re-inspect.
-4. **Deliver:** Fix defects and re-render until clean; report final pixel dimensions and any platform/font limitations (never claim cross-OS pixel identity).
+3. Check exit status before opening the target. Incomplete captures preserve the old file and report a diagnostic. Fix and retry. Accept partial results only for explicit single-image `--allow-missing` requests.
+4. Run `node "{SKILL_DIR}/inspect.mjs" output.png` to check dimensions, bytes and actual opacity. Inspect clipping, glyphs and contrast at delivery size, icons at 16/32px. GitHub cards need 1280×640, under 1,000,000 bytes and readable type at 360px. Try palette compression on flat art or JPEG for photos. Report final size and platform limitations.
 
 ## Self-Test Reference (Skill Maintenance Only)
 
-Inside `{SKILL_DIR}`, `npm test` runs utility tests and `npm run test:integration` runs Chromium/HTTP/icon tests (set `HTML_SHOT_EXECUTABLE` for a preinstalled browser; symlink cases skip where OS forbids them). Passing tests is not platform certification.
+Run `npm test` and `npm run test:integration` in the skill directory. Set HTML_SHOT_EXECUTABLE for a preinstalled browser.

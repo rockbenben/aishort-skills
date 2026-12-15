@@ -1,3 +1,4 @@
+import * as yaml from 'js-yaml';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -40,6 +41,20 @@ for (const skill of skills.filter(skill => selected.includes(skill))) {
       assert.equal(fs.existsSync(path.join(temporary, 'node_modules')), false);
       const metadata = parseSkillMetadata(fs.readFileSync(path.join(installed, 'SKILL.md'), 'utf8'));
       assert.equal(metadata.name, skill);
+      // A packed guide can exist while a deep link into it has silently broken.
+      const anchors = new Map();
+      for (const {relPath, bytes} of files.filter(file => file.relPath.endsWith('.md'))) {
+        const doc = Buffer.from(bytes).toString('utf8').replace(/^```[^\n]*\n[\s\S]*?^```[^\n]*$/gm, '');
+        anchors.set(relPath, new Set([...doc.matchAll(/^#{1,6} (.+)$/gm)].map(([, title]) =>
+          title.toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, '').replaceAll(' ', '-'))));
+      }
+      for (const file of anchors.keys()) {
+        const doc = fs.readFileSync(path.join(installed, file), 'utf8');
+        for (const [, target, fragment] of doc.matchAll(/\]\(([^#():\s]+\.md)#([^\s)]+)\)/g)) {
+          const resource = path.posix.join(path.posix.dirname(file), target);
+          assert.ok(anchors.get(resource)?.has(decodeURIComponent(fragment)), file + ' → ' + target + '#' + fragment);
+        }
+      }
       if (skill === 'desktop-app-standard') {
         const tests = fs.readdirSync(path.join(installed, 'tests')).filter(file => file.endsWith('.test.mjs')).sort();
         const result = run(['--test', ...tests.map(file => 'tests/' + file)]);
@@ -50,7 +65,37 @@ for (const skill of skills.filter(skill => selected.includes(skill))) {
         run(['upload.js', '--help']);
         assert.match(run(['--test', 'tests/shared-state.test.cjs']).stdout, /(?:#|ℹ) tests [1-9]\d*/);
       }
+      const read = file => fs.readFileSync(path.join(installed, file), 'utf8');
+      if (skill === 'nextjs-to-electron') {
+        const builder = yaml.load(read('templates/electron-builder.yml'));
+        assert.ok(builder.files.includes('electron/**'));
+        assert.ok(builder.extraResources.some(({from}) => from === 'out'));
+        run(['--check', 'templates/electron/main.js']);
+        run(['--test', 'templates/electron/*.test.js']);
+      }
       if (skill === 'nextjs-to-tauri') {
+        const config = JSON.parse(read('templates/src-tauri/tauri.conf.json'));
+        const access = JSON.parse(read('templates/src-tauri/capabilities/default.json'));
+        assert.ok(access.windows.includes(config.app.windows[0].label));
+        assert.equal(config.build.frontendDist, '../out');
+        assert.equal(config.bundle.createUpdaterArtifacts, true);
+        assert.ok(access.permissions.includes('updater:default'));
+        const rust = read('templates/src-tauri/src/lib.rs');
+        assert.match(rust, /\.plugin\(tauri_plugin_single_instance::/);
+        const cargo = read('templates/src-tauri/Cargo.toml');
+        for (const [, plugin] of rust.matchAll(/tauri_plugin_(\w+)::/g)) {
+          assert.ok(cargo.includes('tauri-plugin-' + plugin.replaceAll('_', '-') + ' = '), plugin);
+        }
+        const {jobs} = yaml.load(read('desktop-build.yml'));
+        const build = jobs['publish-tauri'];
+        assert.equal(build.strategy['max-parallel'], 1);
+        assert.equal(build.uses, './.github/workflows/tauri-build.yml');
+        assert.ok(jobs['verify-draft'].needs.includes('publish-tauri'));
+        for (const workflow of ['desktop-build.yml', 'tauri-build.yml']) {
+          for (const [, script] of read(workflow).matchAll(/\.github\/scripts\/(ci\/[\w-]+\.sh)/g)) {
+            assert.ok(read(script).trim(), script);
+          }
+        }
         const scriptDirectory = path.join(installed, '.github/scripts');
         fs.mkdirSync(scriptDirectory, {recursive: true});
         fs.copyFileSync(path.join(installed, 'release-assets.js'), path.join(scriptDirectory, 'release-assets.mjs'));
@@ -84,7 +129,11 @@ for (const skill of skills.filter(skill => selected.includes(skill))) {
         assert.equal(install.status, 0, install.error?.message || install.stdout + install.stderr);
         for (const script of ['render.mjs', 'icons.mjs']) {
           assert.equal(run([script, '--version']).stdout.trim(), getSkillVersion(metadata));
-          run([script, '--help']);
+          const help = run([script, '--help']).stdout;
+          const guide = read(script === 'render.mjs' ? 'references/cli.md' : 'references/icons.md');
+          for (const flag of new Set(guide.match(/(?<![\w-])--[a-z][\w-]*/g))) {
+            assert.ok(help.includes(flag), script + ' missing documented flag ' + flag);
+          }
         }
         run(['inspect.mjs', '--help']);
         assert.match(run(['--test', 'test/unit.test.mjs']).stdout, /(?:#|ℹ) tests [1-9]\d*/);

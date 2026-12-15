@@ -133,31 +133,7 @@ AI 会返回一个链接，点击即可在浏览器中阅读渲染后的文档�
 
 ## 文件结构
 
-```yaml
-md-web/                     # Skill 目录（由 ClawHub 管理，升级时可能被替换）
-├── SKILL.md              # AI 指令文件
-├── upload.js             # 上传脚本（纯 Node.js，零依赖）
-├── README.md             # 英文文档
-├── README.zh.md          # 本文档
-└── docsify-server/       # 查看器文件（由「初始化站点」步骤上传）
-    ├── index.html
-    ├── README.md
-    └── assets/           # JS/CSS 资源（本地打包，无 CDN 依赖）
-        ├── config.js     # 查看器配置 + 文档路由守卫
-        ├── docsify.min.js
-        ├── vue.css
-        └── ...
-
-~/.md-web/                  # 用户数据目录（升级时保留）
-├── config.json           # 存储桶凭证与配置（首次使用时创建）
-└── .deployed             # 本地部署提示，发布时还会核对远端入口
-```
-
-`upload.js` 对 `docsify-server/` 拍摄文件快照并计算指纹（忽略点号文件），将资产放到 `assets/<bundle-hash>/`，全部上传成功后才切换 `index.html`。本地提示加上远端入口检查，可以发现升级、删除或另一套安装替换了查看器；此时发布以 `SETUP_REQUIRED` 停下，需要明确执行初始化。旧文档链接和落地 README 路径继续有效。
-
-初始化用 ETag 条件替换入口（`If-Match`，首次部署为 `If-None-Match: *`）。遇到 `SETUP_CONFLICT` 先核对正在使用的查看器再重试，不自动覆盖竞争者。服务商需要支持条件写入并返回 ETag，不提供无条件回退。依据为 [S3 条件写入](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html)与 [R2 S3 兼容说明](https://developers.cloudflare.com/r2/api/s3/api/)。从旧的平铺资产版本升级时需初始化一次。旧平铺资产、版本目录和中断上传的残留均保留，不自动清理，也不扩大生命周期规则的作用范围。
-
-生命周期变更需与其他管理员串行执行：S3 整体替换策略，没有原子的单规则更新。初始化在写前复读，发现并发编辑、不支持／不完整 XML 或规则 ID 归属冲突时告警，不重放失败的策略写入。最后一次读与写之间仍有竞争窗口。告警时应核实实际保留策略，查看器仍可使用。
+本机凭据和部署记录位于 `~/.md-web/`。桶根的 index.html、README.md 与 assets/ 由查看器共用。文档位于 md-web/，每次上传返回独立公开链接。
 
 ## 其他 S3 兼容服务
 

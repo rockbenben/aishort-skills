@@ -5,7 +5,7 @@ description: >-
   a mistranslation has material consequences. 指定使用 DeepL 翻译，或核对高风险歧义译法。
 
 metadata:
-  version: "1.1.18"
+  version: "1.1.19"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/deepl-translate-node
     emoji: "🔤"
@@ -25,13 +25,11 @@ metadata:
 
 ## Guardrails & Data Flow
 
-- For a requested DeepL translation, send the specified passage. For a terminology cross-check, send the ambiguous wording with only the context it needs. Adding interface languages or validating resource keys alone does not require sending a catalog.
-- **External data & secrets:** `translate.mjs` reads `DEEPL_API_KEY` and sends text over HTTPS to DeepL (`api-free.deepl.com` by default; `DEEPL_API_HOST=api.deepl.com` bare hostname without `https://` for Pro keys). Send only content authorized for external processing, and never print or embed the API key in text or command output.
-- **Critical verification:** Treat DeepL output as another candidate translation, not proof of correctness. Reconcile discrepancies against source context or official terminology and flag remaining ambiguity.
+Send only authorized text to DeepL over HTTPS. For ambiguous terms include minimal context; adding UI locales alone does not justify sending a catalog. Check candidates against source context and official terminology, flag unresolved ambiguity. Never expose DEEPL_API_KEY. Default host is api-free.deepl.com; for Pro set DEEPL_API_HOST=api.deepl.com without scheme.
 
 ## Translate
 
-The CLI checks `DEEPL_API_KEY` before sending a request. If it reports a missing key, have the user set it in their environment without sharing the value. When DeepL was an optional cross-check, continue the underlying task with the available evidence and identify the wording that remains uncertain.
+Missing key? Ask the user to configure it privately. Continue optional cross-checks with available evidence and state uncertainty.
 
 Requires **Node 18+**. Replace `{SKILL_DIR}` with this skill's installed directory and quote paths:
 

@@ -5,7 +5,7 @@ description: >-
   用于桌面整体验收（含 WPF）和 .NET SDK／TFM 静态审计。
 
 metadata:
-  version: "0.9.69"
+  version: "0.9.70"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"
@@ -74,7 +74,7 @@ metadata:
 
 ## 桌面整体验收
 
-收到“桌面整体验收”时，按[跨框架验收流程](references/desktop-acceptance.md)识别每个应用、对比依赖、实施兼容更新并复验。用户限定只报告或只读时沿用该范围。“全面检查”按用户点名的对象和目标选择入口。
+按[跨框架验收](references/desktop-acceptance.md)逐应用比较依赖、实施兼容更新并复验。沿用用户限定的只读或只报告范围。
 
 ## 审计与证据
 

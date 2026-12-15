@@ -24,9 +24,7 @@ var options = new EnumerationOptions {
 
 ## 配置损坏后，自动保存把原文件覆盖成默认配置
 
-WPF 设置绑定、语言解析、迁移和退出事件都可能触发保存。在共用保存入口执行[用户配置读写规则](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-standard/references/house-style.md#用户配置的读取与写入)。通过文件读取结果区分首次运行和读取错误；`File.Exists` 返回 false 也可能是访问失败。
-
-修改保存链时，用隔离配置分别走首次运行和损坏文件启动。前者应能保存，后者经过绑定初始化和退出后原始字节应保留。已有备份或修复功能时，覆盖其失败路径并检查显示的错误。[File.Exists](https://learn.microsoft.com/en-us/dotnet/api/system.io.file.exists)
+参考 [SettingsFile.cs](../templates/SettingsFile.cs)。先建好父目录，单线程加载和保存。只有文件缺失才自动初始化；读取失败时向用户报告并禁用自动保存，明确修复后再加载。另按项目检查字段语义和迁移。避免用 File.Exists 推断首次运行。
 
 ## 替换配置或快捷方式时偶发拒绝访问
 

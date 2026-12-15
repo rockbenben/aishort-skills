@@ -169,40 +169,7 @@ A warning means retention needs verification; the viewer can still be used.
 
 ## File Structure
 
-```yaml
-md-web/                     # Skill directory (managed by ClawHub, may be replaced on upgrade)
-├── SKILL.md              # AI instruction file
-├── upload.js             # Upload script (pure Node.js, zero dependencies)
-├── README.md             # This document
-├── README.zh.md          # Chinese documentation
-└── docsify-server/       # Viewer files (uploaded by the one-time setup step)
-    ├── index.html
-    ├── README.md
-    └── assets/           # JS/CSS assets (bundled locally, no CDN dependency)
-        ├── config.js     # Viewer configuration + document-route guard
-        ├── docsify.min.js
-        ├── vue.css
-        └── ...
-
-~/.md-web/                  # User data directory (preserved across upgrades)
-├── config.json           # Bucket credentials & settings (created on first use)
-└── .deployed             # Local deployment hint, checked against the remote entry point
-```
-
-`upload.js` snapshots and fingerprints `docsify-server/` (dot-files are ignored), puts
-assets in `assets/<bundle-hash>/`, and switches `index.html` only after all files upload.
-The local hint plus a read of the active remote entry point detects viewer upgrades,
-deletion or another installation replacing it. Publishing stops with `SETUP_REQUIRED`
-until an explicit setup. Old document links and the landing README path remain valid.
-
-Setup uses an ETag precondition (`If-Match`, or `If-None-Match: *` on first deployment).
-`SETUP_CONFLICT` stops a competing replacement; inspect the active viewer before
-retrying. A provider must support conditional object writes and return ETags; there is
-no unconditional fallback. This follows [S3 conditional writes](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html)
-and [R2's S3 compatibility](https://developers.cloudflare.com/r2/api/s3/api/).
-The first upgrade from the old flat-asset layout needs setup once. Old flat assets and
-version directories are retained, including files left by interrupted uploads; this
-tool does not perform automatic cleanup or change lifecycle scope to remove them.
+Local credentials and deployment state live in `~/.md-web/`. The viewer shares index.html, README.md and assets/ at bucket root. Each upload under md-web/ gets a separate public link.
 
 ## Other S3-Compatible Services
 

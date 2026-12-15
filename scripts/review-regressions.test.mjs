@@ -471,35 +471,12 @@ test('viewer serves only regular files within its real root', async () => {
   }
 });
 
-function snippet(file, heading, language) {
-  const text = fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n');
-  const headingAt = text.indexOf(heading);
-  assert.notEqual(headingAt, -1, `Missing section ${heading}`);
-  const section = text.slice(headingAt);
-  const marker = '```' + language + '\n';
-  const fence = section.indexOf(marker);
-  assert.notEqual(fence, -1, `Missing ${language} block in ${heading}`);
-  const start = fence + marker.length;
-  const end = section.slice(start).search(/\n[ \t]*```/);
-  assert.notEqual(end, -1, `Unclosed code block in ${heading}`);
-  return section.slice(start, start + end);
-}
-
 test('Electron templates run with CommonJS and ESM project roots', () => {
-  const guide = 'skills/nextjs-to-electron/electron-files.md';
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'electron-modules-'));
   const testFiles = ['resolvePath', 'store', 'locale', 'window-state'].map(name => `electron/${name}.test.js`);
   try {
-    fs.mkdirSync(path.join(temporary, 'electron'));
-    fs.mkdirSync(path.join(temporary, 'scripts'));
+    fs.cpSync(path.join(root, 'skills/nextjs-to-electron/templates'), temporary, {recursive: true});
     fs.mkdirSync(path.join(temporary, 'node_modules/electron'), {recursive: true});
-    fs.writeFileSync(path.join(temporary, 'electron/package.json'), snippet(guide, '### electron/package.json', 'json'));
-    for (const name of ['constants', 'resolvePath', 'store', 'locale', 'window-state',
-      'resolvePath.test', 'store.test', 'locale.test', 'window-state.test']) {
-      const file = `electron/${name}.js`;
-      fs.writeFileSync(path.join(temporary, file), snippet(guide, `### ${file}`, 'js'));
-    }
-    fs.writeFileSync(path.join(temporary, 'scripts/electron-dev.cjs'), snippet(guide, '### scripts/electron-dev.cjs', 'js'));
     // Stand in for the Electron binary with Node, which runs a probe through the real launcher.
     fs.writeFileSync(path.join(temporary, 'node_modules/electron/index.js'), 'module.exports = process.execPath;');
     fs.writeFileSync(path.join(temporary, 'probe.cjs'), `
@@ -525,7 +502,7 @@ test('Electron templates run with CommonJS and ESM project roots', () => {
 
 test('Electron window movement is coalesced and close saves final bounds', t => {
   t.mock.timers.enable({apis: ['setTimeout']});
-  const source = snippet('skills/nextjs-to-electron/electron-files.md', '### electron/window-state.js', 'js');
+  const source = fs.readFileSync(path.join(root, 'skills/nextjs-to-electron/templates/electron/window-state.js'), 'utf8');
   const context = {module: {exports: {}}, setTimeout, clearTimeout};
   vm.runInNewContext(source, context);
   const writes = [];
@@ -555,7 +532,7 @@ test('Electron window movement is coalesced and close saves final bounds', t => 
 });
 
 test('Tauri export configuration leaves ordinary web builds unchanged', () => {
-  const source = snippet('skills/nextjs-to-tauri/SKILL.md', '2. **Gate static export', 'ts');
+  const source = fs.readFileSync(path.join(root, 'skills/nextjs-to-tauri/templates/next.config.ts'), 'utf8');
   const runnable = stripTypeScriptTypes(source).replace('export default ', 'globalThis.config = ');
   for (const nodeEnv of ['development', 'production']) {
     for (const desktop of [false, true]) {
@@ -570,7 +547,7 @@ test('Tauri export configuration leaves ordinary web builds unchanged', () => {
 
 test('Tauri documented version command works in CommonJS and ESM projects', () => {
   const guide = 'skills/nextjs-to-tauri/tauri-files.md';
-  const source = snippet(guide, '## `update-version.cjs`', 'js');
+  const source = fs.readFileSync(path.join(root, 'skills/nextjs-to-tauri/templates/src-tauri/update-version.cjs'), 'utf8');
   const command = fs.readFileSync(path.join(root, guide), 'utf8')
     .match(/"update-version": "node ([^"]+)"/)[1];
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'tauri-version-'));
@@ -601,8 +578,7 @@ test('Tauri documented version command works in CommonJS and ESM projects', () =
 });
 
 test('Tauri locale restoration preserves complete locale segments and the current URL', () => {
-  const guide = 'skills/nextjs-to-tauri/frontend-integration.md';
-  const source = snippet(guide, '`desktop/useLanguagePreference.ts`', 'ts')
+  const source = fs.readFileSync(path.join(root, 'skills/nextjs-to-tauri/templates/desktop/useLanguagePreference.ts'), 'utf8')
     .replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
   const load = (pathname, preference) => {
     const state = {pathname, preference, redirects: [], writes: []};
@@ -629,7 +605,7 @@ test('Tauri locale restoration preserves complete locale segments and the curren
   nonLocale.restore(['en', 'zh']);
   assert.deepEqual(nonLocale.state.redirects, []);
 
-  const switcher = snippet(guide, '**Language switcher**', 'ts').replace(/^import .*;\n/gm, '');
+  const switcher = fs.readFileSync(path.join(root, 'skills/nextjs-to-tauri/templates/language-switcher.fragment.ts'), 'utf8').replace(/^import .*;\n/gm, '');
   const pushes = [], preferences = [];
   const context = {pathname: '/zh-Hant-TW/tool', router: {push: url => pushes.push(url)},
     window: {location: {search: '?from=desktop', hash: '#details'}},
@@ -641,7 +617,7 @@ test('Tauri locale restoration preserves complete locale segments and the curren
 });
 
 test('Tauri skips a declined version before downloading', async () => {
-  let source = snippet('skills/nextjs-to-tauri/frontend-integration.md', '## `desktop/updater.ts`', 'ts');
+  let source = fs.readFileSync(path.join(root, 'skills/nextjs-to-tauri/templates/desktop/updater.ts'), 'utf8');
   source = source.replace('import { isTauri } from "./externalLink";', '')
     .replace('export interface', 'interface').replace('export const', 'const')
     .replace('await import("@tauri-apps/plugin-updater")', 'plugin');
@@ -734,7 +710,7 @@ test('Tauri draft verification stops on public releases, invalid assets and move
 });
 
 function updaterHarness(update, events) {
-  let source = snippet('skills/nextjs-to-tauri/frontend-integration.md', '## `desktop/updater.ts`', 'ts');
+  let source = fs.readFileSync(path.join(root, 'skills/nextjs-to-tauri/templates/desktop/updater.ts'), 'utf8');
   source = source.replace('import { isTauri } from "./externalLink";', '')
     .replace('export interface', 'interface').replace('export const', 'const')
     .replace('await import("@tauri-apps/plugin-updater")', 'plugin')
@@ -779,7 +755,7 @@ test('Tauri update dialog clears loading, releases skipped updates and cleans up
     let dialog;
     const result = {hasUpdate: true, downloaded: true, version: '1.2.3',
       install: async () => { events.push('install'); if (outcome === 'failure') throw new Error('failed'); }, close: async () => events.push('close')};
-    let source = snippet('skills/nextjs-to-tauri/frontend-integration.md', '## `desktop/useAutoUpdate.ts`', 'ts');
+    let source = fs.readFileSync(path.join(root, 'skills/nextjs-to-tauri/templates/desktop/useAutoUpdate.ts'), 'utf8');
     source = source.replace(/^import .*$/gm, '').replace('export const', 'const');
     const context = {useRef: value => ({current: value}), useCallback: callback => { callbacks.push(callback); return callback; },
       useEffect: effect => cleanup.push(effect()), isTauri: async () => true, checkForUpdates: async () => result,
@@ -801,7 +777,7 @@ test('Tauri update dialog clears loading, releases skipped updates and cleans up
 });
 
 test('Electron release template verifies the current ZIP and rejects stale assets before publication', () => {
-  const workflow = yaml.load(snippet('skills/nextjs-to-electron/electron-files.md', '### .github/workflows/electron.yml', 'yaml'));
+  const workflow = yaml.load(fs.readFileSync(path.join(root, 'skills/nextjs-to-electron/templates/electron.yml'), 'utf8'));
   const steps = workflow.jobs.build.steps;
   const versionStep = steps.findIndex(step => step.name === 'Set the release version from the tag');
   assert.ok(versionStep >= 0 && versionStep < steps.findIndex(step => step.run === 'yarn electron:build'));

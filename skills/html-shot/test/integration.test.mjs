@@ -939,6 +939,8 @@ test("credential-less fetches and sandboxed iframes still reach local files", as
     ),
   );
   const r = await shot(src, "token-host.png", [
+    // Sample at native density so nested frame compositing does not depend on supersampling.
+    "--scale", "1",
     "--wait-for",
     'body[data-status="200"]',
   ]);

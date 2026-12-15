@@ -5,7 +5,7 @@ description: >-
   or set up its shared viewer, on explicit request. 发布 Markdown 公开链接、初始化或更新查看器。
 
 metadata:
-  version: "1.3.16"
+  version: "1.3.17"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/md-web
     emoji: "🌐"
@@ -35,22 +35,9 @@ Upload one raw `.md` file to the user's S3-compatible bucket under `md-web/`; a 
 
 ## Workflow
 
-For a viewer-only request, check configuration and go directly to viewer setup. For a document link, prepare and publish the Markdown.
+Use ~/.md-web/config.json; upload.js migrates adjacent legacy config if missing. For a new setup see First-Time Configuration. Viewer-only tasks skip document preparation.
 
-### Check Configuration
-
-Check `~/.md-web/config.json` (`%USERPROFILE%\.md-web\config.json` on Windows).
-- If the user config exists, use it and fill in any missing required fields. The script checks this file first.
-- If it is absent, `upload.js` migrates a legacy `config.json` beside the script on the next setup or publish. If neither file exists, follow **First-Time Configuration** below.
-
-### Prepare Markdown Input
-
-Use the user's existing `.md` file, or write chat content to a unique scratch file in the OS temp directory (`/tmp/`, `$TEMP`, `%TEMP%`, or `$env:TEMP`) and delete only that temp file after the upload attempt (never modify or delete a user file).
-
-Viewer constraints to respect before uploading:
-- The viewer uses the first H1 or H2 as its tab title and falls back to the viewer title. Preserve an existing document’s heading structure. The uploaded copy must contain text after YAML front matter is stripped.
-- Only the `.md` file is uploaded — use absolute `https://` URLs for images (relative paths break).
-- GFM, tables, `<details>`, and inline HTML render; **Mermaid and LaTeX/KaTeX do not render** (use tables, lists, or images instead).
+Use the original .md or a unique temporary copy for chat content or redaction. Remove only your scratch file after the attempt. Keep headings (first H1/H2 sets the tab title) and nonempty content after front matter. Only Markdown uploads; use absolute HTTPS images. GFM, tables, details and inline HTML work; convert Mermaid and math to images or text.
 
 ### Publish a document
 
