@@ -26,6 +26,10 @@ viewport; this is not content-aware auto-cropping.
 
 Run `node "$SKILL_DIR/render.mjs" --help` for flags, limits and defaults. Use the installed version's help when reproducing a capture.
 
+The pixel budget covers intermediate renders too. A 1200×630 card at scale 2 first renders 2400×1260. If the budget is exceeded, reduce scale or crop before raising limits. For unexpected sandboxed iframe sizes, compare at `--scale 1 --dpr 1` in the same browser and check the frame at delivery size.
+
+Use `--palette` for flat PNG art and inspect gradients after quantization. The four `--colors` choices are CLI presets. JPEG/WebP quality and palette reduction can change pixels. Explicit `--channel` or `--executable` overrides HTML_SHOT_EXECUTABLE.
+
 ## Local assets
 
 A throwaway loopback HTTP server serves the input directory first, then the explicit

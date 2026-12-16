@@ -5,7 +5,7 @@ description: >-
   a mistranslation has material consequences. 指定使用 DeepL 翻译，或核对高风险歧义译法。
 
 metadata:
-  version: "1.1.19"
+  version: "1.1.20"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/deepl-translate-node
     emoji: "🔤"
@@ -25,11 +25,13 @@ metadata:
 
 ## Guardrails & Data Flow
 
-Send only authorized text to DeepL over HTTPS. For ambiguous terms include minimal context; adding UI locales alone does not justify sending a catalog. Check candidates against source context and official terminology, flag unresolved ambiguity. Never expose DEEPL_API_KEY. Default host is api-free.deepl.com; for Pro set DEEPL_API_HOST=api.deepl.com without scheme.
+For an explicit DeepL request translate the selected passage. For a terminology check send only the disputed wording and necessary context. Routine translation or validating UI keys need no external call. Confirm external processing is allowed before sending restricted material. Keep placeholders, figures, negations and line breaks intact. Resolve disagreements against the source and domain terminology, and flag residual ambiguity.
+
+The CLI sends text and DEEPL_API_KEY via HTTPS. Keep the key out of chat and logs. Check the destination before sending. Use api-free.deepl.com by default or DEEPL_API_HOST=api.deepl.com for Pro (bare hostname).
 
 ## Translate
 
-Missing key? Ask the user to configure it privately. Continue optional cross-checks with available evidence and state uncertainty.
+Missing key? Ask the user to configure it privately. If DeepL was optional, continue from local evidence and mark the unchecked term. If explicitly requested, report that the service was unavailable.
 
 Requires **Node 18+**. Replace `{SKILL_DIR}` with this skill's installed directory and quote paths:
 

@@ -5,7 +5,7 @@ description: >-
   or set up its shared viewer, on explicit request. 发布 Markdown 公开链接、初始化或更新查看器。
 
 metadata:
-  version: "1.3.17"
+  version: "1.3.18"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/md-web
     emoji: "🌐"
@@ -37,7 +37,7 @@ Upload one raw `.md` file to the user's S3-compatible bucket under `md-web/`; a 
 
 Use ~/.md-web/config.json; upload.js migrates adjacent legacy config if missing. For a new setup see First-Time Configuration. Viewer-only tasks skip document preparation.
 
-Use the original .md or a unique temporary copy for chat content or redaction. Remove only your scratch file after the attempt. Keep headings (first H1/H2 sets the tab title) and nonempty content after front matter. Only Markdown uploads; use absolute HTTPS images. GFM, tables, details and inline HTML work; convert Mermaid and math to images or text.
+Use the original .md or a unique temporary copy for chat content or redaction. Remove only your scratch file after the attempt. Keep headings (first H1/H2 sets the tab title) and nonempty content after front matter. Use UTF-8 text without NUL bytes. Inspect leading YAML and any private metadata in the working copy before publication. Only Markdown uploads; use absolute HTTPS images. GFM, tables, details and inline HTML work; convert Mermaid and math to images or text.
 
 ### Publish a document
 
@@ -54,7 +54,7 @@ node "{SKILL_DIR}/upload.js" "<local-file>" "<remote-key>"
 node "{SKILL_DIR}/upload.js" --setup --confirm-shared-writes
 ```
 
-Use setup for a new bucket, a viewer upgrade, or an authorized retention change. Document publication does not apply retention settings. `SETUP_CONFLICT` means the active viewer changed or the provider lacks conditional-write support; inspect the active viewer before retrying. A `Warning: lifecycle —` means the viewer was deployed but retention was not confirmed. Check the bucket policy and coordinate with other administrators before retrying a policy change.
+Use setup for a new bucket, a viewer upgrade, or an authorized retention change. A local .deployed hint alone cannot prove the current remote index matches. For older viewers see [upgrade and recovery](README.md#viewer-upgrades-and-recovery). Document publication does not apply retention settings. `SETUP_CONFLICT` means the active viewer changed or the provider lacks conditional-write support; inspect the active viewer before retrying. A `Warning: lifecycle —` means the viewer was deployed but retention was not confirmed. Check the bucket policy and coordinate with other administrators before retrying a policy change.
 
 ### Reply & Error Triage
 

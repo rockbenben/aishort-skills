@@ -51,7 +51,7 @@ exactly as on the web. **Do NOT hard-navigate** (`window.location`) for a switch
 reload remounts the `[locale]` layout subtree, which resets `useRef` guards and re-fires
 any startup redirect — the bounce that makes switching look broken (gotcha #11).
 
-Preserve the application’s language policy. The example starts at `DEFAULT_LOCALE`, matching the window's entry URL, and remembers explicit switcher choices. If the product uses system-language detection, validate the result against supported locales and fall back safely; keep an existing saved choice ahead of detection.
+Preserve the application’s language policy. Set the default in the window entry URL and keep `DEFAULT_LOCALE` aligned. Without a saved choice, preserve the current route, including localized deep links. Wait for a pathname before switching. Test query strings, hashes, removed locales and layout remounts. If the product uses system-language detection, validate the result against supported locales and fall back safely; keep an existing saved choice ahead of detection.
 
 Remembering the language across launches is **optional**. If you add it, two rules keep
 the launch-time redirect from fighting the switcher:

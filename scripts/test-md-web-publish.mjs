@@ -77,6 +77,18 @@ console.log("publish-path helpers");
   else fail("a document that is only front matter was published empty");
 }
 
+{
+  const valid = prepareMarkdown(Buffer.from("\uFEFF---\r\ntitle: 标题\r\n---\r\n正文\r\n"));
+  if (valid.toString() === "正文\r\n") pass("UTF-8 BOM, CRLF and non-ASCII text survive preparation");
+  else fail("UTF-8 content changed");
+  for (const invalid of [Buffer.from([0xff, 0xfe, 65, 0]), Buffer.from([65, 0, 66, 0])]) {
+    let rejected = false;
+    try { prepareMarkdown(invalid); } catch (e) { rejected = /UTF-8/.test(e.message); }
+    if (rejected) pass("invalid or NUL-containing input is rejected before upload");
+    else fail("non-text input could be published as garbled Markdown");
+  }
+}
+
 // ---- remote keys ----
 {
   if (slugify("报告") === "doc" && slugify("api-docs") === "api-docs")

@@ -1,6 +1,6 @@
 # `src-tauri/` templates
 
-Copy-paste, then replace `<placeholders>`. The `2` / `^2` ranges below keep this playbook on Tauri 2; the lockfiles pin resolved versions. Follow SKILL.md to select compatible stable 2.x releases, rather than copying a higher upstream major into these templates.
+Merge the linked files into the generated project and replace `<placeholders>`. Cargo.toml is a fragment. Preserve the generated package, library and build-dependency sections. The `2` / `^2` ranges below keep this playbook on Tauri 2; the lockfiles pin resolved versions. Follow SKILL.md to select compatible stable 2.x releases, rather than copying a higher upstream major into these templates.
 
 ---
 

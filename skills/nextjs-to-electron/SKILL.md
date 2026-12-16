@@ -5,7 +5,7 @@ description: >-
   offline targets without WebView2. 将 Next.js 静态导出打包为 Windows 桌面应用。
 
 metadata:
-  version: "1.1.22"
+  version: "1.1.23"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/nextjs-to-electron
     emoji: "⚛️"
@@ -18,7 +18,7 @@ metadata:
 
 # Next.js → Windows Electron Desktop App
 
-Use this migration for a first Windows Electron shell with bundled Chromium, including deployments without WebView2. Serve the exported `out/` over `app://` and preserve the existing web build. All shell and workflow templates live in [electron-files.md](electron-files.md).
+Use this migration for a first Windows Electron shell with bundled Chromium, including deployments without WebView2. Serve the exported `out/` over `app://` and preserve the existing web build. See the [copy map](electron-files.md#layout) for the shell, tests and workflow under `templates/`.
 
 ## Guardrails & Scope
 

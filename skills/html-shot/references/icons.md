@@ -45,6 +45,10 @@ Check that linked resources remain reachable after deployment; self-contained SV
 
 Run `node "$SKILL_DIR/icons.mjs" --help` for selection, renderer and output flags. Use a simpler `--small` source when the full design loses detail at favicon sizes.
 
+Choose an opaque `--bg` for Apple touch icons. The default white fill can expose corners under the OS mask. PWA output uses purpose “any”. Supply separate safe-zone art before claiming maskable support.
+
+Default ICO uses BMP for smaller entries and PNG for larger ones. `--small` switches to PNG entries throughout. Check older Windows executables with the default path. Input pixel limits also cover local raster decoding. Fix missing browser resources before generating the set.
+
 ## Output transaction
 
 Generate into a private temporary directory under the output directory. Complete all

@@ -4,7 +4,7 @@ description: >-
   Render trusted HTML, SVG or web pages to PNG/JPEG/WebP, or generate favicon,
   PWA and desktop icon sets from local artwork. HTML 转图片、网页截图、SVG 转 PNG、应用图标。
 metadata:
-  version: "1.2.20"
+  version: "1.2.21"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/html-shot
     emoji: "📸"
@@ -13,7 +13,7 @@ metadata:
     envVars:
       - name: HTML_SHOT_EXECUTABLE
         required: false
-        description: Path to an existing Chromium/Chrome binary to render with instead of the bundled browser.
+        description: Absolute path to a trusted Chromium binary when neither --executable nor --channel is supplied.
     files:
       - render.mjs
       - icons.mjs
@@ -61,7 +61,7 @@ Requires **Node ≥ 20.9** on Windows, macOS, or glibc Linux (Alpine/musl unsupp
 
 - **Local raster icon conversion & SVG-only passthrough do not launch Chromium** — skip browser installation for those paths.
 - If Node dependencies are missing, run `npm ci` in `{SKILL_DIR}`. For a browser-rendered input, if no compatible browser is available, run `node node_modules/playwright/cli.js install chromium` from that directory.
-- To reuse an existing trusted browser instead of downloading, set `HTML_SHOT_EXECUTABLE` or pass `--executable "/path/to/chromium"` (or `--channel chrome`; never combine `--executable` and `--channel`). On Linux, follow the host's approval process for missing Chromium shared libraries or CJK/emoji fonts ([security.md](references/security.md)).
+- To reuse an existing trusted browser instead of downloading, set `HTML_SHOT_EXECUTABLE` to its absolute path or override it with `--executable "/path/to/chromium"` (or `--channel chrome`; never combine `--executable` and `--channel`). On Linux, follow the host's approval process for missing Chromium shared libraries or CJK/emoji fonts ([security.md](references/security.md)).
 
 ## 3. Render, Inspect & Iterate
 

@@ -12,7 +12,7 @@ The table is the complete bundle for the signed-updater tag workflow. Install th
 
 The entry script keeps the `.mjs` destination. The module directory includes its own `type: module` declaration, so both CommonJS and ESM application packages work. There are no npm dependencies for these helpers. Do not copy just the entry script: its imports require the complete module directory.
 
-Replace `<App Title>` and `<AppName>` in the build workflow and `ci/prepare-portable.sh`. Match the application's product title and `mainBinaryName`. Follow the [migration guide](SKILL.md) for the package manager, cache settings and toolchain versions.
+Replace `<App Title>` and `<AppName>` in `tauri-build.yml` and `ci/prepare-portable.sh`. Match the application's product title and `mainBinaryName`. Follow the [migration guide](SKILL.md) for the package manager, cache settings and toolchain versions.
 
 ## Workflow responsibilities
 
@@ -23,3 +23,9 @@ Keep the local reusable workflow at the same commit. Manual builds produce artif
 Only the ephemeral Linux runner needs sudo for system packages. Pass TAURI_SIGNING_PRIVATE_KEY and, if needed, TAURI_SIGNING_PRIVATE_KEY_PASSWORD as secrets. Keep OS signing separate. Portable Windows builds require WebView2 and may need manual upgrades.
 
 Keep asset patterns, platform targets, verifier expectations and feed URLs aligned when changing distribution. Review writes to draft assets, including checksum replacement, before reruns. See [verification](release-assets/verify.js) and [feed validation](release-assets/feed.js).
+
+## Before publishing a draft
+
+A tag run sets the package version before propagating it to tauri.conf.json. Manual builds retain the committed version. Keep `releaseAssetNamePattern` aligned with each platform and use the built appVersion for the portable EXE.
+
+Recheck the tag SHA and each target’s evidence against the same run. A retry regenerates SHA256SUMS after checking the exact asset list, digests and merged latest.json. Investigate stale assets before retrying. Feed consistency alone cannot establish signature trust. Test the signed upgrade from an installed previous release and check its actual download channel after publication.

@@ -26,6 +26,12 @@ The sample assumes `next build` produces `out/`. If the web build needs its serv
 
 The sample test script lists files explicitly for shell portability. A project may use another discovery command if its Node version and CI shell support it; confirm that tests actually run.
 
+## Existing installations
+
+Keep the existing userData path, app identity and state keys. The [store](templates/electron/store.js) has a single writer in the main process. It defaults on missing state and blocks autosaves after read or parse errors. Repair a damaged file explicitly and reopen. A false result from set means the change was not persisted.
+
+Test a clean launch and one with prior app-state.json in an isolated profile. Move the window, switch languages and quit via the tray before relaunching. Check both the saved locale and window bounds. Test the packaged ZIP offline so a running development server cannot mask missing resources.
+
 ## Packaging
 
 Keep electron/package.json inside the packaged shell even for ESM roots. Distribute the entire dist-electron/win-unpacked/ folder as a ZIP. A portable single executable extracts on each launch. Check the icon is tracked before building.

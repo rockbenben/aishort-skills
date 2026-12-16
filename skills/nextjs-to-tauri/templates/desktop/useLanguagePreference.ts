@@ -35,16 +35,13 @@ export function useLanguagePreference(valid: string[]) {
   const pathname = usePathname();
   const router = useRouter();
   useEffect(() => {
-    if (sessionRedirectDone || !isTauriRuntime()) return;
+    if (!pathname || sessionRedirectDone || !isTauriRuntime()) return;
     const cur = localeOf(pathname, valid);
     if (!cur) return;
     sessionRedirectDone = true;
-    // Only an EXPLICIT choice is honoured. With no stored choice the app falls back to
-    // the configured DEFAULT_LOCALE — which is the window's entry URL, so it stays where
-    // it opened. The OS language is never guessed here, and nothing is written to
-    // storage on this path.
-    const pref = read() ?? DEFAULT_LOCALE;
-    if (valid.includes(pref) && pref !== cur) {
+    // The entry URL already supplies the default. Preserve deep links without a saved choice.
+    const pref = read();
+    if (pref && valid.includes(pref) && pref !== cur) {
       const next = "/" + pref + pathname.slice(cur.length + 1);
       router.replace(next + window.location.search + window.location.hash); // soft, once
     }

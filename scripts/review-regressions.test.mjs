@@ -362,6 +362,8 @@ test('registry rejects unknown and missing slug values before any request', () =
 
 test('DeepL rejects incomplete arguments and whitespace before sending a request', () => {
   for (const [args, reason] of [
+    [['--target', '  ', '--text', 'hello'], /--target/],
+    [['--source=', '--target', 'EN', '--text', 'hello'], /--source/],
     [['--target', '-t', '--text', 'hello'], /--target needs a value/],
     [['--target', '-t=hello', '--text', 'hello'], /--target needs a value/],
     [['--typo', '--target', 'EN'], /unknown option --typo/],
@@ -374,6 +376,19 @@ test('DeepL rejects incomplete arguments and whitespace before sending a request
     `);
     assert.equal(result.status, 1);
     assert.match(result.stderr, reason);
+    assert.equal(result.stdout, '');
+  }
+});
+
+test('DeepL rejects invalid translation payloads without writing bogus text', () => {
+  for (const text of [{}, 0, '  ']) {
+    const result = mockedCommand('skills/deepl-translate-node/translate.mjs', `
+      process.env.DEEPL_API_KEY = 'test-only';
+      process.argv = ['node', 'translate.mjs', '--target', 'EN', '--text', 'Hi'];
+      globalThis.fetch = async () => Response.json({translations: [{text: ${JSON.stringify(text)}}]});
+    `);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /no translation/i);
     assert.equal(result.stdout, '');
   }
 });
@@ -592,6 +607,15 @@ test('Tauri locale restoration preserves complete locale segments and the curren
     vm.runInNewContext(stripTypeScriptTypes(source) + '\nglobalThis.restore = useLanguagePreference;', context);
     return {state, restore: context.restore};
   };
+  const direct = load('/zh/tool', null);
+  direct.restore(['en', 'zh']);
+  assert.deepEqual(direct.state.redirects, [], 'no explicit preference should preserve a deep link');
+  const pending = load(null, 'zh');
+  pending.restore(['en', 'zh']);
+  pending.state.pathname = '/en/tool';
+  pending.restore(['en', 'zh']);
+  assert.deepEqual(pending.state.redirects, ['/zh/tool?from=desktop#details']);
+
   const regional = load('/zh-Hant-TW/tool', 'en');
   regional.restore(['en', 'zh-Hant-TW']);
   assert.deepEqual(regional.state.redirects, ['/en/tool?from=desktop#details']);
