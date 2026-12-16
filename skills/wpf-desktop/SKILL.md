@@ -5,7 +5,7 @@ description: >-
   用于 WPF 原生实现与排障，包括窗口生命周期、多屏 DPI、登录自启、NuGet 和 .NET 10 LTS 发布。
 
 metadata:
-  version: "1.3.79"
+  version: "1.3.80"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
@@ -41,7 +41,7 @@ metadata:
 | 用户目标 | 执行与验收依据 |
 | --- | --- |
 | 新建、升级或通用维护 | 按[项目配置](references/project-setup.md)和[依赖升级](references/upgrade-dependencies.md)核对实际 SDK、TFM 与 NuGet 解析值。通用维护还要检查所用的窗口、托盘、自启与分发路径。 |
-| 修复具体故障 | 从下表选症状，复现用户操作，再验证受影响的正常入口。 |
+| 修复具体故障 | 从[原生故障排查](#原生故障排查)选症状，复现用户操作，再验证受影响的正常入口。 |
 | 修改 XAML 或评审窗口 | 视觉与键盘验收可用 `desktop-app-style`。原生实现见[主题与控件](references/project-setup.md#界面主题与控件库)和[窗口布局](references/window-layout.md)。 |
 | 实现登录自启或修复自启设置 | 按[部署与状态回读](references/startup.md)选已承诺的模式，管理员自启复制[后端与隔离测试](references/startup-template.md)。 |
 | 构建、签名、打包或发布 | 仅构建时核对目标配置与构建结果。签名、打包或发布时按[发布流程与产物验证](references/github-actions.md)选择对应产物，安装、升级及卸载按涉及的路径和渠道门禁验收。公开发布或提交 winget 按用户授权执行。 |
@@ -55,10 +55,10 @@ metadata:
 
 ### 窗口、设置与测试入口
 
-- [启动分流](templates/SmokeStartup.cs) 先处理隔离烟测，再取得单实例锁。托盘、热键和重复启动共用唤回逻辑。关闭后重建，隐藏可复用，最小化先还原。
+- 将[启动分流片段](templates/SmokeStartup.cs)合入 App 类，按[烟测入口](references/dev-switches.md#--smokeci-里防-xaml-错误带到发版)接入布局和结果断言。烟测在常规单实例锁、用户配置及系统注册前分流。托盘、热键和重复启动共用唤回逻辑。关闭后重建，隐藏可复用，最小化先还原。
 - 合并 [DPI 清单](templates/app.manifest.xml)，用 [WindowBounds](templates/WindowBounds.cs) 保存普通边界及最大化状态，[DialogWorkArea](templates/DialogWorkArea.cs) 限制对话框。动态主题用语义资源，长文本留出操作空间。
 - 热键避免重复触发，录制处理系统键。按扩展名取图标时在后台 Shell 线程用 [ShellFileTypeIcons](templates/ShellFileTypeIcons.cs)。
-- [配置保护](references/data-settings.md#配置损坏后自动保存把原文件覆盖成默认配置) 区分损坏与缺失。初始化回填避免触发保存。用 [烟测脚本](templates/test-release-smoke.ps1.txt) 验证真实布局。
+- [配置保护](references/data-settings.md#配置损坏后自动保存把原文件覆盖成默认配置)区分缺失、损坏与不支持的版本。设置页分别维护草稿、已保存偏好和系统回读值。
 
 ### 安装与分发
 
@@ -86,5 +86,7 @@ metadata:
 ## 验证与交付
 
 常规走查用项目主语言和一组常用显示条件，按 `desktop-app-style` 技能的桌面界面验收清单选取代表窗口。宿主已有截图覆盖本次界面状态和显示条件时可直接复用。需要一次截取多个 WPF 场景时，查[批量截图实现](references/screenshots.md)。
+
+用[烟测脚本](templates/test-release-smoke.ps1.txt)确认发布件能启动并布局。交互问题仍需从真实控件操作。以登录自启为例，依次核对保存反馈、系统注册结果和重开后的显示；只有实际登录触发才能证明自启生效。
 
 按[开发与验证工具](references/dev-switches.md)选择现有测试、XAML smoke、STA 测试或针对性探针，核对实际执行的用例数。实施布局与交互修复或进行实机验收时，在实际 Windows 窗口按出问题的屏幕、缩放和输入方式复验。自启按[验证层级](references/startup.md#验证结果)区分隔离测试、系统回读和真实登录。交付时注明修复的用户路径、实测结果与仍需目标环境验证的部分。

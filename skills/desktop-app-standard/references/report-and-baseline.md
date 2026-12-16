@@ -16,7 +16,7 @@
 
 审核默认输出终端。需要保存 JSON 时追加 `--out "<现有目录>/audit-YYYYMMDD.json"`。脚本要求父目录已存在，并拒绝覆盖同名文件。只读评估需要文件交付时，默认写到项目外。用户指定已有的项目内忽略目录时，沿用该目录。可写任务可建立专用忽略目录，例如 `desktop/release/audit-reports/YYYYMMDD/`。已有未提交报告在用户要求整理时再移动。
 
-基线可选，用于下次减少重复阅读 release；不需要跨次比较时只输出终端结果即可，不必每次产生文件。需要保留时，先审阅 audit JSON，再在同一忽略目录内运行 `node "{SKILL_DIR}/scripts/review-baseline.mjs" "<audit.json>" "<report-dir>/.desktop-app-standard-review-YYYYMMDD.json" --confirm-reviewed`；后续在 `audit.mjs` 通过 `--since-baseline "<review.json>"` 传入该文件。脚本拒绝离线/采集失败/截断的报告和覆盖现有文件；不同项目路径不能复用。
+基线可选，用于下次减少重复阅读 release；不需要跨次比较时只输出终端结果即可，不必每次产生文件。需要保留时，先审阅 audit JSON，再在同一忽略目录内运行 `node "{SKILL_DIR}/scripts/review-baseline.mjs" "<audit.json>" "<report-dir>/.desktop-app-standard-review-YYYYMMDD.json" --confirm-reviewed`；后续在 `audit.mjs` 通过 `--since-baseline "<review.json>"` 传入该文件。只有在线完整报告可生成基线。确认 collectionComplete 为布尔值 true，逐项核对 framework 与 tag。输出文件不得已存在；复查时项目路径必须一致。遇到格式错误应从原报告重新生成，避免手工改写完成标记。
 
 基线储存已审阅 release ID，不储存“已修复”。`--since-baseline` 只标注 reviewed=true/false；仍计算当前依赖、上游、CI 和兼容性。不要只输出未读 release 而隐藏长期未处理风险。
 

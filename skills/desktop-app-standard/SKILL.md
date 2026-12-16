@@ -5,7 +5,7 @@ description: >-
   用于桌面整体验收（含 WPF）和 .NET SDK／TFM 静态审计。
 
 metadata:
-  version: "0.9.70"
+  version: "0.9.71"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"
@@ -78,18 +78,17 @@ metadata:
 
 ## 审计与证据
 
-在 Node.js 22+ 下运行。将 `{SKILL_DIR}` 替换为本技能根目录，`<repo>` 替换为目标仓库路径。默认读取本地文件并查询上游元数据，直接输出到终端。
+在 Node.js 22+ 下运行 `node "{SKILL_DIR}/scripts/audit.mjs" "<repo>" [选项]`。用安装目录和目标仓库根替换占位符。默认只读项目文件并查询上游元数据，不执行项目代码。
 
-```sh
-node "{SKILL_DIR}/scripts/audit.mjs" "<repo>"
-node "{SKILL_DIR}/scripts/audit.mjs" "<repo>" --ci-only
-node "{SKILL_DIR}/scripts/audit.mjs" "<repo>" --dotnet
-node "{SKILL_DIR}/scripts/audit.mjs" "<repo>" --offline --json
-```
+| 目标 | 选项与覆盖 |
+| --- | --- |
+| Electron／Tauri | 默认采集框架、锁文件、上游版本和 CI。 |
+| 只查发布流程 | `--ci-only` 跳过框架 release 查询，仍可能查询 Node 等上游。 |
+| WPF 或 .NET | `--dotnet` 静态分析 SDK、TFM 和 CI。实际 SDK 从构建目录运行 dotnet --version 确认。 |
+| 混合仓库 | 从同一根目录分别运行默认模式和 `--dotnet`，按应用归属合并共享 CI 证据。 |
+| 禁止联网 | 为所选模式追加 `--offline --json`。按本地证据交付，注明未查上游。 |
 
-`--ci-only` 和 `--dotnet` 各自选择采集范围。混合仓库同时需要 Electron／Tauri 和 .NET 结论时，从仓库根目录分别运行默认模式与 `--dotnet`。归属不清的锁文件再到对应应用核对。
-
-退出码 0 表示完成该模式的采集，2 表示离线或采集不完整。保留已有证据并阅读 `warnings`、`errors` 及跳过项。其他非零退出按错误信息排查。限流时可使用已有的 `GH_TOKEN` 或 `GITHUB_TOKEN`。修改前用锁文件、源码和[上游资料](references/sources.md)复核推断。需要保存报告或复查时再使用[基线与输出选项](references/report-and-baseline.md#基线策略)。
+退出 0 仅代表选定范围采集完成，仍要审阅发现。退出 2 保留结果并检查 warnings、errors、scan.skipped；其他非零退出按错误排查。修改前对照实际锁文件和[上游资料](references/sources.md)。保存报告或复查时按[审阅基线](references/report-and-baseline.md#基线策略)操作。
 
 ## 验证与交付
 

@@ -928,3 +928,35 @@ test('PR-only repositories report the absent release path without claiming offli
     assert.ok(!report.ciFindings.some(f => f.id === 'workflow-pull-request-missing'));
   } finally { fs.rmSync(root, {recursive: true, force: true}); }
 });
+
+test('review rejects malformed reports and still accepts schema 2 release IDs', () => {
+  const root = temp();
+  try {
+    const audit = path.join(root, 'audit.json'), review = path.join(root, 'review.json');
+    const valid = { schemaVersion: 2, project: root, mode: 'online', collectionComplete: true,
+      changes: [{framework: 'electron', tag: 'v1.0.0'}] };
+    for (const patch of [{collectionComplete: 'false'}, {changes: [{}]}, {changes: [null]},
+      {project: ''}, {errors: {}}, {changes: [{framework: 'electron', tag: ' ' }]}]) {
+      write(root, 'audit.json', {...valid, ...patch});
+      const result = run('review-baseline.mjs', [audit, review, '--confirm-reviewed']);
+      assert.equal(result.status, 1, JSON.stringify(patch));
+      assert.doesNotMatch(result.stderr, /TypeError/);
+      assert.equal(fs.existsSync(review), false);
+    }
+    write(root, 'audit.json', valid);
+    assert.equal(run('review-baseline.mjs', [audit, review, '--confirm-reviewed']).status, 0);
+    const baseline = JSON.parse(fs.readFileSync(review, 'utf8'));
+    assert.deepEqual(baseline.reviewedChangeIds, ['electron:v1.0.0']);
+    const check = () => run('audit.mjs', [root, '--ci-only', '--offline', '--json', '--since-baseline', review]);
+    write(root, 'review.json', {...baseline, schemaVersion: 2});
+    const result = check();
+    assert.equal(result.status, 2, result.stderr);
+    assert.equal(JSON.parse(result.stdout).baseline.path, review);
+    for (const data of ['null', {...baseline, reviewedChangeIds: [null]}, {...baseline, reviewedChangeIds: ['bad']}]) {
+      write(root, 'review.json', data);
+      const rejected = check();
+      assert.equal(rejected.status, 1);
+      assert.match(rejected.stderr, /基线格式/);
+    }
+  } finally { fs.rmSync(root, {recursive: true, force: true}); }
+});

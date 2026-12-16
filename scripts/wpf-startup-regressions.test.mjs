@@ -403,7 +403,9 @@ test('settings survive first run, reload, rejected writes and corrupt startup', 
       using System.IO;
       using System.Text.Json;
       const string file = "settings.json";
-      var store = new SettingsFile<Settings>(file);
+      var store = new SettingsFile<Settings>(file, value => {
+        if (value.Version > 1) throw new JsonException("Unsupported settings version");
+      });
       var prefs = store.Load();
       prefs.Language = "中文";
       store.Save(prefs);
@@ -413,7 +415,15 @@ test('settings survive first run, reload, rejected writes and corrupt startup', 
       }
       if (new SettingsFile<Settings>(file).Load().Language != "中文" ||
           Directory.GetFiles(".", "*.tmp").Length != 0) throw new Exception("replace failed");
-      foreach (var broken in new[] { "{", "null" }) {
+      File.WriteAllText(file, """{"Language":"en"}""");
+      var legacy = store.Load();
+      if (legacy.Language != "en") throw new Exception("legacy setting lost");
+      store.Save(legacy);
+      try { store.Save(new Settings { Version = 2 }); throw new Exception("invalid write"); }
+      catch (JsonException) {}
+      if (new SettingsFile<Settings>(file).Load().Language != "en") throw new Exception("legacy round trip failed");
+      // A newer app may add fields that the old model would silently discard.
+      foreach (var broken in new[] { "{", "null", """{"Language":"zh","FutureSetting":true}""", """{"Version":2}""" }) {
         File.WriteAllText(file, broken);
         try { store.Load(); throw new Exception("accepted invalid data"); }
         catch (JsonException) {}
@@ -421,7 +431,10 @@ test('settings survive first run, reload, rejected writes and corrupt startup', 
         catch (InvalidOperationException) {}
         if (File.ReadAllText(file) != broken) throw new Exception("changed original file");
       }
-      class Settings { public string Language {get; set;} }
+      File.WriteAllText(file, """{"Language":"de"}""");
+      store.Save(store.Load());
+      if (store.Load().Language != "de") throw new Exception("repair did not restore writes");
+      class Settings { public int Version {get; set;} = 1; public string Language {get; set;} }
     `);
     const result = spawnSync('dotnet', ['run'], {cwd, encoding: 'utf8', timeout: 85000});
     assert.equal(result.status, 0, result.error?.message || result.stdout + result.stderr);
