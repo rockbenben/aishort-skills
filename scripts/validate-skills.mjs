@@ -25,7 +25,8 @@
  */
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { join, relative, resolve, dirname } from "node:path";
+import { join, relative } from "node:path";
+import { checkRepository, checkLinks } from "./check-docs.mjs";
 import semver from "semver";
 import { listSkillFiles } from "clawhub/dist/skills.js";
 
@@ -80,6 +81,8 @@ const versionAt = (ref, relPath) => {
   } catch { return null; } // absent at that ref = a new skill, nothing to compare
 };
 
+for (const issue of checkRepository(ROOT)) fail("docs", issue);
+
 for (const dirent of readdirSync(SKILLS, { withFileTypes: true })) {
   if (!dirent.isDirectory()) continue;
   const skill = dirent.name;
@@ -127,7 +130,16 @@ for (const dirent of readdirSync(SKILLS, { withFileTypes: true })) {
   const oc = meta.metadata?.openclaw;
   if (meta.metadata?.clawdbot && !oc)
     warn(skill, "metadata.clawdbot is the legacy key; OpenClaw prefers metadata.openclaw");
+  if (oc != null && (typeof oc !== "object" || Array.isArray(oc))) {
+    fail(skill, "metadata.openclaw must be a mapping");
+    continue;
+  }
   if (oc) {
+    if (oc.files !== undefined && (!Array.isArray(oc.files) ||
+        oc.files.some(f => typeof f !== "string" || !f.trim() || f.split("/").includes("..")))) {
+      fail(skill, "metadata.openclaw.files must be an array of bundle paths");
+      continue;
+    }
     for (const f of oc.files ?? []) {
       if (!declaredFileExists(dir, f)) { fail(skill, `metadata.openclaw.files lists "${f}", which is not on disk`); continue; }
       // On disk is not enough: a declared file the bundler drops never reaches anyone.
@@ -165,18 +177,8 @@ for (const dirent of readdirSync(SKILLS, { withFileTypes: true })) {
   for (const p of referenced)
     if (!ships.has(p)) fail(skill, `SKILL.md points at {SKILL_DIR}/${p}, which clawhub never uploads`);
 
-  for (const file of bundled.filter(file => file.endsWith(".md"))) {
-    const markdown = readFileSync(join(dir, file), "utf8")
-      .replace(/^```[^\n]*\n[\s\S]*?^```[^\n]*$/gm, "")
-      .replace(/`[^`\n]+`/g, "");
-    for (const match of markdown.matchAll(/\]\(([^\s()]+)\)/g)) {
-      const target = match[1].split("#")[0];
-      if (!target || /^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
-      const resource = relative(dir, resolve(dirname(join(dir, file)), decodeURIComponent(target))).replace(/\\/g, "/");
-      if (!ships.has(resource) && !bundled.some(path => path.startsWith(resource.replace(/\/$/, "") + "/")))
-        fail(skill, `${file} links to "${target}", which is outside the publish bundle`);
-    }
-  }
+  for (const issue of checkLinks(dir, bundled.filter(f => f.endsWith(".md")), ships))
+    fail(skill, issue);
 
   // A bump that misses package.json leaves a private package versioned differently from the
   // skill that ships it, and the lockfile has to agree with package.json or npm ci refuses.

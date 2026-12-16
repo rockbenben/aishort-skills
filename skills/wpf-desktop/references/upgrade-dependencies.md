@@ -10,7 +10,7 @@
 
 WPF 应用以 `net10.0-windows` LTS 为目标，使用稳定的 `10.0.x` SDK 和 .NET 10 Desktop Runtime。新建与整体升级按此对齐。局部任务检查是否偏离该基线，框架迁移按实际任务范围处理。支持期及服务补丁以微软通道为准。[.NET 支持策略](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core)
 
-从实际构建目录运行 `dotnet --version` 并检查生效的 `global.json`。分别核对构建 SDK、实际 TFM 和发布运行时补丁。
+分别核对构建 SDK、实际 TFM 和发布运行时补丁。
 
 ```powershell
 $release = Invoke-RestMethod 'https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json'

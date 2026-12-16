@@ -51,10 +51,7 @@ Default ICO uses BMP for smaller entries and PNG for larger ones. `--small` swit
 
 ## Output transaction
 
-Generate into a private temporary directory under the output directory. Complete all
-conversions and collision checks first, then rename targets into place. Keep backups while
-committing and attempt rollback on filesystem errors. Preserve recovery files if rollback
-fails. Keep source files untouched, except identical SVG passthrough onto the same source path.
+The CLI stages conversions, checks collisions and attempts rollback on failure. Keep recovery files if rollback fails. Source files are protected except for identical SVG passthrough.
 
 This is best-effort multi-file rollback, not a filesystem-wide atomic transaction. SIGKILL,
 power loss, concurrent writers, or an unwritable filesystem can leave a temporary recovery

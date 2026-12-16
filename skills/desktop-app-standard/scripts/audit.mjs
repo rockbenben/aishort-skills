@@ -12,12 +12,17 @@ import { discoverApplications, workflowApplications } from './app-context.mjs';
 import { parseTfms, parseGlobalJson, normalizeMetadata, analyzeDotnet, metadataUrl, tfmInfo, sdkParts } from './dotnet.mjs';
 
 const USAGE = `Usage: node audit.mjs <project-dir> [--offline] [--ci-only] [--dotnet] [--json] [--pages 1..10] [--out <report.json>] [--since-baseline <review.json>]
+       node audit.mjs --list-ci-rules  (offline rule severities and IDs)
   --ci-only   CI & release checks using local stack/lockfile context, without framework release lookups
   --dotnet    .NET runtime/SDK audit (TFM support/EOL, global.json pin/rollForward) + CI checks
   --out       Save a JSON report in an existing directory without overwriting a file
 Reads project files without executing project code. Exit: 0 complete within bounds, 2 incomplete/offline, other = failure.`;
 const args = process.argv.slice(2);
 if (args.includes('--help') || !args.length) { console.log(USAGE); process.exit(0); }
+if (args.length === 1 && args[0] === '--list-ci-rules') {
+  for (const { severity, id } of TRAPS) console.log(severity, id);
+  process.exit(0);
+}
 // User-input failures print one line, like every other CLI in this repo. A raw stack
 // (absolute path + source line) reads like a crash in the audit itself.
 const die = msg => { console.error(`desktop-app-standard: ${msg}`); process.exit(1); };

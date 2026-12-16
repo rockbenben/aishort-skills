@@ -48,11 +48,6 @@ Each skills/ directory contains its own entry point and resources. Promotional a
 
 ## Experience feedback and maintenance
 
-Store skill versions as quoted strings in `metadata.version`. The publish tooling also reads legacy top-level `version` fields when comparing historical releases. Bump the patch version when changing a published skill and keep its package manifests in sync.
+Use a quoted `metadata.version` and bump the patch for published skill changes. Run `npm run validate` to check package versions, bundled resources and documentation links.
 
-Use feedback to improve the skill. Compare it with the existing content, identify any reusable gap, and directly update the relevant guidance, script, template or test. Remove ineffective or duplicated content when appropriate. If no useful change is needed, leave the skill as is; a separate experience record is unnecessary.
-
-- Update the existing resource first. Keep guidance for the same decision in one place, and avoid turning a single project's approach into a universal requirement.
-- Verify the affected behavior. For script or template defects, prefer a regression test that reproduces the problem. Keep verification proportional to the change.
-- Keep general routing and essential guidance in `SKILL.md`, with longer specialized details in references loaded as needed.
-- Keep project history, test totals, timings and version snapshots in the source project. Briefly retain only environment limits or unverified behavior that affect future use; creating or updating `VALIDATION.md` after every task is not required.
+Apply reusable feedback where the decision already lives. Keep routing in `SKILL.md` and load specialist references on demand. Reproduce defects in tests. Leave project history and test counts in the source project, retaining only limitations that affect future use.

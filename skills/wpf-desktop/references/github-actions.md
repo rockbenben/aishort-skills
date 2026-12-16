@@ -24,7 +24,7 @@
 | `ExpectedProductVersion` | 默认将应用 EXE 的 `ProductVersion` 与 tag 去掉 `v` 后的版本比较，忽略 `+` 后的构建元数据。项目使用独立的产品版本格式时，从本次定版结果按原约定映射后传入，例如 `1.2.3.0`。 |
 | `NativeLibraries` | 声明当前进程按目标架构加载的外置原生 DLL。模板在发布目录和最终解压的四款 ZIP 中核对 EXE 及这些 DLL 的 PE Machine。将最小依赖操作接入包内 smoke，例如用 SQLite 打开临时库；ARM64 原生加载在相应架构上另验。 |
 | `SmokeEnvironment`／`SmokeMarker` | 打包脚本将这两个参数传给共用烟测脚本。应用自定义的标记名可在烟测脚本的默认值配置一次。应用在 [`--smoke` 入口](dev-switches.md#--smokeci-里防-xaml-错误带到发版)使用隔离的数据与备份路径，跳过无关的系统注册。 |
-| ZIP 与摘要 | 从干净的 publish 目录打包，开发数据在构建阶段排除。打包脚本递归排除 `*.pdb`，保留其余发行资源及原生库。`SHA256SUMS.txt` 使用 LF；摘要和上传来自同一明确资产列表，`fail_on_unmatched_files: true` 使缺资产失败。 |
+| ZIP 与摘要 | 从干净的 publish 目录打包，提前排除开发数据。脚本递归排除 PDB，用同一资产列表生成 LF 摘要和上传清单。保留 `fail_on_unmatched_files: true`。 |
 
 ## 产物验证
 

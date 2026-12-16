@@ -26,12 +26,7 @@ The example uses a global link delegate. Retain an existing link component when 
 
 ## `desktop/updater.ts` — check + download (defer install)
 
-> **What this does on the user's machine:** the app contacts the update endpoint from
-> `tauri.conf.json` (`plugins.updater.endpoints`) on startup (after `startupDelay`, 3 s by
-> default) and then once every `checkInterval` (24 h by default). When a newer release
-> exists it **downloads the update before the user answers** — the dialog asks only
-> whether to *install* an update that was already downloaded. Drop the hook (and the
-> `updater` plugin block) and the app makes no such request at all.
+By default the hook checks `plugins.updater.endpoints` after 3 seconds and every 24 hours. **It downloads before asking to install**, except for a skipped version. To disable requests, remove the hook and updater configuration.
 
 [templates/desktop/updater.ts](templates/desktop/updater.ts)
 

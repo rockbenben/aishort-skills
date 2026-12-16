@@ -80,11 +80,7 @@ and the filesystem supports atomic creation by hard link. Otherwise it writes a 
 The browser's own missing `/favicon.ico` tab-icon request is ignored. Network-idle warnings
 do not alone make the run fail.
 
-The renderer deliberately uses no Playwright request interception: with interception on,
-Playwright aborts every URL ending in `/favicon.ico`, so an `<img src="favicon.ico">` would
-vanish. Such images render normally, and a missing or undecodable one is reported like any
-other image. Playwright emits no network events for those URLs, so the broken-image check is
-what catches them; a missing `favicon.ico` used only as a CSS background is not detected.
+Playwright can omit network events for `/favicon.ico`. A broken `<img>` still fails the decoded-image check. A missing CSS-only favicon background can go undetected. Avoid interception that hides real favicon images.
 
 A temporary image is encoded beside the target and published only after successful encoding.
 Expected failures close Chromium and the local server. Do not expect guaranteed cleanup after

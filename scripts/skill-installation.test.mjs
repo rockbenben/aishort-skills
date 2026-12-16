@@ -1,3 +1,4 @@
+import { checkLinks } from './check-docs.mjs';
 import * as yaml from 'js-yaml';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,18 +42,13 @@ for (const skill of skills.filter(skill => selected.includes(skill))) {
       assert.equal(fs.existsSync(path.join(temporary, 'node_modules')), false);
       const metadata = parseSkillMetadata(fs.readFileSync(path.join(installed, 'SKILL.md'), 'utf8'));
       assert.equal(metadata.name, skill);
-      // A packed guide can exist while a deep link into it has silently broken.
-      const anchors = new Map();
-      for (const {relPath, bytes} of files.filter(file => file.relPath.endsWith('.md'))) {
-        const doc = Buffer.from(bytes).toString('utf8').replace(/^```[^\n]*\n[\s\S]*?^```[^\n]*$/gm, '');
-        anchors.set(relPath, new Set([...doc.matchAll(/^#{1,6} (.+)$/gm)].map(([, title]) =>
-          title.toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, '').replaceAll(' ', '-'))));
-      }
-      for (const file of anchors.keys()) {
-        const doc = fs.readFileSync(path.join(installed, file), 'utf8');
-        for (const [, target, fragment] of doc.matchAll(/\]\(([^#():\s]+\.md)#([^\s)]+)\)/g)) {
-          const resource = path.posix.join(path.posix.dirname(file), target);
-          assert.ok(anchors.get(resource)?.has(decodeURIComponent(fragment)), file + ' → ' + target + '#' + fragment);
+      const packed = new Set(files.map(file => file.relPath));
+      assert.deepEqual(checkLinks(installed, [...packed].filter(f => f.endsWith('.md')), packed), []);
+      if (['nextjs-to-electron', 'nextjs-to-tauri'].includes(skill)) {
+        const source = path.join(root, 'skills', skill, 'templates');
+        for (const file of fs.readdirSync(source, {recursive: true})) {
+          if (fs.statSync(path.join(source, file)).isFile())
+            assert.ok(packed.has('templates/' + file.split(path.sep).join('/')), file);
         }
       }
       if (skill === 'desktop-app-standard') {
@@ -67,6 +63,9 @@ for (const skill of skills.filter(skill => selected.includes(skill))) {
       }
       const read = file => fs.readFileSync(path.join(installed, file), 'utf8');
       if (skill === 'nextjs-to-electron') {
+        const workflow = yaml.load(read('templates/electron.yml'));
+        assert.ok(workflow.jobs.build);
+        run(['--check', 'templates/scripts/electron-dev.cjs']);
         const builder = yaml.load(read('templates/electron-builder.yml'));
         assert.ok(builder.files.includes('electron/**'));
         assert.ok(builder.extraResources.some(({from}) => from === 'out'));
@@ -85,6 +84,11 @@ for (const skill of skills.filter(skill => selected.includes(skill))) {
         const cargo = read('templates/src-tauri/Cargo.toml');
         for (const [, plugin] of rust.matchAll(/tauri_plugin_(\w+)::/g)) {
           assert.ok(cargo.includes('tauri-plugin-' + plugin.replaceAll('_', '-') + ' = '), plugin);
+        }
+        const map = read('release-workflow.md');
+        for (const file of ['desktop-build.yml', 'tauri-build.yml', 'release-assets.js', 'release-assets/', 'ci/']) {
+          const destination = file.endsWith('.yml') ? 'workflows/' + file : 'scripts/' + file.replace(/\.js$/, '.mjs');
+          assert.ok(map.split('\n').some(line => line.includes(file) && line.includes('.github/' + destination)), file);
         }
         const {jobs} = yaml.load(read('desktop-build.yml'));
         const build = jobs['publish-tauri'];
@@ -129,10 +133,10 @@ for (const skill of skills.filter(skill => selected.includes(skill))) {
         assert.equal(install.status, 0, install.error?.message || install.stdout + install.stderr);
         for (const script of ['render.mjs', 'icons.mjs']) {
           assert.equal(run([script, '--version']).stdout.trim(), getSkillVersion(metadata));
-          const help = run([script, '--help']).stdout;
+          const help = new Set(run([script, '--help']).stdout.match(/(?<![\w-])--[a-z][\w-]*/g));
           const guide = read(script === 'render.mjs' ? 'references/cli.md' : 'references/icons.md');
           for (const flag of new Set(guide.match(/(?<![\w-])--[a-z][\w-]*/g))) {
-            assert.ok(help.includes(flag), script + ' missing documented flag ' + flag);
+            assert.ok(help.has(flag), script + ' missing documented flag ' + flag);
           }
         }
         run(['inspect.mjs', '--help']);

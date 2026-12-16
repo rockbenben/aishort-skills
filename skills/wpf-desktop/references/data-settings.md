@@ -24,7 +24,7 @@ var options = new EnumerationOptions {
 
 ## 配置损坏后，自动保存把原文件覆盖成默认配置
 
-参考 [SettingsFile.cs](../templates/SettingsFile.cs)。先建好父目录，每份配置使用一个实例，串行执行加载和保存。模板仅在读取时确认文件缺失才创建默认值。解析失败、未知字段或校验异常都会阻止自动保存。提示具体原因，修复或迁移后重新 Load；不要在异常分支另建实例写回默认值。
+使用 [SettingsFile.cs](../templates/SettingsFile.cs) 前创建父目录，每份配置用一个实例串行读写。仅文件缺失可初始化默认值。解析、未知字段或校验错误会锁住自动保存，提示原因并修复或迁移后重新 Load，切勿换实例覆盖。
 
 有格式版本时传入 `validate`，对不支持的版本抛出 JsonException。回调在加载和保存时运行。已知旧字段先按旧模型读取并显式迁移；需保留扩展字段的模型可用 JsonExtensionData 并测试往返。多实例同时编辑还需项目提供并发控制。
 

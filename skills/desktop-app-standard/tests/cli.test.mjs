@@ -10,6 +10,13 @@ function temp() { return fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-app-stan
 function write(root, file, data) { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), typeof data === 'string' ? data : JSON.stringify(data)); }
 const run = (script, args, options = {}) => spawnSync(process.execPath, [path.join(base, 'scripts', script), ...args], { encoding: 'utf8', ...options });
 
+test('offline CI rule inventory needs no project and exposes each rule once', async () => {
+  const { TRAPS } = await import('../scripts/ci-traps.mjs');
+  const result = run('audit.mjs', ['--list-ci-rules']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.stdout.trim().split(/\r?\n/), TRAPS.map(rule => rule.severity + ' ' + rule.id));
+});
+
 test('walk keeps ignored local configuration and skips generated directories', async () => {
   const { walk } = await import('../scripts/core.mjs');
   const root = temp();

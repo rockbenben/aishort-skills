@@ -674,15 +674,13 @@ test('a version written on a separate runner does not set the build version', ()
 });
 test('every trap has a unique id and P0/P1/P2 severity', () => {
   const ids = TRAPS.map(t => t.id); assert.equal(new Set(ids).size, ids.length);
-  for (const t of TRAPS) assert.match(t.severity, /^P[012]$/);
-  return import('node:fs').then(fs => {
-    const doc = fs.readFileSync(new URL('../references/ci-traps.md', import.meta.url), 'utf8');
-    const index = doc.split('## 规则索引')[1]?.trim();
-    const expected = ['P0', 'P1', 'P2'].map(severity =>
-      '- ' + severity + '　' + TRAPS.filter(t => t.severity === severity)
-        .map(t => '`' + t.id + '`').join('、')).join('\n\n');
-    assert.equal(index?.replaceAll('\r\n', '\n'), expected, 'refresh rule index from TRAPS');
-  });
+  assert.ok(ids.length > 0);
+  for (const t of TRAPS) {
+    assert.match(t.id, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+    assert.match(t.severity, /^P[012]$/);
+    assert.equal(typeof t.applies, 'function', t.id);
+    assert.equal(typeof t.test, 'function', t.id);
+  }
 });
 
 

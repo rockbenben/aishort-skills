@@ -1,6 +1,6 @@
 # Electron files (copy-paste templates)
 
-All paths relative to the Next.js project root. Preserve web behavior; adjust source or Next config when static export or a requested desktop feature requires it. The template's comments are written in English; rename or translate them if you prefer — they are yours to change. Adapt names (`TextDiff`, `app://local`, the `LOCALES` list, `appId`) to your app.
+Paths start at the Next.js root. Preserve the web build when adapting static export. Replace `TextDiff`, `app://local`, `LOCALES` and `appId` with project values.
 
 ## Layout
 
@@ -50,11 +50,7 @@ and note the ordering, because `!build/icon.png` under a plain `/build` rule doe
 
 ## CI
 
-### .github/workflows/electron.yml (full — build the tagged commit; source-map variant below)
-[templates/electron.yml](templates/electron.yml)
-
-The single-app template publishes automatically after draft verification. Interrupted uploads
-can retry while the release is a draft. A published version is repaired with a new tag.
+The [single-app workflow](templates/electron.yml) publishes automatically after draft verification. Retry interrupted uploads only on a draft. Once published, fix forward with a new tag.
 
 ### Building code maintained on a side branch
 

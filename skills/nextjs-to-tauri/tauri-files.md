@@ -58,13 +58,7 @@ Only frontend→Rust IPC needs permissions. Rust-only plugins (window-state, sin
 
 ## `update-version.cjs`
 
-Single source of truth = root `package.json` version. Run `yarn update-version` before building (CI does this).
-
-The `.cjs` extension runs this helper as CommonJS in both CommonJS and ESM projects.
-For an existing `src-tauri/update-version.js`, rename it to `.cjs` and update the
-`update-version` npm script. Workflow calls to `yarn update-version` stay valid.
-
-The helper updates `src-tauri/tauri.conf.json`'s version from the project `package.json` and preserves other fields. Run it as part of the authorized project migration and include its result in the normal diff review.
+Run `yarn update-version` before building to copy the root package version into `tauri.conf.json`. Review the diff for unrelated changes. For ESM compatibility, rename an older `src-tauri/update-version.js` to `.cjs` and adjust the npm script. The workflow command stays unchanged.
 
 [templates/src-tauri/update-version.cjs](templates/src-tauri/update-version.cjs)
 

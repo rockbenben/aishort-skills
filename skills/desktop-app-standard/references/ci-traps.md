@@ -21,8 +21,4 @@ release-permissions 在执行发布的 job 中查有效 permissions，job 自己
 
 ## 规则索引
 
-- P0　`rust-cache-workspace`、`artifact-action-retired`、`draft-never-published`、`release-permissions`、`tagname-from-ref-unasserted`、`cache-lockfile-mismatch`、`npm-ci-without-lockfile`、`tauri-updater-manifest`、`electron-updater-manifest`、`electron-updater-windows-target`、`tauri-linux-deps`
-
-- P1　`electron-runtime-download`、`electron-builder-empty-csc-link`、`bash-script-on-windows-runner`、`npm-install-not-ci`、`yarn-install-not-frozen`、`yarn-berry-corepack`、`tauri-macos-rust-targets`、`electron-mac-multiarch-split`、`macos-not-notarized`、`windows-unsigned`、`release-trigger-missing`、`release-without-test-gate`、`version-single-source`、`node-version-vs-engines`、`matrix-artifact-name-collision`、`get-childitem-include-glob`、`checksum-crlf`、`archive-incomplete-directory`、`checksum-self-reference`、`privileged-trigger`、`expression-injection`、`write-all-permissions`、`winget-before-publish`、`release-event-github-token`
-
-- P2　`platform-coverage`、`updater-json-prefer-nsis`、`gh-release-create-retry`、`electron-publish-never`、`make-latest-explicit`
+运行 `node <技能目录>/scripts/audit.mjs --list-ci-rules` 离线列出当前 TRAPS 的默认严重度与编号。实际结果取决于项目和规则条件。

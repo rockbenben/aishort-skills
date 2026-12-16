@@ -61,6 +61,9 @@ test('installer YAML gate uses the application parser for block, flow and aliase
 
 test('CI selects changed Skills independently of publishing and shared tool changes', () => {
   const workflow = yaml.load(fs.readFileSync(path.join(root, '.github/workflows/publish-clawhub.yml'), 'utf8'));
+  for (const event of ['push', 'pull_request']) {
+    for (const file of ['docs/**', 'README.md', 'README.zh.md']) assert.ok(workflow.on[event].paths.includes(file), event + ' ' + file);
+  }
   const step = workflow.jobs.detect.steps.find(step => step.id === 'list');
   const code = step.run.match(/<<'NODE'\n([\s\S]*?)\nNODE/)[1];
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-ci-'));
@@ -111,6 +114,11 @@ test('CI selects changed Skills independently of publishing and shared tool chan
     assert.deepEqual(select({BEFORE: changed, SHA: shared}), {publish: [], tests: all});
     assert.deepEqual(select({SHA: shared}), {publish: ['deepl-translate-node'], tests: all});
     assert.deepEqual(select({EVENT: 'pull_request', SHA: shared}), {publish: [], tests: all});
+    fs.mkdirSync(path.join(temporary, 'docs'));
+    fs.writeFileSync(path.join(temporary, 'docs/example.md'), '# Example');
+    fs.writeFileSync(path.join(temporary, 'README.md'), '# Example');
+    const docs = commit();
+    assert.deepEqual(select({BEFORE: shared, SHA: docs}), {publish: [], tests: []});
     fs.rmSync(path.join(temporary, 'skills/wpf-desktop'), {recursive: true, force: true});
     const deleted = commit();
     assert.deepEqual(select({BEFORE: shared, SHA: deleted}), {publish: [], tests: []});
@@ -174,11 +182,14 @@ for (const historicalFormat of ['legacy', 'nested']) {
       fs.mkdirSync(path.join(temporary, 'scripts'));
       fs.mkdirSync(path.join(temporary, 'skills/fixture'), {recursive: true});
       fs.symlinkSync(path.join(root, 'node_modules'), path.join(temporary, 'node_modules'), 'junction');
-      for (const name of ['validate-skills.mjs', 'skill-metadata.mjs']) {
+      for (const name of ['validate-skills.mjs', 'skill-metadata.mjs', 'check-docs.mjs']) {
         fs.copyFileSync(path.join(root, 'scripts', name), path.join(temporary, 'scripts', name));
       }
       const skillFile = path.join(temporary, 'skills/fixture/SKILL.md');
       const source = (field, body) => `---\nname: fixture\ndescription: Version migration fixture\n${field}\n---\n${body}\n`;
+      for (const name of ['README.md', 'README.zh.md']) {
+        fs.writeFileSync(path.join(temporary, name), '| [fixture](skills/fixture/) | sample |');
+      }
       const before = historicalFormat === 'legacy' ? 'version: "1.2.3"' : 'metadata:\n  version: "1.2.3"';
       fs.writeFileSync(skillFile, source(before, 'Before'));
       for (const args of [
@@ -200,6 +211,19 @@ for (const historicalFormat of ['legacy', 'nested']) {
         assert.match(invalid.stderr, /valid semver|must increase/);
       }
       fs.writeFileSync(skillFile, source('metadata:\n  version: "1.2.4"', 'Changed'));
+      if (historicalFormat === 'nested') {
+        const valid = fs.readFileSync(skillFile, 'utf8');
+        for (const [bad, pattern] of [
+          [valid.replace('metadata:', 'metadata:\n  openclaw: {files: SKILL.md}'), /files must be/],
+          [valid + '[missing](#removed)', /#removed/],
+        ]) {
+          fs.writeFileSync(skillFile, bad);
+          const invalid = run(process.execPath, ['scripts/validate-skills.mjs']);
+          assert.equal(invalid.status, 1);
+          assert.match(invalid.stderr, pattern);
+        }
+        fs.writeFileSync(skillFile, valid);
+      }
       const bumped = run(process.execPath, ['scripts/validate-skills.mjs', '--changed-since', 'HEAD']);
       assert.equal(bumped.status, 0, bumped.stderr);
       assert.match(bumped.stdout, /fixture\s+v1\.2\.4/);
@@ -235,7 +259,10 @@ test('bundle validation uses publisher ignores and checks installed Markdown ref
     const fixture = path.join(temporary, 'skills/fixture');
     fs.mkdirSync(fixture, {recursive: true});
     fs.symlinkSync(path.join(root, 'node_modules'), path.join(temporary, 'node_modules'), 'junction');
-    for (const name of ['validate-skills.mjs', 'skill-metadata.mjs']) {
+    for (const name of ['README.md', 'README.zh.md']) {
+      fs.writeFileSync(path.join(temporary, name), '| [fixture](skills/fixture/) | sample |');
+    }
+    for (const name of ['validate-skills.mjs', 'skill-metadata.mjs', 'check-docs.mjs']) {
       fs.copyFileSync(path.join(root, 'scripts', name), path.join(temporary, 'scripts', name));
     }
     fs.writeFileSync(path.join(fixture, 'SKILL.md'), '---\nname: fixture\ndescription: Fixture\nmetadata:\n  version: "1.0.0"\n  openclaw:\n    files: [resource.md]\n---\n[resource](resource.md)\n');

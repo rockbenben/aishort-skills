@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { checkLinks, checkRepository } from './check-docs.mjs';
+
+function fixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'docs-check-'));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  fs.mkdirSync(path.join(root, 'skills/sample'), {recursive: true});
+  return root;
+}
+
+test('both indexes must list each installed skill once under its actual name', t => {
+  const root = fixture(t);
+  const row = '| [sample](skills/sample/) | description |\n';
+  fs.writeFileSync(path.join(root, 'README.md'), row);
+  const zh = path.join(root, 'README.zh.md');
+  for (const bad of ['', row + row, row.replace('[sample]', '[other]'), row + '[broken](missing.md)']) {
+    fs.writeFileSync(zh, bad);
+    assert.ok(checkRepository(root).some(issue => issue.includes('README.zh.md')));
+  }
+  fs.writeFileSync(zh, row);
+  assert.deepEqual(checkRepository(root), []);
+});
+
+test('same-page and cross-page anchors resolve only in shipped files', t => {
+  const root = fixture(t);
+  const bundle = new Set(['guide.md', 'other.md']);
+  fs.writeFileSync(path.join(root, 'other.md'), '# One\n# One\n');
+  const check = link => {
+    fs.writeFileSync(path.join(root, 'guide.md'), '# 标题\n~~~md\n[x](missing)\n~~~\n[x](' + link + ')');
+    return checkLinks(root, ['guide.md'], bundle);
+  };
+  for (const link of ['#%E6%A0%87%E9%A2%98', 'other.md#one-1', 'https://example.org']) assert.deepEqual(check(link), []);
+  for (const link of ['#gone', 'other.md#one-2', '../other.md', 'other.md#%XX', 'removed.md'])
+    assert.equal(check(link).length, 1, link);
+});

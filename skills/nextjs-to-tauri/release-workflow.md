@@ -10,7 +10,7 @@ The table is the complete bundle for the signed-updater tag workflow. Install th
 | `release-assets/` (all files, including package.json) | `.github/scripts/release-assets/` |
 | `ci/` (all shell scripts) | `.github/scripts/ci/` |
 
-The entry script keeps the `.mjs` destination. The module directory includes its own `type: module` declaration, so both CommonJS and ESM application packages work. There are no npm dependencies for these helpers. Do not copy just the entry script: its imports require the complete module directory.
+Copy the `.mjs` entry and its entire `release-assets/` directory, including the module declaration. The helpers work without npm dependencies in CommonJS and ESM projects.
 
 Replace `<App Title>` and `<AppName>` in `tauri-build.yml` and `ci/prepare-portable.sh`. Match the application's product title and `mainBinaryName`. Follow the [migration guide](SKILL.md) for the package manager, cache settings and toolchain versions.
 

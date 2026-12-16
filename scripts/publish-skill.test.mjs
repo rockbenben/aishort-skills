@@ -13,6 +13,8 @@ const duplicate = 'Publish (files 4/4): HTTP 400: Version 1.0.0 already exists. 
 
 test('publishing a version the registry already carries is a skip, not a failure', () => {
   assert.equal(classify(0, 'Published ship-check@1.2.3', '1.2.3'), 'published');
+  for (const version of ['1.0.0-beta.1', '1.0.0+build', undefined])
+    assert.equal(classify(1, duplicate, version), 'failed');
   assert.equal(classify(1, duplicate, '1.0.0'), 'skipped');
   assert.equal(classify(1, 'Error: Version v1.0.0 already exists', '1.0.0'), 'skipped');
   // The CLI may colour the version; that must not turn a skip back into a failure.

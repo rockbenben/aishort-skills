@@ -102,9 +102,7 @@ pwsh -NoProfile -File tools/Test-ElevatedStartup.ps1 -TemplateDirectory <skill>/
 
 脚本复制模板、测试源和 `.csproj.txt` 到独立临时目录，使用真实编译器及内存任务／注册表替身，完成后清理。默认不启动 helper、不访问真实任务、Run 值或 Startup 目录；创建随机名称的短期互斥锁验证串行化，并在独立临时目录中用真实 Shell Link COM 验证 `.lnk` 读写，结束后删除临时文件。
 
-修改模板时同步维护行为断言，优先复用应用已有 runner。覆盖以下场景，不仅检查源码关键词：
-
-回归范围见 [隔离测试源码](../templates/ElevatedStartup.Tests/Program.cs)。接入旧应用时补充脱敏的真实任务 XML、历史 Run 名及快捷方式，验证冲突、失败回滚和重复操作。
+修改模板时同步维护行为断言，优先复用已有 runner。旧应用补充脱敏任务 XML、历史 Run 名及快捷方式，验证冲突、失败回滚和重复操作。
 
 可追加以下选项：
 

@@ -8,10 +8,13 @@ on:
         required: false
         default: ""
   pull_request:
-    paths: ["skills/**", "scripts/**", ".github/workflows/**", "package.json", "package-lock.json"]
+    paths: ["docs/**", "README.md", "README.zh.md", "skills/**", "scripts/**", ".github/workflows/**", "package.json", "package-lock.json"]
   push:
     branches: [main]
     paths:
+      - "docs/**"
+      - "README.md"
+      - "README.zh.md"
       - "skills/**"
       - "scripts/**"
       - ".github/workflows/**"
