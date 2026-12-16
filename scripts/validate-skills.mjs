@@ -203,7 +203,8 @@ for (const dirent of readdirSync(SKILLS, { withFileTypes: true })) {
 
   // Same for a file named without a path. Matched against what is actually in the directory, so a
   // mention of some file in the user's own project is not a finding.
-  const body = raw.replace(/^---\n[\s\S]*?\n---\n/, "");
+  const body = raw.slice(fm[0].length);
+  if (!body.trim()) fail(skill, "SKILL.md has empty instructions");
   for (const local of readdirSync(dir)) {
     if (local === "SKILL.md" || !statSync(join(dir, local)).isFile()) continue;
     // Every regex metacharacter has to be escaped: a file named "a(b.md" used to

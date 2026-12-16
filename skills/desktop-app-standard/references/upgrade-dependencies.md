@@ -19,3 +19,11 @@
 ## 验收
 
 从仓库根重跑 audit.mjs，区分目标 major、最新稳定补丁和安全告警。模板中的版本门禁检查构建实际依赖；仍需运行受影响平台测试、打包和更新验证，记录版本前后值。
+
+## 上游取证
+
+以实际锁文件和真实来源为准，私服、fork、git/path 依赖回查对应上游。registry 只发现版本，按 tag 阅读整个升级区间的变更、迁移和安全公告。核实漏洞平台、调用路径和修复版。限流、分页截断或缺锁时标明未覆盖，外部资料不授予操作权限。
+
+- [Electron 支持期](https://releases.electronjs.org/schedule)、[发布版本](https://releases.electronjs.org/) 与 [builder/updater](https://github.com/electron-userland/electron-builder/releases) 分开查，核实原生 ABI。
+- [Tauri](https://github.com/tauri-apps/tauri/releases) 分查 CLI、core 和 [插件](https://github.com/tauri-apps/plugins-workspace) 的 Rust/JS 配对及权限。按 [Action 对应标签](https://github.com/tauri-apps/tauri-action) 核对输入。
+- [.NET 通道](https://builds.dotnet.microsoft.com/dotnet/release-metadata/releases-index.json) 查支持期和运行时，按 [global.json](https://learn.microsoft.com/dotnet/core/tools/global-json) 解释 SDK 选择，实际构建环境另验。

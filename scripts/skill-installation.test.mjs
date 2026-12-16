@@ -92,6 +92,15 @@ for (const skill of skills.filter(skill => selected.includes(skill))) {
         }
         const {jobs} = yaml.load(read('desktop-build.yml'));
         const build = jobs['publish-tauri'];
+        const reusable = yaml.load(read('tauri-build.yml'));
+        const action = reusable.jobs.build.steps.find(step => step.uses?.startsWith('tauri-apps/tauri-action@'));
+        assert.ok(config.plugins.updater.pubkey.trim());
+        for (const key of ['TAURI_SIGNING_PRIVATE_KEY', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD']) {
+          const secret = '${{ secrets.' + key + ' }}';
+          assert.equal(build.secrets[key], secret);
+          assert.ok(Object.hasOwn(reusable.on.workflow_call.secrets, key));
+          assert.equal(action.env[key], secret);
+        }
         assert.equal(build.strategy['max-parallel'], 1);
         assert.equal(build.uses, './.github/workflows/tauri-build.yml');
         assert.ok(jobs['verify-draft'].needs.includes('publish-tauri'));

@@ -215,6 +215,7 @@ for (const historicalFormat of ['legacy', 'nested']) {
         const valid = fs.readFileSync(skillFile, 'utf8');
         for (const [bad, pattern] of [
           [valid.replace('metadata:', 'metadata:\n  openclaw: {files: SKILL.md}'), /files must be/],
+          [valid.replace('Changed', ''), /empty instructions/],
           [valid + '[missing](#removed)', /#removed/],
         ]) {
           fs.writeFileSync(skillFile, bad);

@@ -49,7 +49,7 @@ node --test tests/*.test.mjs
 
 ## 工作流模板
 
-按 [发布入口](references/release-flow.md#发布入口) 选择分发方案，再按 [复制清单](references/bootstrap.md#6-复制-ci-文件) 复制工作流与配套文件。项目默认值及偏离见 [house style](references/house-style.md)。
+按 [发布入口](references/bootstrap.md#发布入口) 选择分发方案，再按 [复制清单](references/bootstrap.md#6-复制-ci-文件) 复制工作流与配套文件。项目默认值及偏离见 [house style](references/house-style.md)。
 
 ## 从旧版升级
 
