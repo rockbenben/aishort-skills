@@ -39,6 +39,10 @@ UI 在绑定仍有效时应用结果，回退图留在显示层。更换数据�
 
 直接启动 `explorer.exe /select,"..."` 即使父目录已在资源管理器打开，也会重复弹出新窗口。可在后台 STA 线程（COM 已初始化，避免在 MTA 线程池直接调用或阻塞 UI 线程导致网络盘卡顿）依次调用 `SHParseDisplayName` 与 `SHOpenFolderAndSelectItems(pidl, 0, IntPtr.Zero, 0)`，并在 `finally` 中调用 `ILFree(pidl)` 释放 PIDL，以复用已打开的资源管理器窗口并高亮选中目标条目；目标不存在或原生调用失败时再回退到 `explorer.exe /select,`。[SHOpenFolderAndSelectItems](https://learn.microsoft.com/en-us/windows/win32/api/shlobj_core/nf-shlobj_core-shopenfolderandselectitems)
 
+## 按钮激活与路由事件
+
+代码调用 `RaiseEvent` 也能让 `Click` 的 `sender` 和 `OriginalSource` 都指向目标按钮。若单独发出通知就可能误触发联网或删除，可在专用按钮的 `OnClick` 中进入业务流程，保留鼠标、键盘和 UI Automation 的标准激活路径。业务入口仍须核对授权条件，不能靠事件来源、焦点或鼠标状态证明用户意图。
+
 ## 全局热键与快捷键录制
 
 Win32 `RegisterHotKey` 默认在按住不放时持续投递 `WM_HOTKEY`，且普通 `TextBox` 容易因别名或键名拼写导致注册失败：
