@@ -5,7 +5,7 @@ description: >-
   用于 WPF 原生实现与排障，包括窗口生命周期、多屏 DPI、登录自启、NuGet 和 .NET 10 LTS 发布。
 
 metadata:
-  version: "1.3.81"
+  version: "1.3.82"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
@@ -81,6 +81,7 @@ metadata:
 | 跨屏坐标、小屏对话框、托盘菜单落位、标题栏命中、系统贴靠、主题、胶囊变椭圆或长译文错位 | [窗口布局、DPI 与主题](references/window-layout.md) |
 | Shell 图标与定位、外部窗口/锁键查询、热键、登录自启或权限状态异常 | [Shell 集成与输入](references/shell-input.md) |
 | 配置回写、扫描卡顿、临时文件或列表状态异常 | [配置、文件与视图状态](references/data-settings.md)。设置互相覆盖时查[回填与保存回归](references/dev-switches.md#设置回归回填与保存)。 |
+| 保存失败却找不到弹框、Dispatcher 回调导致测试宿主退出 | [保存失败的行内提示与模态警告](references/dev-switches.md#保存失败的行内提示与模态警告) |
 | 测试引用失败、包大小或版本异常、XAML 漏检、更新缓存残缺 | [构建、发布与更新故障](references/packaging-issues.md) |
 
 ## 验证与交付
