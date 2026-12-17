@@ -4,7 +4,7 @@ description: >-
   Use when a tool or app has just been built, rebuilt, or changed significantly and needs pre-release quality verification: hunting reproducible code bugs, dogfooding as a first-time user to fix UX friction, or producing prioritized product and UX proposals.
   新建或翻新工具后的发版前体检：对抗性查真 bug、以普通新用户视角真实走查并修复体验卡点，或输出带点菜菜单的功能与交互改进建议。
 metadata:
-  version: "1.0.5"
+  version: "1.0.6"
   author: rockbenben
   dated: "2026-12-09"
   openclaw:
@@ -27,4 +27,4 @@ metadata:
 
 优先隔离副本和测试账号。真实数据、线上或系统改动先获明确同意并备份，结束清理本轮痕迹。排除偏好与不可达故障，连续两轮无值得处理的新问题即停。注明受阻与未验范围。
 
-可选的 Node.js 检查。有结构化记录时运行 `node "{SKILL_DIR}/check-report.mjs" code report.json`，建议清单用 `product`。[输入示例](references/report.md)。
+交付结构化记录前运行 `node "{SKILL_DIR}/check-report.mjs" code report.json`，走查用 `ux`，建议清单用 `product`。[输入示例](references/report.md)。

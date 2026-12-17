@@ -135,7 +135,7 @@ A generic request to share an existing URL, create a private link, or preview lo
 
 The AI returns a link — click to view the rendered document in your browser.
 
-> **Note**: Markdown image references (e.g., `![](image.png)`) are not uploaded — only the `.md` file itself. Use absolute image URLs if your document includes images.
+> **Note**: Markdown image references (e.g., `![](image.png)`) are not uploaded — only the `.md` file itself. Use absolute HTTPS image URLs. Before contacting storage, upload checks the title (H1/H2), common image references and unsupported math/Mermaid blocks. Run `node check-markdown.mjs document.md` locally to check the same content without credentials.
 
 ## Auto-expiry (`expire_days`)
 

@@ -1,0 +1,24 @@
+{
+  "confirmed": 3,
+  "discarded": 0,
+  "items": [
+    {
+      "location": "skills/md-web/upload.js:866",
+      "input": "已配置查看器后调用 upload.js 上传仅含 No heading 的文件",
+      "effect": "绕过本地预检，模拟存储桶接受无标题正文",
+      "fix": "查询查看器前检查正文，上传时复用同一缓冲区"
+    },
+    {
+      "location": "skills/html-shot/lib.mjs:150",
+      "input": "将 1000000 字节的渲染结果写入已有的 social-card.zh.png",
+      "effect": "原合规卡片被超限输出替换",
+      "fix": "在临时文件改名前检查大小，超限时保留旧文件"
+    },
+    {
+      "location": "skills/nextjs-to-electron/templates/electron.yml:48",
+      "input": "workflow_dispatch 选择 refs/tags/v1.0.0",
+      "effect": "原发布条件为真，手动构建可进入公开发布步骤",
+      "fix": "版本写入、压缩及发布同时要求 push 事件与版本标签"
+    }
+  ]
+}

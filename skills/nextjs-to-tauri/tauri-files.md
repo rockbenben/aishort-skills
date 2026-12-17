@@ -60,9 +60,9 @@ Only frontend→Rust IPC needs permissions. Rust-only plugins (window-state, sin
 
 Run `yarn update-version` before building to copy the root package version into `tauri.conf.json`. Review the diff for unrelated changes. For ESM compatibility, rename an older `src-tauri/update-version.js` to `.cjs` and adjust the npm script. The workflow command stays unchanged.
 
-[templates/src-tauri/update-version.cjs](templates/src-tauri/update-version.cjs)
+Copy [update-version.cjs](templates/src-tauri/update-version.cjs) and [check-export.cjs](templates/src-tauri/check-export.cjs) into src-tauri/. The latter checks the main launch page, static assets, CSP and updater configuration after export.
 
-`package.json` scripts to add: `"tauri": "tauri"`, `"update-version": "node src-tauri/update-version.cjs"`, and `"build:tauri": "cross-env TAURI_BUILD=1 next build"` (the flag that turns on `trailingSlash` — gotcha #1; `yarn add -D cross-env`).
+`package.json` scripts to add: `"tauri": "tauri"`, `"update-version": "node src-tauri/update-version.cjs"`, and `"build:tauri": "cross-env TAURI_BUILD=1 next build && node src-tauri/check-export.cjs"` (the flag that turns on `trailingSlash` — gotcha #1; `yarn add -D cross-env`).
 
 ## Updater signing keys
 

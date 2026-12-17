@@ -117,7 +117,55 @@ function createPublishHelpers(skillDir, console = globalThis.console) {
     if (!text.trim()) throw new Error("document is empty after removing front matter");
     return Buffer.from(text, "utf-8");
   }
-  return { versionIndexHtml, listServerFiles, serverDirHash, createViewerDeployment, timestamp, slugify, addTimestamp, prepareMarkdown };
+  // Validate the same buffer that will be sent, before even looking up the viewer.
+  function checkedMarkdown(buf, file) {
+    const body = prepareMarkdown(buf);
+    const lines = body.toString().split(/\r?\n/);
+    const references = new Map();
+    const images = [];
+    let fence, heading = false, previous = '';
+    function issue(line, message) {
+      throw new Error(file + ':' + line + ' ' + message);
+    }
+    const label = value => value.trim().replace(/\s+/g, ' ').toLowerCase();
+    for (const [index, raw] of lines.entries()) {
+      const n = index + 1;
+      if (fence) {
+        if (fence.test(raw)) fence = undefined;
+        continue;
+      }
+      const block = raw.match(/^ {0,3}(\x60{3,}|~{3,})\s*(\S*)/);
+      if (block) {
+        previous = '';
+        fence = new RegExp('^ {0,3}' + block[1][0] + '{' + block[1].length + ',}\\s*$');
+        if (/^(mermaid|math)$/i.test(block[2])) issue(n, 'replace Mermaid/math with text or an image');
+        continue;
+      }
+      if (/^ {0,3}#{1,2}\s+(?!#+\s*$)\S/.test(raw) ||
+          (previous && /^ {0,3}(?:=+|-+)\s*$/.test(raw))) heading = true;
+      previous = /^(?: {4}|\t| {0,3}[#>*+-]|\s*$)/.test(raw) ? '' : raw.trim();
+      const line = raw.replace(/(\x60+).*?\1/g, '').replace(/\\!/g, '');
+      if (/^\s*\$\$/.test(line)) issue(n, 'convert display math to text or an image');
+      const definition = line.match(/^ {0,3}\[([^\]]+)\]:\s*<?([^\s>]+)/);
+      if (definition && !references.has(label(definition[1])))
+        references.set(label(definition[1]), definition[2]);
+      for (const [, src] of line.matchAll(/!\[[^\]]*\]\(\s*<?([^\s)>]*)/g))
+        images.push({n, src});
+      for (const [, alt, ref] of line.matchAll(/!\[([^\]]*)\](?!\()(?:\[([^\]]*)\])?/g))
+        images.push({n, ref: label(ref || alt), shortcut: ref === undefined});
+      for (const [, quoted, single, plain] of line.matchAll(/<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi))
+        images.push({n, src: quoted ?? single ?? plain});
+    }
+    for (const image of images) {
+      const src = image.src ?? references.get(image.ref);
+      if (image.shortcut && !src) continue;
+      if (!/^https:\/\//i.test(src) || !require('node:url').URL.canParse(src))
+        issue(image.n, 'use an absolute HTTPS image URL');
+    }
+    if (!heading) issue(1, 'add a # or ## title for the viewer');
+    return body;
+  }
+  return { checkedMarkdown, versionIndexHtml, listServerFiles, serverDirHash, createViewerDeployment, timestamp, slugify, addTimestamp, prepareMarkdown };
 }
 
 // A conservative, dependency-free XML reader for lifecycle read/modify/write.
@@ -183,11 +231,7 @@ function parseLifecycleConfiguration(xml) {
 function migrateConfig(source, destination, io = fs, platform = process.platform) {
   var directory = path.dirname(destination);
   io.mkdirSync(directory, { recursive: true, mode: 0o700 });
-  var stat = io.lstatSync(directory);
-  if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error("config directory must be a real directory");
-  if (platform !== "win32" && typeof process.getuid === "function" && stat.uid !== process.getuid())
-    throw new Error("config directory must belong to the current user");
-  if (platform !== "win32") io.chmodSync(directory, 0o700);
+  secureConfigDirectory(directory, io, platform);
   var fd;
   try { fd = io.openSync(destination, "wx", 0o600); }
   catch (error) { if (error.code === "EEXIST") { secureConfigFile(destination, io, platform); return; } throw error; }
@@ -199,6 +243,14 @@ function migrateConfig(source, destination, io = fs, platform = process.platform
     throw error;
   }
   io.closeSync(fd);
+}
+
+function secureConfigDirectory(directory, io, platform) {
+  var stat = io.lstatSync(directory);
+  if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error("config directory must be a real directory");
+  if (platform !== "win32" && typeof process.getuid === "function" && stat.uid !== process.getuid())
+    throw new Error("config directory must belong to the current user");
+  if (platform !== "win32") io.chmodSync(directory, 0o700);
 }
 
 function secureConfigFile(file, io = fs, platform = process.platform) {
@@ -215,7 +267,7 @@ module.exports = { createPublishHelpers, parseLifecycleConfiguration, migrateCon
 // Importing exposes helpers without reading config or starting an upload.
 if (require.main === module) {
   var SCRIPT_DIR = __dirname;
-  var { createViewerDeployment, addTimestamp, prepareMarkdown } = createPublishHelpers(SCRIPT_DIR, console);
+  var { createViewerDeployment, addTimestamp, checkedMarkdown } = createPublishHelpers(SCRIPT_DIR, console);
 
   // Two modes, deliberately separate. Publishing one document only ever writes
   // that one object; provisioning the viewer writes the site's root files and may
@@ -308,7 +360,10 @@ if (require.main === module) {
   // ── Load Configuration ──
   var CONFIG;
   if (fs.existsSync(CONFIG_PATH)) {
-    try { secureConfigFile(CONFIG_PATH); }
+    try {
+      secureConfigDirectory(path.dirname(CONFIG_PATH), fs, process.platform);
+      secureConfigFile(CONFIG_PATH);
+    }
     catch (error) {
       console.error("CONFIG_INVALID: cannot make the credential file owner-only (" + (error.code || "permission failure") + ").");
       process.exit(1);
@@ -341,7 +396,7 @@ if (require.main === module) {
   // 0644, i.e. readable by every account on the machine; 0600 is the difference
   // between "only me" and "everyone", and it costs one call. Windows ACLs are not
   // chmod, so this is POSIX-only — the env vars above are the portable answer.
-  var missing = REQUIRED.filter(function (k) { return !CONFIG[k]; });
+  var missing = REQUIRED.filter(function (k) { return typeof CONFIG[k] !== "string" || !CONFIG[k].trim(); });
   if (missing.length) {
     console.error("Missing config fields: " + missing.join(", "));
     console.error("Edit: " + CONFIG_PATH);
@@ -355,8 +410,8 @@ if (require.main === module) {
   // is not a link.
   CONFIG.endpoint = String(CONFIG.endpoint).trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "");
   CONFIG.public_url = String(CONFIG.public_url).trim().replace(/\/+$/, "");
-  if (CONFIG.endpoint.indexOf("/") !== -1) {
-    console.error("CONFIG_INVALID: endpoint must be a bare hostname (e.g. ACCOUNT_ID.r2.cloudflarestorage.com), got: " + CONFIG.endpoint);
+  if (!/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d{1,5})?$/i.test(CONFIG.endpoint) || CONFIG.endpoint.includes("..")) {
+    console.error("CONFIG_INVALID: endpoint must be a bare hostname (e.g. ACCOUNT_ID.r2.cloudflarestorage.com)");
     process.exit(1);
   }
   // A port is allowed and must be split off: https.request takes the host and the
@@ -369,9 +424,30 @@ if (require.main === module) {
   if (endpointWithPort) {
     ENDPOINT_HOST = endpointWithPort[1];
     ENDPOINT_PORT = Number(endpointWithPort[2]);
+    if (ENDPOINT_PORT < 1 || ENDPOINT_PORT > 65535) {
+      console.error("CONFIG_INVALID: endpoint port must be 1..65535");
+      process.exit(1);
+    }
   }
   if (!/^https?:\/\//i.test(CONFIG.public_url)) {
     console.error("CONFIG_INVALID: public_url must start with https:// or http:// (e.g. https://pub-XXXX.r2.dev)");
+    process.exit(1);
+  }
+
+  try {
+    var publicBase = new (require("node:url").URL)(CONFIG.public_url);
+    if (publicBase.username || publicBase.password || /[?#\\\s]/.test(CONFIG.public_url))
+      throw new Error();
+  } catch {
+    console.error("CONFIG_INVALID: public_url must be a base URL without credentials, query or fragment");
+    process.exit(1);
+  }
+  if (CONFIG.region !== undefined && (typeof CONFIG.region !== "string" || !/^[a-z0-9-]+$/i.test(CONFIG.region))) {
+    console.error("CONFIG_INVALID: region must be auto or the storage region");
+    process.exit(1);
+  }
+  if (!/^[a-z0-9_.-]+$/i.test(CONFIG.bucket) || /^\.+$/.test(CONFIG.bucket)) {
+    console.error("CONFIG_INVALID: bucket must be a single bucket name");
     process.exit(1);
   }
 
@@ -787,12 +863,13 @@ if (require.main === module) {
   }
 
   function publish() {
+    var documentBytes = checkedMarkdown(fs.readFileSync(localPath), localPath);
     return serverDeployed().then(function (deployed) {
       if (!deployed) {
         throw new Error("SETUP_REQUIRED: the viewer is not provisioned for this bucket/version yet. Once shared viewer writes are authorized, run: " + SCRIPT_CMD + " " + SETUP_FLAG + " --confirm-shared-writes");
       }
       var key = UPLOAD_PREFIX + addTimestamp(args[1]);
-      return putObject(prepareMarkdown(fs.readFileSync(localPath)), key).then(function () {
+      return putObject(documentBytes, key).then(function () {
         var name = key.replace(/\.md$/i, "");
         // The key is percent-encoded on the way in (uriEncodePath in s3Fetch), so it has to be
         // encoded on the way out too: a raw space ends the link the moment anything parses it.

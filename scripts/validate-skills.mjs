@@ -27,6 +27,7 @@ import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join, relative } from "node:path";
 import { checkRepository, checkLinks } from "./check-docs.mjs";
+import { checkDeliverables } from "./check-deliverables.mjs";
 import semver from "semver";
 import { listSkillFiles } from "clawhub/dist/skills.js";
 
@@ -82,6 +83,9 @@ const versionAt = (ref, relPath) => {
 };
 
 for (const issue of checkRepository(ROOT)) fail("docs", issue);
+const deliveries = await checkDeliverables(ROOT);
+for (const issue of deliveries.issues) fail("deliverables", issue);
+console.log("  deliverables", deliveries.counts);
 
 for (const dirent of readdirSync(SKILLS, { withFileTypes: true })) {
   if (!dirent.isDirectory()) continue;

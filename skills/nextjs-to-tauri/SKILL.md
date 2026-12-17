@@ -5,7 +5,7 @@ description: >-
   with native packaging and optional updates. 将 Next.js 静态导出迁移到 Tauri 2。
 
 metadata:
-  version: "1.1.30"
+  version: "1.1.31"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/nextjs-to-tauri
     emoji: "🦀"
@@ -32,7 +32,7 @@ Use for the first App Router shell. For existing shells see desktop-app-standard
 ## Migration
 
 1. Check [static export](https://nextjs.org/docs/app/guides/static-exports#supported-features). Keep build-time Server Components and static GET handlers. Request-time SSR, server APIs and Server Actions require a separate server design.
-2. Merge [next.config.ts](templates/next.config.ts) preserving image settings and wrappers. Add cross-env and `"build:tauri": "cross-env TAURI_BUILD=1 next build"`. Check stable Tauri 2 JS/Rust plugin pairs. Adapt Yarn Classic commands, frozen installs and caches to the actual lockfile. Pin Active LTS Node in CI and check Action versions.
+2. Merge [next.config.ts](templates/next.config.ts) preserving image settings and wrappers. Add cross-env and `"build:tauri": "cross-env TAURI_BUILD=1 next build && node src-tauri/check-export.cjs"`. Check stable Tauri 2 JS/Rust plugin pairs. Adapt Yarn Classic commands, frozen installs and caches to the actual lockfile. Pin Active LTS Node in CI and check Action versions.
 3. Install the complete skill. Scaffold with the JS CLI and a square 1024px master:
 
 ```bash

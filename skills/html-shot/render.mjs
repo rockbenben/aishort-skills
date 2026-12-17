@@ -38,6 +38,7 @@ Usage: node render.mjs <input> <output.png|jpg|webp> [options]
   --max-pixels N        Raster pixel budget (64000000; also 32767 per axis)
   --wait-for CSS        Wait for a visible readiness marker
   --offline             Local inputs only; block non-local network requests
+  --github-card         Require output below 1000000 bytes before replacement
   --allow-missing       Accept incomplete captures at the requested output path
   --help | --version
 Details: references/cli.md. HTML executes JavaScript; this is not a security sandbox.`;
@@ -108,6 +109,7 @@ export async function renderImage(argv, { log = console.log } = {}) {
     "palette",
     "offline",
     "allow-missing",
+    "github-card",
   ]);
   const opts = {};
   for (let i = 0; i < rest.length; i++) {
@@ -895,7 +897,7 @@ export async function renderImage(argv, { log = console.log } = {}) {
   const problemCount = problems.size;
   const failed = problemCount > 0 && !opts["allow-missing"];
   const { info, path } = await atomicImage(
-    pipe, output, failed ? format : null,
+    pipe, output, failed ? format : null, opts["github-card"],
   ).catch((e) =>
     fail(`could not write ${output}: ${e.message.split("\n")[0]}`),
   );

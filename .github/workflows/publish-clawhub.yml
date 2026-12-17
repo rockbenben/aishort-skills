@@ -8,10 +8,12 @@ on:
         required: false
         default: ""
   pull_request:
-    paths: ["docs/**", "README.md", "README.zh.md", "skills/**", "scripts/**", ".github/workflows/**", "package.json", "package-lock.json"]
+    paths: ["assets/**", "deliverables/**", "docs/**", "README.md", "README.zh.md", "skills/**", "scripts/**", ".github/workflows/**", "package.json", "package-lock.json"]
   push:
     branches: ['**']
     paths:
+      - "assets/**"
+      - "deliverables/**"
       - "docs/**"
       - "README.md"
       - "README.zh.md"
@@ -93,7 +95,8 @@ jobs:
             const skills = base ? all.filter(skill => changed.some(file => file.startsWith(`skills/${skill}/`))) : all;
             const shared = changed.some(file => /^(scripts\/|\.github\/workflows\/|package(?:-lock)?\.json$)/.test(file));
             publish = EVENT === 'push' && process.env.REF === 'refs/heads/main' ? skills : [];
-            tests = shared ? all : skills;
+            tests = shared ? all : [...skills];
+            if (changed.some(file => file.startsWith('assets/')) && !tests.includes('html-shot')) tests.push('html-shot');
           }
           fs.appendFileSync(process.env.GITHUB_OUTPUT,
             `skills=${JSON.stringify(publish)}\ntest-skills=${JSON.stringify(tests)}\nbase=${base}\n`);

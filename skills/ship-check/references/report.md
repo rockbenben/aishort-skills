@@ -1,6 +1,6 @@
 # 结构化记录示例
 
-需要自动校验时，每轮用一份 JSON。检查通过退出 0，字段错误退出 1。面向用户仍按原格式汇报。输入和后果是否真实、是否可达、方案取舍和排序依据需人工核实。
+结构化记录每轮用一份 JSON。检查通过退出 0，字段错误退出 1。面向用户仍按原格式汇报。输入和后果是否真实、是否可达、方案取舍和排序依据需人工核实。
 
 ## code
 
@@ -22,3 +22,15 @@
 ```
 
 counts 依次对应 ✅、🟡、❌。🟡 在 ✅ 字段上补充 tradeoff 和 recommendation。
+
+## ux
+
+```json
+{"entry":"编辑页","audience":"首次使用者","tasks":["保存文档"],
+ "walkthrough":[{"action":"点击保存","evidence":"已验证"}],
+ "confirmed":1,"discarded":0,"fixed":0,"cumulative":1,"regression":"正常文件名保存成功",
+ "items":[{"location":"编辑页","steps":"清空名称再保存","expected":"提示名称为空","actual":"无响应",
+ "impact":"无法完成保存","priority":"P1","evidence":"已验证","fix":"仅建议"}]}
+```
+
+evidence 取已验证、绕过验证或未验证。未改动的建议把 fix 写成「仅建议」，其余写实际修改。

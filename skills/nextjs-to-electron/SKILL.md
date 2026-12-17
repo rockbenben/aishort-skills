@@ -5,7 +5,7 @@ description: >-
   offline targets without WebView2. 将 Next.js 静态导出打包为 Windows 桌面应用。
 
 metadata:
-  version: "1.1.25"
+  version: "1.1.26"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/nextjs-to-electron
     emoji: "⚛️"
@@ -25,7 +25,7 @@ For a first shell with bundled Chromium, including machines without WebView2. Ex
 1. Confirm [static export](https://nextjs.org/docs/app/guides/static-exports#supported-features). Keep build-time Server Components and static GET handlers. Request-time SSR, server APIs and Server Actions need a server design. Gate `output: "export"` and unoptimized images or an export-compatible loader to desktop. Verify the normal web build too.
 2. Check target Windows and architecture against supported Electron and builder versions. Add both as dev dependencies. Merge [package scripts and CommonJS scope](electron-files.md#packagejson-additions), including binary installation when needed. Start the Next dev server separately.
 3. Install the complete skill, then copy the [shell, tests and builder](electron-files.md#layout). Adapt placeholders. Register scheme privileges before ready, protocol.handle after ready. Keep contextIsolation and sandbox enabled, nodeIntegration disabled.
-4. Check out/ for _next/ and the actual start page. For locale-only exports pass the shipped default to `startUrl(store, defaultLocale)` and populate LOCALES from routes. Preserve [existing state](electron-files.md#existing-installations).
+4. Check out/ for _next/ and the actual start page. For locale-only exports set `DEFAULT_LOCALE` in constants.js and populate LOCALES from routes. Preserve [existing state](electron-files.md#existing-installations).
 5. Adapt [CI](electron-files.md#ci) to the same export command, frozen lockfile and cache. Examples assume Yarn Classic. Pin Active LTS Node in CI, derive engines from actual tool support. Manual runs produce artifacts. Tag runs publish after draft verification. Use the coordinator for multiple apps.
 
 ## Gotchas

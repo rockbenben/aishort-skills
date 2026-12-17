@@ -788,7 +788,7 @@ test("comparison example keeps paired 16:9 screenshots inside the social card", 
   assert.equal(withScreenshots.split(image).length, 3);
   const source = fixture("comparison-screenshots.html", withScreenshots);
   const name = "comparison-screenshots.png";
-  good(await shot(source, name, ["--offline"]));
+  good(await shot(source, name, ["--offline", "--github-card"]));
   await dims(output(name), 1280, 640);
 });
 test("browser renders the bundled responsive icon example at exact master size", async () => {

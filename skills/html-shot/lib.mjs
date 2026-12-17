@@ -138,10 +138,20 @@ export function tempOutput(output) {
   );
 }
 
-export async function atomicImage(pipe, output, diagnosticFormat = null) {
+export function isCard(file) {
+  return /^(?:social|github)-card(?:\.[\w-]+)?\.(?:png|jpe?g|webp)$/i.test(basename(file));
+}
+
+export function checkCard(file, bytes, explicit = false) {
+  if ((explicit || isCard(file)) && bytes >= 1_000_000)
+    throw new Error("reduce GitHub card below 1000000 bytes");
+}
+
+export async function atomicImage(pipe, output, diagnosticFormat = null, card = false) {
   const tmp = tempOutput(output);
   try {
     const info = await pipe.toFile(tmp);
+    checkCard(output, info.size, card);
     if (diagnosticFormat) {
       try {
         // Publish only if the target is still free, including concurrent renders.

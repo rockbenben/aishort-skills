@@ -149,6 +149,12 @@ for (const skill of skills.filter(skill => selected.includes(skill))) {
           }
         }
         run(['inspect.mjs', '--help']);
+        const {isCard} = await import(pathToFileURL(path.join(installed, 'lib.mjs')).href);
+        const assets = path.join(root, 'assets');
+        const cards = fs.readdirSync(assets, {recursive: true})
+          .filter(isCard)
+          .map(name => path.join(assets, name));
+        if (cards.length) run(['inspect.mjs', '--github-card', ...cards]);
         assert.match(run(['--test', 'test/unit.test.mjs']).stdout, /(?:#|ℹ) tests [1-9]\d*/);
         if (process.env.CI === 'true') {
           if (!env.HTML_SHOT_EXECUTABLE) run(['node_modules/playwright/cli.js', 'install', 'chromium'], 0, 120000);

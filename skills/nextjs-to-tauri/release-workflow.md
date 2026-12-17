@@ -16,7 +16,7 @@ Replace `<App Title>` and `<AppName>` in `tauri-build.yml` and `ci/prepare-porta
 
 ## Workflow responsibilities
 
-Keep the local reusable workflow at the same commit. Manual builds produce artifacts only. A tag prepares an unpublished draft and passes its ID, source SHA and version to each target. Serialize targets because latest.json is shared. Verify the full asset set, checksums and attestation before **manual publication**. Drafts cannot serve releases/latest. Never replace a public release.
+Keep the local reusable workflow at the same commit. Both draft preparation and building run [check-source.sh](ci/check-source.sh) against the checkout. Manual builds produce artifacts only. A tag prepares an unpublished draft and passes its ID, source SHA and version to each target. Serialize targets because latest.json is shared. Verify the full asset set, checksums and attestation before **manual publication**. Drafts cannot serve releases/latest. Never replace a public release.
 
 ## Operations and safety checks
 

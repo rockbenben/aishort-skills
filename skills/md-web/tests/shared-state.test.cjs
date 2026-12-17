@@ -231,3 +231,30 @@ test('a failed bucket policy write is warned once rather than replayed over late
   assert.match(run.output, /Warning: lifecycle/);
   assert.equal(bucket.calls.filter(call => call.path.includes('?lifecycle') && call.method === 'PUT').length, 1);
 });
+
+test('publish checks the actual bytes before any bucket call and uploads only the checked copy', async t => {
+  const a = workspace(t), bucket = new Bucket();
+  assert.equal((await runUpload(a, bucket)).status, 0);
+  const doc = path.join(a.home, 'doc.md');
+  bucket.calls.length = 0;
+  for (const [body, reason] of [
+    ['No heading', /title/],
+    ['# T\n![x](./image.png)', /HTTPS/],
+    ['# T\n![x][logo]\n\n[logo]: http://example.test/a', /HTTPS/],
+    ['# T\n<img src="local.png">', /HTTPS/],
+    ['# T\n~~~mermaid\nA-->B\n~~~', /Mermaid/],
+    ['# T\n$$x$$', /math/],
+  ]) {
+    fs.writeFileSync(doc, body);
+    const result = await runUpload(a, bucket, [doc, 'guide']);
+    assert.equal(result.status, 1, body);
+    assert.match(result.output, reason);
+    assert.equal(bucket.calls.length, 0);
+  }
+  const clean = 'Existing title\n===\n\n![logo][x]\n\n[x]: https://example.test/logo.png';
+  fs.writeFileSync(doc, '---\ntitle: private\n---\n' + clean);
+  bucket.before = () => { fs.writeFileSync(doc, 'changed during viewer lookup'); };
+  const result = await runUpload(a, bucket, [doc, 'guide']);
+  assert.equal(result.status, 0, result.output);
+  assert.deepEqual(bucket.calls.filter(c => c.method === 'PUT').map(c => c.body), [clean]);
+});

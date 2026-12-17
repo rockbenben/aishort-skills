@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { load } from 'js-yaml';
@@ -316,4 +316,174 @@ test('md-web/check-markdown.mjs checks the prepared copy without uploading', t =
   run('# Title\0', /NUL/);
   run(Buffer.from([255]), /UTF-8/);
   run('---\ntitle: private\n---\n', /empty/);
+});
+
+test('real validator blocks invalid assets and submitted deliverables, including UX reports', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'skill gate '));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const put = (file, value) => {
+    const path = join(dir, file);
+    mkdirSync(join(path, '..'), {recursive: true});
+    writeFileSync(path, value);
+  };
+  for (const name of ['README.md', 'README.zh.md']) put(name, '| [fixture](skills/fixture/) | sample |');
+  put('skills/fixture/SKILL.md', '---\nname: fixture\ndescription: Check\nmetadata:\n  version: "1.0.0"\n---\nRun this.');
+  const validate = () => spawnSync(process.execPath, [join(import.meta.dirname, 'validate-skills.mjs')], {
+    cwd: dir, encoding: 'utf8', timeout: 30000,
+  });
+  const card = 'assets/nested/social-card.fr.png';
+  const colors = 'deliverables/contrast/home.json';
+  const notes = 'deliverables/release-notes/v1/zh.md';
+  const report = 'deliverables/ship-check/ux/round.json';
+  const doc = 'deliverables/md-web/post.md';
+  const ux = JSON.parse(read('ship-check/references/report.md').split('## ux')[1].split('\x60\x60\x60')[1].slice(4));
+  put(card, Buffer.alloc(1000000));
+  put(colors, '[{"role":"text","foreground":"#777777","background":"#ffffff"}]');
+  put('deliverables/release-notes/v1/en.md', 'v1.0.0 @author');
+  put(notes, 'v1.0.1 @author');
+  put(report, JSON.stringify({...ux, fixed: 1}));
+  put(doc, '# Post\n![image](local.png)');
+  const bad = validate();
+  assert.equal(bad.status, 1, bad.stderr);
+  for (const reason of ['1000000', 'Increase contrast', 'missing 1.0.0', 'set fixed to 0', 'HTTPS'])
+    assert.ok(bad.stderr.includes(reason), bad.stderr);
+  put(card, readFileSync(join(root, '../assets/social-card.png')));
+  put(colors, '[{"role":"text","foreground":"#222222","background":"#ffffff"}]');
+  put(notes, '1.0.0 @Author');
+  put(report, JSON.stringify(ux));
+  put(doc, '# Post');
+  const good = validate();
+  assert.equal(good.status, 0, good.stderr);
+  assert.match(good.stdout, /cards: 1/);
+  assert.match(good.stdout, /contrast: 1/);
+  for (const [field, value, reason] of [['tasks', [], /core tasks/], ['walkthrough', [], /walkthrough/],
+    ['cumulative', 0, /cumulative/], ['items', [{...ux.items[0], evidence: 'unknown'}], /evidence/]]) {
+    put(report, JSON.stringify({...ux, [field]: value}));
+    check('ship-check/check-report.mjs', ['ux', join(dir, report)], 1, reason);
+  }
+});
+
+for (const framework of ['electron', 'tauri']) {
+  test(framework + ' documented build runs the installed export gate before packaging', t => {
+    const dir = mkdtempSync(join(tmpdir(), 'export gate '));
+    t.after(() => rmSync(dir, {recursive: true, force: true}));
+    const prefix = 'nextjs-to-' + framework + '/';
+    cpSync(join(root, prefix, 'templates'), dir, {recursive: true});
+    const electron = framework === 'electron';
+    const guide = read(prefix + framework + '-files.md');
+    const command = guide.match(electron ? /"electron:build": "([^"]+)"/ : /"build:tauri": "([^"]+)"/)[1];
+    const script = command.match(/next build && node ([\w/-]+check-export.cjs)/)[1];
+    if (electron) assert.ok(command.endsWith('&& electron-builder --win dir'));
+    const run = reason => {
+      const result = spawnSync(process.execPath, [script], {cwd: dir, encoding: 'utf8', timeout: 5000});
+      assert.equal(result.status, reason ? 1 : 0, result.stderr);
+      if (reason) assert.match(result.stderr, reason);
+    };
+    const config = join(dir, 'src-tauri/tauri.conf.json');
+    const conf = !electron && JSON.parse(readFileSync(config));
+    const save = () => writeFileSync(config, JSON.stringify(conf));
+    if (!electron) {
+      run(/main window URL/);
+      conf.app.windows[0].url = '/en/';
+      save();
+    }
+    run(/launch page/);
+    const out = join(dir, 'out');
+    mkdirSync(join(out, '_next'), {recursive: true});
+    mkdirSync(join(out, 'en'));
+    writeFileSync(join(out, '404.html'), 'not found');
+    run(/launch page/);
+    writeFileSync(join(out, electron ? 'index.html' : 'en/index.html'), 'home');
+    run(/exported assets/);
+    writeFileSync(join(out, '_next/main.js'), 'app');
+    if (electron) {
+      mkdirSync(join(dir, 'build'));
+      const icon = join(dir, 'build/icon.png');
+      const image = name => readFileSync(join(root, '../assets/html-shot/samples/icons/icon-' + name + '.png'));
+      writeFileSync(icon, image(192));
+      run(/square PNG/);
+      writeFileSync(icon, image(512));
+      run();
+      const constants = join(dir, 'electron/constants.js');
+      writeFileSync(constants, readFileSync(constants, 'utf8').replace('DEFAULT_LOCALE = ""', 'DEFAULT_LOCALE = "en"'));
+      run(/launch page/);
+      writeFileSync(join(out, 'en.html'), 'home');
+      run();
+    } else {
+      run(/actual public key/);
+      conf.plugins.updater = {pubkey: 'fixture', endpoints: ['https://example.test/latest.json']};
+      save();
+      run();
+      conf.plugins.updater.endpoints = ['http://example.test/update'];
+      save();
+      run(/HTTPS feed/);
+      delete conf.plugins.updater;
+      conf.bundle.createUpdaterArtifacts = false;
+      conf.app.windows[0].url = '/';
+      writeFileSync(join(out, 'index.html'), 'home');
+      save();
+      run();
+      conf.app.security.csp = null;
+      save();
+      run(/production CSP/);
+    }
+  });
+}
+
+test('Electron dispatch on a tag remains artifact-only and zero passing tests stop the build', t => {
+  const steps = load(read('nextjs-to-electron/templates/electron.yml')).jobs.build.steps;
+  const gated = steps.filter(s => s.if?.includes('refs/tags/v'));
+  assert.equal(gated.length, 3);
+  for (const step of gated) {
+    for (const event_name of ['push', 'workflow_dispatch']) {
+      const result = vm.runInNewContext(step.if, {
+        github: {event_name, ref: 'refs/tags/v1.0.0'}, startsWith: (text, prefix) => text.startsWith(prefix),
+      });
+      assert.equal(result, event_name === 'push', step.name);
+    }
+  }
+  const bash = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : 'bash';
+  const step = steps.find(s => s.run?.includes('yarn test:electron'));
+  const folder = mkdtempSync(join(tmpdir(), 'electron tests '));
+  t.after(() => rmSync(folder, {recursive: true, force: true}));
+  for (const [passed, exit, expected] of [[1,0,true],[0,0,false],[1,1,false]]) {
+    const input = 'yarn() { echo "# pass ' + passed + '"; return ' + exit + '; }\n' + step.run;
+    const result = spawnSync(bash, ['-c', input], {encoding: 'utf8', env: {...process.env, RUNNER_TEMP: folder.replaceAll('\\','/')}});
+    assert.equal(result.status === 0, expected, result.stderr);
+  }
+});
+
+test('Tauri checks the pinned source, tracked config and private keys before draft and build', t => {
+  const script = 'ci/check-source.sh';
+  for (const [file, name, next] of [['desktop-build.yml', 'draft', 'draft'], ['tauri-build.yml', 'build', 'tauri']]) {
+    const steps = load(read('nextjs-to-tauri/' + file)).jobs[name].steps;
+    const guard = steps.findIndex(step => step.run === 'bash .github/scripts/' + script);
+    assert.ok(guard > steps.findIndex(step => step.uses?.startsWith('actions/checkout@')) && guard < steps.findIndex(s => s.id === next));
+  }
+  const dir = mkdtempSync(join(tmpdir(), 'tauri source '));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const bash = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : 'bash';
+  function git(...args) {
+    const result = spawnSync('git', args, {cwd: dir, encoding: 'utf8'});
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  }
+  git('init', '-q');
+  mkdirSync(join(dir, 'src-tauri'));
+  for (const file of ['app.key.pub','tauri.conf.json']) writeFileSync(join(dir, 'src-tauri', file), 'fixture');
+  git('add', '-f', 'src-tauri');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Fixture');
+  const sha = git('rev-parse', 'HEAD');
+  const run = commit => spawnSync(bash, [join(root, 'nextjs-to-tauri', script).replaceAll('\\','/')], {
+    cwd: dir, encoding: 'utf8', env: {...process.env, SOURCE_COMMIT: commit},
+  });
+  const clean = run(sha);
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.equal(run(sha.slice(0,7)).status, 1);
+  assert.equal(run('0'.repeat(40)).status, 1);
+  writeFileSync(join(dir, 'src-tauri/app.key'), 'fixture');
+  git('add', '-f', 'src-tauri/app.key');
+  assert.match(run(sha).stdout, /Private signing keys/);
+  git('rm', '--cached', 'src-tauri/tauri.conf.json');
+  assert.notEqual(run(sha).status, 0);
 });

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /** Report actual image properties, including whether any transparent pixels exist. */
 import { readFileSync } from "node:fs";
+import { checkCard } from "./lib.mjs";
 const card = process.argv[2] === "--github-card";
 const files = process.argv.slice(card ? 3 : 2);
 if (!files.length || (files.length === 1 && files[0] === "--help")) {
@@ -13,7 +14,7 @@ if (!files.length || (files.length === 1 && files[0] === "--help")) {
       try {
         const buffer = readFileSync(file),
           image = sharp(buffer);
-        if (card && buffer.length >= 1_000_000) throw new Error("reduce GitHub card below 1000000 bytes");
+        checkCard(file, buffer.length, card);
         const meta = await image.metadata(),
           stats = await image.stats();
         console.log(

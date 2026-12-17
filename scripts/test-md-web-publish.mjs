@@ -148,6 +148,10 @@ console.log("publish-path helpers");
     const cases = [
       [JSON.stringify({ ...base, endpoint: "acct.r2.cloudflarestorage.com/bucket" }), /CONFIG_INVALID: endpoint must be a bare hostname/],
       [JSON.stringify({ ...base, public_url: "pub-x.r2.dev" }), /CONFIG_INVALID: public_url must start with https:\/\//],
+      [JSON.stringify({ ...base, endpoint: "fixture-secret@storage.invalid" }), /CONFIG_INVALID: endpoint/],
+      [JSON.stringify({ ...base, endpoint: "host.invalid:70000" }), /CONFIG_INVALID: endpoint/],
+      [JSON.stringify({ ...base, public_url: "https://fixture-secret@example.test" }), /CONFIG_INVALID: public_url/],
+      [JSON.stringify({ ...base, region: " " }), /CONFIG_INVALID: region/],
       ['{"secret_key":"fixture-secret",}', /CONFIG_INVALID:.*JSON/],
       ['null', /CONFIG_INVALID:.*object/],
       ['[]', /CONFIG_INVALID:.*object/],
