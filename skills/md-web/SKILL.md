@@ -5,7 +5,7 @@ description: >-
   or set up its shared viewer, on explicit request. 发布 Markdown 公开链接、初始化或更新查看器。
 
 metadata:
-  version: "1.3.19"
+  version: "1.3.20"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/md-web
     emoji: "🌐"
@@ -20,6 +20,7 @@ metadata:
         description: Bucket secret key fallback when secret_key is omitted from config.json.
     files:
       - upload.js
+      - check-markdown.mjs
       - "docsify-server/**"
 ---
 
@@ -29,7 +30,7 @@ Use only for explicit public sharing or viewer setup. Keep previews and drafts l
 
 ## Publish one document
 
-Keep nonempty UTF-8 Markdown without NUL bytes. Use absolute HTTPS images, convert Mermaid/math to text or images, and keep an H1/H2 for the tab title. Quote paths and substitute the installed directory.
+Keep nonempty UTF-8 Markdown without NUL bytes. Use absolute HTTPS images, convert Mermaid/math to text or images, and keep an H1/H2 for the tab title. Quote paths and substitute the installed directory. Run `node "{SKILL_DIR}/check-markdown.mjs" "<local-file>"` locally before upload (Node 20+). It checks ATX titles, inline Markdown images, Mermaid/math fences and display math after front matter removal. Review HTML, reference images and inline math separately.
 
 ```bash
 node "{SKILL_DIR}/upload.js" "<local-file>" "api-docs"

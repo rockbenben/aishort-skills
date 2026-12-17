@@ -10,7 +10,7 @@ on:
   pull_request:
     paths: ["docs/**", "README.md", "README.zh.md", "skills/**", "scripts/**", ".github/workflows/**", "package.json", "package-lock.json"]
   push:
-    branches: [main]
+    branches: ['**']
     paths:
       - "docs/**"
       - "README.md"
@@ -27,7 +27,7 @@ permissions:
 # Serialize runs: two overlapping pushes must not publish the same skill from two
 # different SHAs, where the older run can land last and move the registry backwards.
 concurrency:
-  group: publish-clawhub
+  group: ${{ (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main') && 'publish-clawhub' || github.ref }}
   cancel-in-progress: false
   queue: max
 
@@ -60,6 +60,7 @@ jobs:
       - name: Determine skills to test and publish
         id: list
         env:
+          REF: ${{ github.ref }}
           EVENT: ${{ github.event_name }}
           INPUT_SKILL: ${{ github.event.inputs.skill }}
           BEFORE: ${{ github.event.before }}
@@ -91,7 +92,7 @@ jobs:
             const changed = base ? git('diff', '--name-only', base, SHA).split('\n') : [];
             const skills = base ? all.filter(skill => changed.some(file => file.startsWith(`skills/${skill}/`))) : all;
             const shared = changed.some(file => /^(scripts\/|\.github\/workflows\/|package(?:-lock)?\.json$)/.test(file));
-            publish = EVENT === 'pull_request' ? [] : skills;
+            publish = EVENT === 'push' && process.env.REF === 'refs/heads/main' ? skills : [];
             tests = shared ? all : skills;
           }
           fs.appendFileSync(process.env.GITHUB_OUTPUT,
@@ -108,7 +109,8 @@ jobs:
         env:
           BASE: ${{ steps.list.outputs.base }}
         run: |
-          if [ -n "$BASE" ]; then
+          # Feature branches may have several commits per version. Compare the PR as a whole.
+          if [ -n "$BASE" ] && { [ "$GITHUB_EVENT_NAME" = pull_request ] || [ "$GITHUB_REF" = refs/heads/main ]; }; then
             node scripts/validate-skills.mjs --changed-since "$BASE"
           else
             node scripts/validate-skills.mjs
@@ -152,12 +154,12 @@ jobs:
         with:
           dotnet-version: "10.0.x"
       - run: npm ci
-      - run: node --test scripts/desktop-release-regressions.test.mjs scripts/wpf-startup-regressions.test.mjs
+      - run: node --test scripts/desktop-release-regressions.test.mjs scripts/wpf-startup-regressions.test.mjs scripts/wpf-file-icons.test.mjs
 
   publish:
     needs: [detect, wpf-packaging]
     if: >-
-      ${{ !cancelled() && github.event_name != 'pull_request' &&
+      ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) &&
           needs.detect.result == 'success' && needs.detect.outputs.skills != '[]' &&
           (needs.wpf-packaging.result == 'success' || needs.wpf-packaging.result == 'skipped') }}
     runs-on: ubuntu-latest

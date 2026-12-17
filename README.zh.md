@@ -44,7 +44,7 @@ npx skills add rockbenben/aishort-skills
 
 ## 仓库结构
 
-单个技能的入口、脚本、参考和模板都在对应 skills/ 目录，宣传图片放在 assets/。在根目录运行 `npm ci`、`npm test`、`npm run validate`。安装测试使用 ClawHub 发布包，CI 额外跑浏览器和 Windows 回归。PR 只验证，推送 main 后按变动技能发布。维护时核对[路由用例](docs/skill-routing.md)。
+单个技能的入口、脚本、参考和模板都在对应 skills/ 目录，宣传图片放在 assets/。在根目录运行 `npm ci`、`npm test`、`npm run validate`。安装测试使用 ClawHub 发布包，CI 额外跑浏览器和 Windows 回归。PR 只验证，推送 main 后按变动技能发布。维护时核对[路由用例](docs/skill-routing.md)和[规则覆盖清单](docs/skill-rule-coverage.md)。
 
 上传失败时比对 CLI、包内字节和协议。审核变化时记录版本、摘要及 scan 与 verify 的时间，扫描通过仍可能存在解析缺口。
 

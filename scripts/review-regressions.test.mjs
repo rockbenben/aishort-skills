@@ -93,7 +93,7 @@ test('CI selects changed Skills independently of publishing and shared tool chan
       fs.rmSync(output, {force: true});
       const result = spawnSync(process.execPath, ['--input-type=module'], {
         cwd: temporary, encoding: 'utf8', input: code,
-        env: {...process.env, EVENT: 'push', BEFORE: base, SHA: changed, PR_BASE: base, INPUT_SKILL: '', GITHUB_OUTPUT: output, ...env},
+        env: {...process.env, REF: 'refs/heads/main', EVENT: 'push', BEFORE: base, SHA: changed, PR_BASE: base, INPUT_SKILL: '', GITHUB_OUTPUT: output, ...env},
       });
       assert.equal(result.status === 0, succeeds, result.stderr);
       if (!succeeds) return;
@@ -103,6 +103,7 @@ test('CI selects changed Skills independently of publishing and shared tool chan
       return {publish: JSON.parse(values.skills), tests: JSON.parse(values['test-skills'])};
     };
     assert.deepEqual(select({}), {publish: ['deepl-translate-node'], tests: ['deepl-translate-node']});
+    assert.deepEqual(select({REF: 'refs/heads/feature'}), {publish: [], tests: ['deepl-translate-node']});
     assert.deepEqual(select({EVENT: 'pull_request'}), {publish: [], tests: ['deepl-translate-node']});
     assert.deepEqual(select({EVENT: 'workflow_dispatch', INPUT_SKILL: 'wpf-desktop'}), {publish: ['wpf-desktop'], tests: ['wpf-desktop']});
     assert.deepEqual(select({EVENT: 'workflow_dispatch'}), {publish: all, tests: all});
@@ -141,17 +142,19 @@ test('publishing accepts skipped WPF checks and rejects failed or cancelled depe
   assert.equal(workflow.jobs['wpf-packaging'].needs, 'detect');
   const condition = workflow.jobs.publish.if.replace(/^\$\{\{\s*|\s*\}\}$/g, '')
     .replaceAll('needs.wpf-packaging', "needs['wpf-packaging']");
-  for (const [event, detected, packaged, skills, cancelled, expected] of [
+  for (const [event, detected, packaged, skills, cancelled, expected, ref = "refs/heads/main"] of [
     ['push', 'success', 'skipped', '["deepl-translate-node"]', false, true],
     ['push', 'success', 'success', '["wpf-desktop"]', false, true],
     ['push', 'success', 'failure', '["wpf-desktop"]', false, false],
     ['push', 'failure', 'skipped', '["deepl-translate-node"]', false, false],
     ['pull_request', 'success', 'success', '["wpf-desktop"]', false, false],
+    ['push', 'success', 'success', '["wpf-desktop"]', false, false, 'refs/heads/feature'],
+    ['workflow_dispatch', 'success', 'success', '["wpf-desktop"]', false, true],
     ['push', 'success', 'skipped', '[]', false, false],
     ['push', 'success', 'skipped', '["deepl-translate-node"]', true, false],
   ]) {
     assert.equal(vm.runInNewContext(condition, {
-      github: {event_name: event}, cancelled: () => cancelled,
+      github: {event_name: event, ref}, cancelled: () => cancelled,
       needs: {detect: {result: detected, outputs: {skills}}, 'wpf-packaging': {result: packaged}},
     }), expected, `${event}: ${detected}/${packaged}, cancelled=${cancelled}`);
   }
@@ -274,6 +277,13 @@ test('bundle validation uses publisher ignores and checks installed Markdown ref
     const outside = validate();
     assert.equal(outside.status, 1);
     assert.match(outside.stderr, /outside the publish bundle/);
+    fs.writeFileSync(path.join(fixture, 'resource.md'), '# Resource\n');
+    for (const prefix of ['{SKILL_DIR}', '$SKILL_DIR']) {
+      fs.writeFileSync(path.join(fixture, 'resource.md'), prefix + '/tool.mjs');
+      assert.match(validate().stderr, /resource.md points at tool.mjs/);
+    }
+    fs.writeFileSync(path.join(fixture, 'tool.mjs'), 'export {};');
+    assert.equal(validate().status, 0);
     fs.writeFileSync(path.join(fixture, 'resource.md'), '# Resource\n');
     for (const ignore of ['.gitignore', '.clawhubignore', '.clawdhubignore']) {
       fs.writeFileSync(path.join(fixture, ignore), 'resource.md\n');

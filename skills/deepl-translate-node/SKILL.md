@@ -5,7 +5,7 @@ description: >-
   a mistranslation has material consequences. 指定使用 DeepL 翻译，或核对高风险歧义译法。
 
 metadata:
-  version: "1.1.20"
+  version: "1.1.21"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/deepl-translate-node
     emoji: "🔤"

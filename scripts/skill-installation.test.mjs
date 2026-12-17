@@ -70,7 +70,7 @@ for (const skill of skills.filter(skill => selected.includes(skill))) {
         assert.ok(builder.files.includes('electron/**'));
         assert.ok(builder.extraResources.some(({from}) => from === 'out'));
         run(['--check', 'templates/electron/main.js']);
-        run(['--test', 'templates/electron/*.test.js']);
+        assert.match(run(['--test', 'templates/electron/*.test.js']).stdout, /(?:#|ℹ) tests [1-9]\d*/);
       }
       if (skill === 'nextjs-to-tauri') {
         const config = JSON.parse(read('templates/src-tauri/tauri.conf.json'));
@@ -152,7 +152,7 @@ for (const skill of skills.filter(skill => selected.includes(skill))) {
         assert.match(run(['--test', 'test/unit.test.mjs']).stdout, /(?:#|ℹ) tests [1-9]\d*/);
         if (process.env.CI === 'true') {
           if (!env.HTML_SHOT_EXECUTABLE) run(['node_modules/playwright/cli.js', 'install', 'chromium'], 0, 120000);
-          assert.match(run(['--test', '--test-concurrency=1', 'test/integration.test.mjs'], 0, 180000).stdout, /(?:#|ℹ) tests [1-9]\d*/);
+          assert.match(run(['--test', '--test-concurrency=1', 'test/integration.test.mjs'], 0, process.platform === 'win32' ? 360000 : 180000).stdout, /(?:#|ℹ) tests [1-9]\d*/);
         }
       }
       // Reference-only Skills are checked against every declared resource after packing.

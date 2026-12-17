@@ -167,18 +167,16 @@ for (const dirent of readdirSync(SKILLS, { withFileTypes: true })) {
         fail(skill, `install kind "${spec.kind}" is not one of ${INSTALL_KINDS.join(", ")}`);
   }
 
-  // A path SKILL.md tells the agent to run or open has to survive the bundler. node_modules/ paths
-  // are excluded because the skill installs those itself.
-  const referenced = new Set(
-    [...raw.matchAll(/\{SKILL_DIR\}\/([\w.\-/]+)/g)]
-      .map(([, p]) => p.replace(/[.,;:)\]]+$/, ""))
-      .filter((p) => !p.startsWith("node_modules/")),
-  );
-  for (const p of referenced)
-    if (!ships.has(p)) fail(skill, `SKILL.md points at {SKILL_DIR}/${p}, which clawhub never uploads`);
-
-  for (const issue of checkLinks(dir, bundled.filter(f => f.endsWith(".md")), ships))
-    fail(skill, issue);
+  const documents = bundled.filter(f => f.endsWith(".md"));
+  for (const file of documents) {
+    const source = readFileSync(join(dir, file), "utf8");
+    for (const [, path] of source.matchAll(/(?:\{SKILL_DIR\}|\$SKILL_DIR)\/([\w.\-/]+)/g)) {
+      const target = path.replace(/\.+$/, "");
+      if (!target.startsWith("node_modules/") && !ships.has(target))
+        fail(skill, file + " points at " + target + " which clawhub never uploads; fix the path or include the file");
+    }
+  }
+  for (const issue of checkLinks(dir, documents, ships)) fail(skill, issue);
 
   // A bump that misses package.json leaves a private package versioned differently from the
   // skill that ships it, and the lockfile has to agree with package.json or npm ci refuses.

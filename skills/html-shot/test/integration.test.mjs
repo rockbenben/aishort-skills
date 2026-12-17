@@ -816,6 +816,17 @@ test("image inspector reports actual opacity and rejects missing files", async (
   good(r);
   assert.equal(JSON.parse(r.stdout).opaque, false);
   bad(await run("inspect.mjs", [output("does-not-exist.png")], false));
+  const png = readFileSync(fixturePath);
+  for (const size of [999999, 1000000]) {
+    writeFileSync(fixturePath, Buffer.concat([png, Buffer.alloc(size - png.length)]));
+    const card = await run("inspect.mjs", ["--github-card", fixturePath], false);
+    if (size < 1000000) good(card);
+    else {
+      bad(card);
+      assert.match(card.stderr, /below 1000000 bytes/);
+      good(await run("inspect.mjs", [fixturePath], false));
+    }
+  }
 });
 test("icons reject invalid forwarded numeric options even for raster sources", async () => {
   const folder = outdir("invalid-numeric");
