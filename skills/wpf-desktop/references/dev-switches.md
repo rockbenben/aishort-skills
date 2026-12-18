@@ -12,7 +12,7 @@
 
 ## `--smoke`：CI 里防 XAML 错误带到发版
 
-构造并布局每一个窗口，然后退出。WPF 的 XAML 是懒加载的，某个窗口写错了，只要不打开它就不会报错。
+按应用窗口清单逐窗构造并布局，覆盖懒加载 XAML。常规 `--smoke` 不转发参数、不注册系统集成。托盘资源可在此加载，实际注册另做[托盘身份测试](window-lifecycle.md#托盘图标不见了快捷键仍能唤出窗口)，分别记录 `smoke` 与 `trayId`。
 
 ```csharp
 private void RunSmoke()
@@ -131,7 +131,7 @@ EnumWindows((h, _) => {
 
 只验证泵线程、安装与拆卸的测试使用观察模式，关闭不相关的吞键、延迟闸门与输入注入。回调保持轻量，避免被 `LowLevelHooksTimeout` 静默移除。需要测试抑制或注入行为时，用明确的交互验收环境，并保证失败/超时后卸载。
 
-验证实际行为与清理结果，不用“源码中出现某个构造参数”替代功能验证。
+录制选择窗的钩子按[独立桌面测试](hotkeys.md#独立桌面测试)核对安装与释放。观察模式的 `hook` 记录不能证明拦截行为。
 
 ## 测试运行与结果判定
 
@@ -139,23 +139,21 @@ EnumWindows((h, _) => {
 
 | 模式 | 命令与配置 |
 | --- | --- |
-| .NET 10 MTP | 按[项目配置](project-setup.md#sdk-固定globaljson-一处说了算)选择 MTP，再运行 `dotnet test --project tests/Xxx.Core.Tests -c Release --minimum-expected-tests 1`；下限改为该项目实际预期数量。 |
+| .NET 10 MTP | 按[项目配置](project-setup.md#mtp-测试模式)选择 MTP，再运行 `dotnet test --project tests/Xxx.Core.Tests -c Release --minimum-expected-tests 1`；下限改为该项目实际预期数量。 |
 | VSTest | 保留项目原调用，输出 TRX 并检查实际测试数；多目标项目各用独立结果路径并汇总全部目标。 |
 
-VSTest 示例。把目标框架列表换成本项目本次需要测试的全部 TFM。每次运行写入新的结果目录，分别核对各目标的结果。
+VSTest 示例使用 PowerShell 7.4+。把 `{SKILL_DIR}` 换为技能目录，按项目设置全部 TFM 和每个目标的预期测试数下限。每次写入新目录，再用[随包 TRX 检查](coverage.md#文件检查)核对各目标。
 
 ```powershell
 $project = (Resolve-Path -LiteralPath 'tests/Xxx.Core.Tests').ProviderPath
 $run = Join-Path $project "TestResults/$([guid]::NewGuid())"
-foreach ($tfm in @('net10.0')) {
+$minimum = @{ 'net10.0' = 1 }
+foreach ($tfm in $minimum.Keys) {
     $dir = Join-Path $run $tfm
     dotnet test $project -c Release -f $tfm --results-directory $dir --logger 'trx;LogFileName=results.trx'
     if ($LASTEXITCODE) { throw "VSTest failed for $tfm" }
-    [xml]$result = Get-Content -LiteralPath (Join-Path $dir 'results.trx') -Raw -ErrorAction Stop
-    $summary = $result.TestRun.ResultSummary
-    if ($summary.outcome -notin 'Completed', 'Passed' -or [int]$summary.Counters.executed -lt 1) {
-        throw "Incomplete test run for $tfm"
-    }
+    pwsh -NoProfile -File "{SKILL_DIR}/scripts/check-files.ps1" trx $run -Expected $tfm -Minimum $minimum[$tfm]
+    if ($LASTEXITCODE) { throw "TRX check failed for $tfm" }
 }
 ```
 
@@ -194,22 +192,4 @@ foreach ($tfm in @('net10.0')) {
 
 ## 多语言资源：检查承诺完整翻译的语种
 
-从应用支持的语言列表取样本，逐一打开预期的 `.resx`。这样删掉整份翻译文件也会让测试失败。对承诺完整翻译的语言，用键集合的对称差同时检查缺键和多键。允许父级文化回退的地区变体按回退链验证。
-
-```csharp
-// resourceDir、supportedCultures 由项目提供；此处传入承诺独立完整翻译的 culture 名。
-static HashSet<string> ReadKeys(string path) =>
-    XDocument.Load(path).Root!.Elements("data")
-        .Select(entry => (string)entry.Attribute("name")!)
-        .ToHashSet(StringComparer.Ordinal);
-
-var neutral = ReadKeys(Path.Combine(resourceDir, "Strings.resx"));
-foreach (var culture in supportedCultures)
-{
-    var keys = ReadKeys(Path.Combine(resourceDir, $"Strings.{culture}.resx"));
-    keys.SymmetricExceptWith(neutral);
-    Assert.True(keys.Count == 0, $"{culture}: {string.Join(", ", keys)}");
-}
-```
-
-项目有已废弃术语表时，用它检查翻译值；用户可见错误与内部诊断分别约定用语。
+从应用承诺的语言列表生成 `-Expected`，不要枚举现有文件。用[资源检查](coverage.md#文件检查)核对缺失文件、缺键、多键、父级回退和废弃词。按语言切换实际窗口，检查[长译文布局](window-layout.md#德语界面上控件被挤没)和[区域格式](window-layout.md#切了语言日期还是英文格式)。

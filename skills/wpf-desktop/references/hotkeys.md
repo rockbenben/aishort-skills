@@ -10,24 +10,28 @@ if (picker.ShowDialog() == true && picker.Result is { } draft)
     ApplyDraft(draft);
 ```
 
-### 录制会话
+## 选择窗口的录制会话
 
-选择窗口默认只录主键，保留复选框和前缀。勾选「录制完整组合」后，按住修饰键与主键一起录制。传入 `allowPrefix: true` 后，先按住 F2 再按 A 得到 F2+A。传入 `allowSides: true` 后可勾选「区分左右修饰键」，例如 RCtrl+A。Side 非空或有前缀时需由支持这些语义的运行端执行。主键和前缀的列表显示当前键盘布局下的 OEM 字符，配置仍用 token。
+新绑定默认只录主键，保留复选框和前缀。已有绑定区分左右修饰键时，窗口会启用完整组合录制。勾选「录制完整组合」后，按住修饰键与主键一起录制。传入 `allowPrefix: true` 后，先按住 F2 再按 A 得到 F2+A。传入 `allowSides: true` 后可勾选「区分左右修饰键」，例如 RCtrl+A。Side 非空或有前缀时需由支持这些语义的运行端执行。主键和前缀的列表显示当前键盘布局下的 OEM 字符，配置仍用 token。
 
 有全局绑定时传入 `suspend: hotkeys.Pause`。宿主的 Pause() 暂停已有注册，返回 IDisposable，释放时恢复注册并向用户反馈失败。暂停失败应在宿主回滚后抛出。应用没有全局热键时可省略此回调。窗口在聚焦或重新激活时创建 HotkeySession，全部拦截键释放后提交一次。失焦、切换窗口或关闭会放弃未完成的组合并释放暂停对象。
 
 ## 两个入口共用一份草稿
 
+随附选择窗通过 `HotkeySession.Receive` 处理按下和释放。下面的 `HotkeyCapture.Read` 适用于自建单次按键录制框。不要把同一次输入同时交给两个入口。
+
 1. 聚焦只读录制框时保存原值，另显「请按快捷键」。仅对该框调用 `InputMethod.SetIsInputMethodEnabled(box, false)`。在 `PreviewKeyDown` 调用 `HotkeyCapture.Read(e, mode, out var value)`。它解包 System、ImeProcessed、DeadCharProcessed，并补查左右 Win。只在录制期间处理事件，避免外层默认按钮或取消按钮误触。
 2. 按返回值更新。Pass 放行导航，Wait 等主键，Reject 说明无效原因并继续等，Cancel 恢复原值并退出，Clear 显式解绑，Select 才使用 value。失焦未完成时恢复原值，提示文字永不回写。提交后结束本次录制，忽略重复按下。已有全局绑定若会抢键，录制期间暂停对应绑定，在退出和异常路径恢复。
-3. 选择窗只改副本。前缀下拉含「无」，Ctrl、Alt、Shift、Win 各一个复选框，主键可按键录入或展开列表。主键框用 MainKey 模式，Select 时只写 `main.SelectedItem = value.Main`，先检查该键在候选中。列表变化反向刷新显示。模板并排显示录制框与列表，录完或取消录制后焦点转到列表。取消选择窗丢弃副本。已有左右修饰键等扩展字段需无损回填，无法表达时保留原绑定。
+3. 选择窗只改副本，取消时丢弃副本。主键框用 MainKey 模式，Select 时先检查主键在候选中，再更新列表选中项。列表变化反向刷新显示。模板录完或取消录制后焦点转到列表。无法表达原有扩展字段时保留原绑定。
 4. 主键列表绑定 HotkeyCapture.Choices 返回的键集合，按 Key 选中。主行数字、字母排前，NumPad1 与 1 分开。OEM 键可按当前布局显示字符并附 token。配置沿用项目原格式，验证 token 经项目解析器往返仍为原 VK，禁止按显示名去重。
 
 ## 按用途选择规则
 
+以下按键决策适用于 `HotkeyCapture.Read`。选择窗的完整组合由会话生成草稿并校验，不能把裸 Delete 或 Backspace 当作该窗口的解绑操作。
+
 - Global 要求修饰键。AllowBare 只给明确支持单键的功能。两者裸 Enter 放行，裸 Delete、Backspace 清空，Ctrl+Delete 仍可录。模板拒绝 Alt+F4、Alt+Tab、Alt+Esc、Alt+Space、Ctrl+Esc、Ctrl+Shift+Esc，按产品补充。对选择、导入、旧配置和注册前的有效值执行同一校验。
 - 所有模式 Esc 取消，Tab 和 Shift+Tab 导航。MainKey 忽略现场修饰键，所有 Tab 组合放行。Send 允许裸 Enter、Delete 和 Alt+F4，必须再由发送端验证能否编码。可另给手输入口。发送框在 PreviewKeyDown 使用 `HotkeyCapture.Read(e, CaptureMode.Send, out var value, canEncode)`，仅 Select 时写值。PreviewMouseWheel 调用 `HotkeyCapture.ReadWheel(e, canEncode)`，水平滚动用 `Wheel(mods, delta, true, canEncode)`。仅非空结果可提交。点击聚焦不计作输入。
-- 冲突检查使用规范化的修饰位、VK、前缀与作用域，额外检查前缀本身及后缀是否占用已有功能键。普通组合用 [RegisterHotKey](shell-input.md#全局热键与快捷键录制)，只在注册时加 MOD_NOREPEAT。通过策略校验仍可能被占用。注册失败保留或恢复旧绑定，回报恢复结果，成功后再写偏好。
+- 冲突检查使用规范化的修饰位、VK、前缀与作用域，额外检查前缀本身及后缀是否占用已有功能键。普通组合通过校验后，按[全局热键注册](shell-input.md#全局热键与快捷键录制)处理占用和回退。
 
 ## 可选的按住前缀
 
@@ -54,7 +58,7 @@ if (picker.ShowDialog() == true && picker.Result is { } draft)
 
 - 录制框获得焦点后在独立线程安装 WH_KEYBOARD_LL。安装后采集已按住的键，先前按下的键释放时放行。主线程停止向同一会话重复传递 WPF 事件。初始按键采集后、处理输入前和决定拦截前复查前台窗口。录制前已按住的 Tab 保持放行，包括重复和释放。只有录制期间新按下的 Shift 被拦截时才需要手动处理 Shift+Tab 后退。
 - 钩子线程只处理组合状态，前缀和组合预览异步交给 UI。正常录制等被拦截的键全部松开再提交。失焦、切窗、隐藏、卸载或关闭时立即作废会话，放行后续输入，丢弃未提交的组合和旧回调。暂停或恢复热键期间发生的焦点变化也会取消提交。安装或消息循环失败时显示错误，恢复原有绑定，可继续从列表选择。解除钩子或恢复绑定失败时保留错误并阻止提交。
-- 使用 `node scripts/test-source.mjs templates/HotkeyPickerWindow.Hook.cs` 运行模拟测试。真实桌面检查仅在获准的隔离会话进行，验证锁定键状态、Shift+Tab 后退、切窗后其他应用正常输入、关闭后无残留。系统保留键和更高权限窗口需要另行验证。
+- 在技能目录用 `node scripts/test-source.mjs templates/HotkeyPickerWindow.Hook.cs` 运行模拟测试。
 
 ## 独立桌面测试
 
@@ -62,7 +66,7 @@ if (picker.ShowDialog() == true && picker.Result is { } draft)
 
 程序在独立桌面真实安装和卸载 WH_KEYBOARD_LL。非输入桌面可能没有前台窗口，临时副本把原生适配器替换为测试适配器，通过 GetGUIThreadInfo 查询测试 UI 线程的活动窗口，在钩子线程直接调用已注册的回调。检查 CapsLock 前缀的重复和两种释放顺序、Shift+Tab 实际焦点、按住键或完成回调排队时切换窗口、同窗失焦、下一次录制与关闭。结束时核对挂钩与卸钩次数、录制线程退出和暂停对象释放。
 
-测试不向系统发送键盘输入。Windows 对物理按键的投递、锁定灯、系统快捷键抢占和其他应用的实际收键仍需在获准的独立交互测试机验证。
+测试不向系统发送键盘输入。在获准的独立交互测试机上另验物理按键投递、锁定灯、系统快捷键抢占和高权限窗口。确认 Shift+Tab 后退、切窗后其他应用正常收键、关闭后无残留。
 
 ## 验证
 

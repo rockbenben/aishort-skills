@@ -8,7 +8,7 @@
 
 模板只支持请求者本人的管理员账户同账户 UAC；helper 在写入前拒绝其他账户。账户资格的前置判断见 [账户资格与当前权限](startup.md#账户资格与当前权限)。
 
-任务、Run 值和 Startup 快捷方式在同一事务内完成变更。普通模式在当前用户进程中处理，修改管理员任务时复用同账户提权 helper。先读取旧值，验证任务注册或删除后再更新普通启动项。失败时恢复并回读旧状态，回滚不完整单独报告。快捷方式回读校验程序路径、完整参数和工作目录，回滚使用原始 `.lnk` 字节以保留描述、图标等属性。损坏、锁定或超出模板大小上限时中止变更。操作锁按应用和用户隔离，跨进程和会话，仅允许当前用户访问（.NET 10 `NamedWaitHandleOptions`）。
+任务、Run 值和 Startup 快捷方式在同一事务内完成变更。普通模式在当前用户进程中处理，修改管理员任务时复用同账户提权 helper。先读取旧值，验证任务注册或删除后再更新普通启动项。失败时恢复并回读旧状态，回滚不完整单独报告。操作锁按应用和用户隔离，跨进程和会话，仅允许当前用户访问（.NET 10 `NamedWaitHandleOptions`）。
 
 管理员自启的 `Repair` 会创建或修复计划任务，将任务指向当前 `Environment.ProcessPath`，配置当前用户登录触发、`InteractiveToken`、`HighestAvailable`、独立工作目录、允许电池运行、无执行时限和忽略重复实例。它不会启动任务、安装钩子、退出旧驻留实例或迁移配置。旧版无归属标记／不同名称的任务，需要调用方验证旧动作和账户后按迁移规则备份处理，不能只凭名称认领。
 
@@ -18,7 +18,7 @@
 
 Run、旧 Run 和快捷方式在任何写入前核对目标和参数，即使没有 StartupApproved 记录也要核对。仅按当前路径或应用确认的上一位置认领。移动后用 `options with { PreviousExecutable = verifiedOldPath }` 提供同名程序的旧绝对路径，设置页与 helper 使用同一来源。不要直接把查到的陌生条目当成已确认路径，也不要在 helper 命令行接收外部路径。未配置时保留其他副本，安装卸载始终只清理当前安装位置。变更启动参数或程序名需要产品单独确认迁移规则。
 
-快捷方式读取 SLGP_RAWPATH，按完整路径忽略大小写比较目标与工作目录，参数精确匹配。只写变化的项，在调用写入前标记尝试。失败后仅恢复尝试过的项，继续检查其他独立项，保留回滚错误。
+快捷方式读取 SLGP_RAWPATH，按完整路径忽略大小写比较目标与工作目录，参数精确匹配。损坏、锁定或超出模板大小上限时中止变更。回滚使用原始 `.lnk` 字节以保留描述、图标等属性。只写变化的项，在调用写入前标记尝试。失败后仅恢复尝试过的项，继续检查其他独立项，保留回滚错误。
 
 ## 库选型与已知边界
 
@@ -64,7 +64,7 @@ Run、旧 Run 和快捷方式在任何写入前核对目标和参数，即使没
 
    日志函数不依赖设置写入。仅放在 `OnStartup` 不能保证早于 App 构造中的副作用。显式传播 `Application.Run()` 返回值，不能只调用 `Shutdown(code)` 后丢弃入口退出码。
 
-3. 「修复」按 Windows 已确认的模式分派。表单有草稿时，按[设置页与状态回读](startup.md#设置页与状态回读)处理。确认没有管理员任务时，普通自启可通过本用户的非提权入口修复。需要修改管理员任务时，调用 `await ElevatedStartup.ChangeAsync(operation, Options)` 请求同账户 UAC，包括从管理员模式切回普通模式。
+3. 先按[设置页与状态回读](startup.md#设置页与状态回读)判断是否允许操作，再把本次用户操作映射到 `StartupOperation`。
 
    | 用户操作 | `StartupOperation` |
    | --- | --- |
@@ -100,14 +100,15 @@ Run、旧 Run 和快捷方式在任何写入前核对目标和参数，即使没
 | `UseStartupShortcut` | 默认 `false`，普通自启使用 HKCU Run。设为 `true` 时在当前用户的启动文件夹写入 `.lnk`，适用于便携单文件。模式切换会清理本应用使用的其他启动项；快捷方式仍留在本机，移动应用后需要修复或移除。 |
 | 自定义 `IStartupStore` | 实现 `ReadShortcut`／`WriteShortcut`，读写程序路径、参数和工作目录，并按适配器能力完整恢复原内容。回读只有确认不存在时才返回 `null`，其他错误向上传播。原生适配器使用 `FileContentsBase64` 保存原始 `.lnk`，单文件上限为 1 MiB。 |
 | 系统禁用状态 | 实现 ReadApproval 和 WriteApproval，第二个参数 true 代表启动文件夹，false 代表 Run。用 `ElevatedStartup.ApprovalEnabled(store.ReadApproval(options.AppId, options.UseStartupShortcut))` 判断普通入口是否被禁用。异常保留未知，只有用户明确操作才执行 Plain。 |
-| 任务权限 | 实现 ReadTaskDacl 和 RestoreTask。替换或删除旧任务前备份 DACL，失败时用原 XML 与 DACL 恢复并回读两者。 |
+| 任务权限 | 实现 `ReadTaskDacl` 和 `RestoreTask`，按[系统禁用与回滚边界](startup.md#系统禁用与回滚边界)恢复并核对旧任务。 |
 
 ## 隔离验证
 
-[ElevatedStartup.Tests](../templates/ElevatedStartup.Tests/Program.cs) 是无测试框架包的可执行回归 runner，与应用模板一样还原 `TaskScheduler` 包，失败返回非零退出码。将 [test-startup.ps1.txt](../templates/test-startup.ps1.txt) 复制为 `tools/Test-ElevatedStartup.ps1` 后运行：
+[ElevatedStartup.Tests](../templates/ElevatedStartup.Tests/Program.cs) 是无测试框架包的可执行回归 runner，与应用模板一样还原 `TaskScheduler` 包，失败返回非零退出码。将 [test-startup.ps1.txt](../templates/test-startup.ps1.txt) 复制为 `tools/Test-ElevatedStartup.ps1` 后用 PowerShell 7.4+ 运行。将 `{SKILL_DIR}` 换为技能目录。
 
 ```powershell
-pwsh -NoProfile -File tools/Test-ElevatedStartup.ps1 -TemplateDirectory <skill>/templates
+$templates = Join-Path '{SKILL_DIR}' 'templates'
+pwsh -NoProfile -File tools/Test-ElevatedStartup.ps1 -TemplateDirectory $templates
 ```
 
 脚本复制模板、测试源和 `.csproj.txt` 到独立临时目录，使用真实编译器及内存任务／注册表替身，完成后清理。默认不启动 helper、不访问真实任务、Run 值或 Startup 目录；创建随机名称的短期互斥锁验证串行化，并在独立临时目录中用真实 Shell Link COM 验证 `.lnk` 读写，结束后删除临时文件。

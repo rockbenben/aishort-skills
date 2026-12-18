@@ -2,7 +2,7 @@
 
 ## CI 决定版本
 
-用稳定 tag 推导版本，安装和构建前注入；核对应用 EXE、安装器、资产名及运行版本。一条发布线串行处理，自动定版时计划 job 输出同一 SHA 和 tag 给所有构建。
+一条发布线串行处理。[CI 模板](../templates/ci.yml)校验稳定 tag `vX.Y.Z` 后去掉 `v`，所有 profile 共用 `dotnet publish -p:Version=$v`，安装器使用同一版本，资产名保留完整 tag。自动定版时由计划 job 输出同一 SHA 和 tag 给所有构建。核对 EXE、安装器、资产名和运行版本，错位时查[版本回读](packaging-issues.md#版本号发出去还是上一版)。
 
 ## 签名
 
@@ -30,7 +30,7 @@
 
 提供 ARM64 ZIP 时，复制 [ci.yml](../templates/ci.yml) 中三个发布作业的依赖关系。`build-release` 上传安装器、ZIP 和摘要。`verify-arm64` 与 `release` 通过构建 job 输出的同一个 artifact ID 下载，重跑也以该 ID 为准。原生 Windows ARM64 runner 核对两个 ARM64 ZIP 的 SHA256，再分别解包执行 smoke。项目有原生依赖时，在实际 smoke 入口加载它们。日常评审可沿用对应构建的运行记录。[GitHub 托管 runner](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) · [按 ID 下载 artifact](https://github.com/actions/download-artifact#download-artifacts-by-id)
 
-GitHub 托管 ARM64 Windows 上即使能找到任务栏窗口，也可能拒绝注册通知区域图标。实测 smoke 标记确认是这一故障时，仅在该 runner 的 smoke 进程设置 `WPF_SMOKE_NO_TRAY=1`。应用继续校验托盘图标资源、窗口和原生依赖，只跳过向 Explorer 注册图标。工作流记录这项范围限制及每个 ZIP 的成功日志，实际托盘注册在交互式桌面验证。[Aspire 的 runner 控制实验](https://source.dot.net/Infrastructure.Tests/Pipelines/TrayBundleTests.cs.html)
+GitHub 托管 ARM64 Windows 上即使能找到任务栏窗口，也可能拒绝注册通知区域图标。仅当项目另有[托盘注册测试](window-lifecycle.md#托盘图标不见了快捷键仍能唤出窗口)，日志已定位到注册失败且应用支持该开关时，在该 runner 的测试进程设置 `WPF_SMOKE_NO_TRAY=1`。应用继续校验托盘图标资源、窗口和原生依赖，只跳过向 Explorer 注册图标。工作流记录这项范围限制及每个 ZIP 的成功日志，实际托盘注册在交互式桌面验证。[Aspire 的 runner 控制实验](https://source.dot.net/Infrastructure.Tests/Pipelines/TrayBundleTests.cs.html)
 
 只需复验候选提交时，可在获准的验证分支复用构建和 ARM64 job，以显式测试版本打包。验证工作流保持只读且省略签名和发布 job，记录两个 ZIP 的成功日志及 Actions 链接。
 
@@ -51,11 +51,11 @@ GitHub 托管 ARM64 Windows 上即使能找到任务栏窗口，也可能拒绝�
 
 ## 选择发布模式和运行时
 
-自包含包适合免装运行时，框架依赖包要求目标架构匹配的 Desktop Runtime。保留已承诺的 RID 和包型；分别检查单文件解包、外置原生库和资源路径。
+按[分发矩阵](project-setup.md#发布包组织三轨分发矩阵安装包--便携-zip--框架依赖精简版)确定包型和 RID。框架依赖包在目标机核对对应架构的 Desktop Runtime。各包分别检查单文件解包、外置原生库和资源路径。
 
 ## SDK、权限与重跑
 
-由 global.json 选择稳定 SDK。PR 只读，授权发布 job 才给写权限。重跑核对 tag、SHA 和草稿归属，防止覆盖已公开版本。
+按[项目配置](project-setup.md#sdk-固定globaljson-一处说了算)核对 runner 实际选择的 SDK。PR 只读，授权发布 job 才给写权限。重跑核对 tag、SHA 和草稿归属，防止覆盖已公开版本。
 
 ## GitHub Release 发布门槛
 

@@ -1,10 +1,10 @@
 # WPF 规则、输入和验收边界
 
-从应用目录运行，替换 `{SKILL_DIR}` 和路径。先用目标文件检查，再核对宿主实测。随包回归仅证明检查器或被测模板的行为。项目配置、依赖升级、GitHub Actions、打包故障、自启和自启模板的逐项对应关系见[部署检查](deployment-checks.md)。
+从应用目录运行，替换 `{SKILL_DIR}` 和路径。随包回归仅证明检查器或被测模板的行为。构建配置、包源报告、自启回读与部署事件见[部署检查](deployment-checks.md)。
 
 ## 文件检查
 
-优先从[项目文件和系统自动采集](collection.md)或使用[窗口采集](native-window.md)。只在自动采集不适用时接入自有宿主。
+优先使用[项目采集](collection.md)或[窗口采集](native-window.md)。已有文件可直接检查。
 
 ```powershell
 pwsh -NoProfile -File "{SKILL_DIR}/scripts/check-files.ps1" resx Resources/Strings.resx -Expected fr,fr-CA,de -Fallback fr-CA -Banned retired.txt
@@ -12,13 +12,12 @@ pwsh -NoProfile -File "{SKILL_DIR}/scripts/check-files.ps1" trx results/run-123 
 pwsh -NoProfile -File "{SKILL_DIR}/scripts/check-files.ps1" xaml App.xaml -SmokeApp
 pwsh -NoProfile -File "{SKILL_DIR}/scripts/check-files.ps1" xaml MainWindow.xaml -Expected StatusBadge
 pwsh -NoProfile -File "{SKILL_DIR}/scripts/check-files.ps1" shots output -Expected main-de.png,settings-zh.png
-node "{SKILL_DIR}/scripts/check-observations.mjs" run.json --require smoke,layout
 ```
 
 使用 PowerShell 7.4+。列表用逗号分隔，来源应独立于待查目录。按实际承诺指定语言、TFM 和截图，不能通过枚举现存文件推断。退出非零即不通过。
 
 - **resx** 对完整语言按大小写严格比较键集合。可选 `-Fallback` 列出允许沿 CultureInfo 父级合并的变体，要求在翻译链中收齐键，不能仅靠中性文件兜底。可选 `-Banned` 指向每行一个区分大小写的废弃词。按资源范围使用，不对诊断资源套用界面术语表。
-- **trx** 读取每个 `<TFM>/results.trx`，检查宿主错误、执行数下限、完成状态和失败计数。每次用新的结果目录，另核对运行命令退出码、跳过原因和本次应跑数量。MTP 用 [--minimum-expected-tests](dev-switches.md)。
+- **trx** 读取每个 `<TFM>/results.trx`，检查宿主错误、执行数下限、完成状态和失败计数。每次用新的结果目录，另核对运行命令退出码、跳过原因和本次应跑数量。MTP 用 [--minimum-expected-tests](dev-switches.md#测试运行与结果判定)。
 - **xaml** 分别检查烟测 Application 的 StartupUri 和明确指定的具名胶囊 Border 的半径字面量。后者要求每个值非负且小于 100，适用于采用文档静态阈值的短标签。资源、样式或绑定请用实测的 `pill`。不加载 XAML 对象。
 - **shots** 在 Windows 上解码专用输出目录内的 PNG，核对清单、数量和非零像素尺寸。指定平铺文件名，不混放历史图片。图片内容和条件需另核。
 
@@ -37,6 +36,12 @@ node "{SKILL_DIR}/scripts/test-source.mjs" ./src/MySettings.cs SettingsFile.cs
 
 ## 实测输入
 
+```powershell
+node "{SKILL_DIR}/scripts/check-observations.mjs" run.json --require smoke,layout
+```
+
+按本次必测场景替换 `smoke,layout`。部署事件另存为[部署记录](deployment-checks.md#实测记录)，不要混入 `run.json`。
+
 把[逐场景样例](observations.json)作为字段格式，用实际数据替换。只提交已采集场景。UTF-8 JSON 非空数组，每条含类型 `kind`、可定位场景的 `id` 及样例中该类型的字段。每个条件切换单独记录。退出 0 代表提供的记录通过，1 代表约束不满足，2 代表输入无效或缺少 `--require` 中的类型。类型存在不等于覆盖了所有分支。
 
 矩形按左、上、右、下给出，比较前统一坐标。HWND 和 DWM 对比容许 1 物理像素舍入。事件数组记录实际发生的先后次序，按样例名称归一化。时间来自同一单调时钟。快照取独立回读的可比业务字段，排除会自动变化的字段，保留身份和显式清空值。期望值从测试夹具或产品约定独立计算，不得复制实际值。路径、文件摘要和权限记录使用隔离数据。
@@ -49,7 +54,7 @@ node "{SKILL_DIR}/scripts/test-source.mjs" ./src/MySettings.cs SettingsFile.cs
 | [dev-switches](dev-switches.md) 分流与 smoke | `xaml`、`smoke` 和 [烟测脚本](../templates/test-release-smoke.ps1.txt)核对窗口清单、非零尺寸、数据隔离先于服务、布局先于标记、零转发和注册、超时及退出码。windows 的值为宽高。 | 从正常入口确认构造函数、便携模式、备份及懒加载资源均已覆盖，日志缺项不能当成没有副作用。 |
 | 布局、定位及双击 | `layout`、`anchor`、`doubleClick` 检查操作区、焦点、真实位移和尺寸变化。未命中行时 row 和 owner 用空串。 | 目标屏、最窄范围、焦点是否真实、锚点是否初始化要在可交互 HWND 上确认。 |
 | harness、外部副作用 | `host` 检查共享 STA 与消息泵。仅允许真实控件激活时用 `command`，每种入口独立测一次，repeated 记额外调用数。 | 在实际页面验证接线与授权，人工选择安全的本地依赖。 |
-| 分段计时、像素、焦点、外部驱动、间歇故障 | `clock` 检查相邻累计值之差；`focus` 重读两列 TSV，表头为 index、id，索引从零开始；`probe` 核对 PID、控件类型和 DWM 边界来源；`comparison` 排除未复现的对照和不可能的计数。 | 遮挡、采样漏帧、提权边界、真实键盘焦点和样本代表性不能由数值本身证明。对照复现也不证明修复有效。 |
+| 分段计时、像素、焦点、外部驱动、间歇故障 | `clock` 检查相邻累计值之差；`focus` 重读两列 TSV，表头为 index、id，索引从零开始；`probe` 核对 PID、控件类型和 DWM 边界来源；`comparison` 排除未复现的对照和不可能的计数。 | 遮挡、采样漏帧、提权边界、真实键盘焦点和样本代表性不能由数值本身证明。手填 `comparison` 允许记录残余失败。[TRX 对照采集](collection.md)另要求修复后全通过。 |
 | 人工验收、拖放、恢复、钩子 | `cancel` 对照摘要、修改时间与业务行；`drop` 比较含源和目标层级、摘要及业务记录的快照；`shelf` 核对隐藏、进程和清空；`recovery` 比较各提交边界重启两次后的内容、历史和未决项；`hook` 核对观察模式。 | UAC、Explorer 跨进程接收、真实终止与断电各自证据不同。禁止用单纯抛异常替代强杀；实际吞键测试需交互环境。 |
 | STA、冲突、提示及操作切换 | `conflict` 检查草稿和新版磁盘、摘要详情及 Dispatcher 残留；`warning` 校验同步警告所属窗口及回调顺序；`retrySave` 核对重试重读；`editor` 比较解析目标、实际执行及两层取消。 | 资源程序集、是否应弹框、目标对新操作是否有效需了解产品。 |
 | 设置与多语言 | `save` 检查只改一项重开及另一入口已刷新；`resx` 检查资源。 | 翻译质量、支持语言列表、区域回退策略和错误措辞需产品确认。 |

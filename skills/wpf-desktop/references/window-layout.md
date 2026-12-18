@@ -100,7 +100,7 @@ WPF 的 `Border.CornerRadius` 不会像 CSS 的 `border-radius: 999px` 那样按
 
 - 做胶囊标签（pill / chip / badge）时，按单行控件实际高度的一半设置具体半径（例如约 `20 DIP` 高用 `CornerRadius="10"`，`30 DIP` 高用 `CornerRadius="15"`），并留足水平 `Padding` 让文字落在平直边内，保持 `2 × CornerRadius <= ActualHeight` 且 `ActualWidth > 2 × CornerRadius`；不要沿用 CSS 习惯写 `CornerRadius="999"` 等超大值。
 - 徽章与更高字号的标题并排放在 `WrapPanel` 或横向行内时，为 `Border` 及其内部 `TextBlock` 显式设置 `VerticalAlignment="Center"`（必要时加 `SnapsToDevicePixels="True"`），避免容器按同行最高元素拉高边框或让文字贴顶。
-- 可在 XAML 样式测试中同时断言源码不使用超大 `CornerRadius`（如 `>= 100`），并核对渲染后 `ActualWidth` / `ActualHeight` 与 `CornerRadius` 的比例及垂直居中，防止后续样式调整回退。
+- 用[文件检查](coverage.md#文件检查)筛查超大半径字面量。`collect.ps1 pill` 只适用于尺寸、半径与对齐方式都直接写在 XAML 中的控件。样式、绑定和动态尺寸改用渲染后的[实测记录](coverage.md#窗口布局与生命周期)。
 
 ## 切了语言，日期还是英文格式
 

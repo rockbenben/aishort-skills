@@ -6,7 +6,7 @@
 powershell.exe -NoProfile -Sta -File "{SKILL_DIR}/scripts/collect-window.ps1" -ProcessId 4321 -ActionId Save
 ```
 
-默认直接运行随包检查，采集或检查失败返回非零。加 `-Json` 仅输出 UTF-8 环境下可保存的记录，另交给 `scripts/check-observations.mjs`。重复 ID、跨进程、隐藏、最小化或读取期间窗口移动都会失败。使用当前显示器工作区和物理像素。需要 DWM 和支持 UIA 的目标控件。
+默认调用[实测记录检查器](coverage.md#实测输入)，采集或校验失败返回非零。加 `-Json` 时只输出记录，另存为 UTF-8 后再校验。采集使用当前显示器工作区和物理像素，要求 DWM 与 UIA。基础快照拒绝重复 ID、跨进程、隐藏、最小化或采样期间移动的窗口。使用 `-Anchor` 时加 `-Verbose`，等出现 `Ready for move and resize` 后再移动窗口。
 
 - 默认采集 probe，实读进程、可见控件和 DWM 边框。加 `-TitleId Heading` 采集 layout。在等待期间用键盘移到主操作上，采集器要求该控件实际获得焦点。只观测焦点，不推断输入来源或完整 Tab 顺序。
 - 加 `-Half Left` 或 `-Half Right` 核对标准左右对半贴靠，其他分区需提供真实目标区域。

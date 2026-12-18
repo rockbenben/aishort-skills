@@ -11,7 +11,7 @@
 | 目标框架 | `net10.0-windows` LTS | 保留所需的 Windows 平台版本后缀，按[升级指南](upgrade-dependencies.md#对齐技能指定的大版本)核对 SDK 与运行时。 |
 | SDK 版本 | global.json 记录完整 SDK 版本及 rollForward 策略 | 构建环境安装并验证目标稳定 SDK。项目需兼容较低开发 SDK 时，在 CI 单独安装目标补丁。 |
 | 依赖锁 | 示例使用精确 PackageReference；已有锁文件保留 | 单文件发布时验证 SDK 隐式依赖与锁文件是否一致，见下文「NuGet 锁文件与单文件发布」。 |
-| 开发环境   | VS 2026 Community 加「.NET 桌面开发」工作负载 | 手里已经有 Rider 就用 Rider。面向 net10.0 的 IDE 至少需要 VS 18.0，见下文的 SDK 对应表 |
+| 开发环境 | VS 2026 Community 或现有工具链 | 使用 Visual Studio 面向 net10.0 时至少需要 VS 18.0，见[开发环境](#开发环境)。 |
 | 编辑器扩展 | 先用 IDE 已有能力 | 按实际缺口增加，例如多语言资源管理。 |
 | MVVM       | `CommunityToolkit.Mvvm`                       | 窗口少、状态简单的小工具，直接 code-behind 也成立                     |
 | 托盘图标   | `H.NotifyIcon.Wpf`                            | 工程本来就开了 `UseWindowsForms` 时，用内建的 NotifyIcon              |
@@ -95,7 +95,7 @@ tests/Xxx.Core.Tests/ net10.0, OutputType=Exe   xunit.v3
 
 [CI 模板](../templates/ci.yml)使用示例中的项目路径，已有项目接入时改为实际的应用和测试目录。
 
-下面是 App 工程的起点；保留项目所需的其他属性，发布专用配置放入 profile：
+以下应用工程示例假定已有 `Resources\app.ico` 和 `app.manifest`。替换成项目实际文件，发布专用配置放入 profile。
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -105,6 +105,7 @@ tests/Xxx.Core.Tests/ net10.0, OutputType=Exe   xunit.v3
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <AssemblyName>Xxx</AssemblyName>
+    <ApplicationIcon>Resources\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Version>0.0.1</Version>
   </PropertyGroup>
@@ -115,7 +116,7 @@ tests/Xxx.Core.Tests/ net10.0, OutputType=Exe   xunit.v3
 
 - 新项目将 [DPI 清单模板](../templates/app.manifest.xml) 复制到应用项目的 `app.manifest`，把 `Xxx.App` 换为应用标识。模板保留 C# 默认的 `asInvoker` 执行级别。已有清单只合并适用的 DPI 声明，保留原有 `assemblyIdentity`、UAC 执行级别、兼容性和其他 Windows 设置。项目若依赖特定 DPI 模式，迁移时按[多屏坐标](window-layout.md#副屏上窗口位置算错)复验。[C# 应用清单](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/compiler-options/resources#win32manifest)
 - `AssemblyName` 决定产物叫 `Xxx.exe` 而不是 `Xxx.App.exe`：默认取工程名，不设这行发版脚本里的文件名全对不上。
-- `Version` 用于日常构建。发布时由工作流传入本次版本，详见[版本注入与产物回读](packaging-issues.md#版本号发出去还是上一版)。
+- `Version` 用于日常构建。发布版按 [CI 定版](github-actions.md#ci-决定版本)传入版本。
 - 这里故意没有 `RuntimeIdentifier(s)`、`SelfContained`、`PublishSingleFile`（全在 pubxml），锁文件按下文「NuGet 锁文件与单文件发布」选择。
 
 将不依赖 Windows API、WPF 或 Windows 专用包的业务逻辑放在普通 net10.0 库，便于跨平台测试；平台边界按实际 API/包依赖判断，不只看命名空间。UI 行为需要 Windows/WPF 宿主测试，见 [自查工具](dev-switches.md)。
@@ -179,7 +180,7 @@ tests/Xxx.Core.Tests/ net10.0, OutputType=Exe   xunit.v3
 
 `win-x64-needs-dotnet10.pubxml`（框架依赖，体积小得多）：只把 `SelfContained` 改成 `false`、`PublishDir` 改成 `bin\Release\publish-x64-needs-dotnet10\`，并删除 `EnableCompressionInSingleFile`，该压缩选项要求自包含。`IncludeNativeLibrariesForSelfExtract` 则按实际原生依赖选择：需要嵌入并提取原生 DLL 时可保留；留作外置文件时删除，并随 ZIP 完整打包。框架依赖不等于没有应用自己的原生 DLL。[单文件原生库](https://learn.microsoft.com/dotnet/core/deploying/single-file/overview#native-libraries)
 
-arm64 两份是上面两份的复制，只改两行：
+ARM64 沿用对应包型的属性，按下表替换 `RuntimeIdentifier` 和 `PublishDir`。表中列出完整模板，实际范围见[分发矩阵](#发布包组织三轨分发矩阵安装包--便携-zip--框架依赖精简版)。
 
 | 文件 | `RuntimeIdentifier` | `SelfContained` | `PublishDir` |
 | --- | --- | --- | --- |
@@ -243,4 +244,4 @@ CI 记录实际 ISCC.exe 路径和编译横幅，版本目标与升级要求见[
 
 ### 应用原生图标
 
-在 App 的 csproj 设置 `<ApplicationIcon>Resources\app.ico</ApplicationIcon>`；XAML 的窗口 Icon 不会替代 EXE 的 PE 图标。编译后检查发布 exe、安装快捷方式及 Shell 条目的实际图标来源。故障机制见 [白纸图标](shell-input.md#右键菜单和外壳扩展项显示-windows-默认白纸图标)。
+将实际 `.ico` 文件放到[应用工程](#按边界组织工程与测试)的 `ApplicationIcon` 路径。XAML 的窗口 Icon 不会替代 EXE 的 PE 图标。编译后检查发布 EXE、安装快捷方式及 Shell 条目，故障排查见[白纸图标](shell-input.md#右键菜单和外壳扩展项显示-windows-默认白纸图标)。

@@ -13,7 +13,7 @@ node "{SKILL_DIR}/scripts/check-deployment.mjs" packages vulnerable.json
 node "{SKILL_DIR}/scripts/check-deployment.mjs" packages outdated.json
 node "{SKILL_DIR}/scripts/check-deployment.mjs" runtime releases.json 10.0.400 10.0.10
 pwsh -NoProfile -File "{SKILL_DIR}/scripts/check-startup.ps1" -Report readback.json
-node "{SKILL_DIR}/scripts/check-deployment.mjs" trace observations.json
+node "{SKILL_DIR}/scripts/check-deployment.mjs" trace deployment-trace.json
 ```
 
 - `check-build.ps1` 用当前 SDK 和 MSBuild 求值检查 .NET 10、UseWPF 和 Windows 目标。它加载项目与导入文件，仅在受信任项目的构建目录运行，不执行发布。采用模板的四个发布配置时加 `-Profiles`，检查 RID、自包含模式和输出目录冲突。
@@ -22,7 +22,7 @@ node "{SKILL_DIR}/scripts/check-deployment.mjs" trace observations.json
 - `check-project.mjs` 接受工作流文件或包含 `.github/workflows/ci.yml` 的仓库目录。它按[发布模板](../templates/ci.yml)检查测试与烟测、签名顺序、同一提交和构件、ARM64 验证及草稿发布。可替换应用名和路径，保留 job 和步骤 ID、脚本名与命令格式。自建工作流、精简架构或其他签名方案按[发布约定](github-actions.md)另验。
 - `installer` 读取 ISPP 展开后的 UTF-8 Inno 脚本。按 [Inno 约定](project-setup.md)检查。省略策略路径时采用 compiler:Default.isl。
 - `packages` 输入 `dotnet list <项目> package --vulnerable --include-transitive --format json` 和 `--outdated --format json` 各自的原始 JSON。存在更新、漏洞或源诊断即停止供复核。应先确认两次 CLI 成功，未还原、包源不可用均不能报告为已更新。`runtime` 传入微软 .NET 10 通道 releases.json、实际构建 SDK、自包含产物运行时版本，示例数字均需替换。按执行日 UTC 比较最新补丁和支持期。
-- `check-startup.ps1` 在临时目录用 .NET 10 还原 TaskScheduler、调用 [模板](../templates/ElevatedStartup.cs)比较目标应用回读。不会注册任务或执行目标 EXE。以当前 Windows 上存在的绝对路径为准，域账户须可解析。下列字段区分大小写，必须明确报告缺失项为 null。查询失败不得填为不存在。仅适用于模板身份与任务命名。
+- `check-startup.ps1 -Report` 读取导出文件。[实时采集](collection.md)改用 `-Executable`。两种模式都在临时目录用 .NET 10 还原 TaskScheduler、调用 [模板](../templates/ElevatedStartup.cs)比较目标应用回读。不会注册任务或执行目标 EXE。以当前 Windows 上存在的绝对路径为准，域账户须可解析。下列字段区分大小写，必须明确报告缺失项为 null。查询失败不得填为不存在。仅适用于模板身份与任务命名。
 
 ```json
 [
@@ -34,7 +34,7 @@ node "{SKILL_DIR}/scripts/check-deployment.mjs" trace observations.json
 
 ## 实测记录
 
-`trace` 接受 UTF-8 JSON 非空数组。只提交已采集场景，按记录编号定位。完整示例和反例见 [部署测试](../tests/deployment.test.mjs)。本机资产路径相对执行目录，仅传受信记录。
+将下面的数组保存为 `deployment-trace.json`，用实际记录替换样例，交给 `check-deployment.mjs trace`。只提交已采集场景，使用 UTF-8 和非空数组。按从零开始的记录编号定位失败。资产路径相对执行目录，仅传受信记录。界面记录使用[另一套字段和检查器](coverage.md#实测输入)。更多正反例见[部署测试](../tests/deployment.test.mjs)。
 
 ```json
 [
@@ -47,7 +47,7 @@ node "{SKILL_DIR}/scripts/check-deployment.mjs" trace observations.json
 | 类型 | 取值和验收范围 |
 | --- | --- |
 | startup | 从同一控件或命令调用取状态 pending、unknown、failed、writing、uncertain 或 confirmed，动作 edit、save、repair、other 或 data。mode 为草稿或已确认的 plain、admin、off。记录实际后端操作序列和 helper 次数。无写入请求时提供 writes、preferenceBefore/After，有草稿时另给 draftAfter.mode 和 delay。成功时比较回读和偏好，失败时比较前后偏好，Uncertain 另查 retryEnabled、restored。 |
-| update | 比较稳定版本，禁止同版和降版提示。自行下载时同时传 app、asset 和可信 sha256，核对本机文件名、架构和实际字节。 |
+| update、archive | 两者都要提供稳定版本 local、remote 和架构 arch。`update` 需要布尔值 prompt，同版和降版不能提示更新。`archive` 必须有新版资产。只要提供 asset，就要同时传 app 和可信 sha256，按 `应用名-v版本-win-架构.zip` 核对自包含包名和本地字节。 |
 | cache | 记录关键事件，提交路径为 download verified extracted executable marker commit，已有缓存为 marker verified executable hit。失败路径见 [检查器](../scripts/check-deployment.mjs)。非命中时提供 stage、destination 的盘符绝对路径。仅核对事件顺序和盘符，真实挂载点及目录原子移动需实测。 |
 | uninstall | 对 fresh、覆盖升级分别取样。result 为 cancel、removed 或 cleanupFailed。userFiles 记录哨兵 before/after SHA256，managed 记录 path、present，foreignBefore/After 为其他副本的启动项清单。取消时记录 cleanupCalls，移除后记录 registration 是否残留。 |
 | winget | 记录清单 url、实际 assetUrl、下载 file、清单 sha256、scope 与 installedScope（user 或 machine）、静默安装参数数组 args 和 exitCode。 |
