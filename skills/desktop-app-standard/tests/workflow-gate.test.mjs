@@ -30,11 +30,19 @@ for (const name of ['ci', 'release-electron', 'release-tauri']) {
       return run('check-workflow.mjs', args, status).stderr;
     };
     check(source, 0);
+    if (name === 'ci') {
+      assert.match(check(source.replace('contents: read', 'contents: write'), 1), /read-only/);
+      assert.match(check(source.replace('npm run build', 'echo ${{ secrets.KEY }}'), 1), /PR checks/);
+      assert.match(check(source.replace('npm run build', 'node audit.mjs . || true'), 1), /exit status/);
+    }
     assert.match(check(source.replace(/node-version: \d+/, 'node-version: latest'), 1), /pin Node/);
     assert.match(check(source.replace('cache: npm', 'cache: yarn'), 1), /align cache/);
     assert.match(check(source.replace('run: npm ci', 'run: npm install'), 1), /restore using/);
     assert.match(check(source.replace('run: npm ci', 'if: false\n        run: npm ci'), 1), /restore using/);
     if (name !== 'ci') {
+      assert.match(check(source.replace('npm test','echo skip'), 1), /project tests/);
+      assert.match(check(source.replace('cancel-in-progress: false','cancel-in-progress: true'), 1), /cancellation/);
+      assert.match(check(source.replace('release-version.mjs resolve','echo skip'), 1), /resolve tag/);
       assert.match(check(source.replace('exit 1', 'exit 0'), 1), /require a tag/);
       assert.match(check(source.replace('release-version.mjs apply', 'echo skip'), 1), /apply the tag/);
       assert.match(check(source.replace('needs.validate.outputs.commit', 'github.ref'), 1), /validated commit/);
@@ -43,6 +51,8 @@ for (const name of ['ci', 'release-electron', 'release-tauri']) {
       assert.match(check(source.replace('publish dist', 'publish other'), 1), /final step/);
     }
     if (name === 'release-tauri') {
+      assert.match(check(source.replace('max-parallel: 1','max-parallel: 2'), 1), /feed writes/);
+      assert.match(check(source.replace('uploadUpdaterJson: true','uploadUpdaterJson: false'), 1), /feed writes/);
       assert.match(check(source.replace('release-assets.mjs verify-draft', 'echo skip'), 1), /verify assets/);
       assert.match(check(source.replace('secrets.TAURI_SIGNING_PRIVATE_KEY ', 'secrets.OTHER '), 1), /from secrets/);
       for (const key of ['TAURI_SIGNING_PRIVATE_KEY', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD']) {
@@ -50,6 +60,9 @@ for (const name of ['ci', 'release-electron', 'release-tauri']) {
         assert.match(bad, /from secrets/);
         assert.doesNotMatch(bad, /never-log-me/);
       }
+    } else if (name === 'release-electron') {
+      assert.match(check(source.replace('--publish never','--publish always'), 1), /electron-builder/);
+      assert.match(check(source.replace('fail_on_unmatched_files: true','fail_on_unmatched_files: false'), 1), /matching files/);
     }
   });
 }

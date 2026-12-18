@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import fs from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
+test('startup checks exported state without registering or launching anything', {skip: process.platform !== 'win32'}, t => {
+  const cwd = fs.realpathSync.native(fs.mkdtempSync(join(tmpdir(), 'startup test ')));
+  t.after(() => fs.rmSync(cwd, {force:true, recursive:true}));
+  const exe = join(cwd,'App.exe');
+  fs.writeFileSync(exe,'fixture');
+  const sid = 'S-1-5-21-111-222-333-1001';
+  const base = {Options:{AppId:'Example.App',ExecutableName:'App.exe'}, Executable:exe, Sid:sid, Mode:'off',
+    TaskName:null, TaskXml:null, Run:null, LegacyRun:null, Shortcut:null};
+  const admin = {...base,Mode:'admin',TaskName:'Example.App.Startup.'+sid,TaskXml:
+    '<Task xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">'+
+    '<RegistrationInfo><Source>urn:desktop-startup:Example.App:'+sid+'</Source></RegistrationInfo>'+
+    '<Triggers><LogonTrigger><UserId>'+sid+'</UserId><Delay>PT3S</Delay></LogonTrigger></Triggers>'+
+    '<Principals><Principal id="User"><UserId>'+sid+'</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>'+
+    '<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>'+
+    '<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>true</StartWhenAvailable><Priority>4</Priority><ExecutionTimeLimit>PT0S</ExecutionTimeLimit></Settings>'+
+    '<Actions Context="User"><Exec><Command>'+exe+'</Command><Arguments>--tray</Arguments><WorkingDirectory>'+cwd+'</WorkingDirectory></Exec></Actions></Task>'};
+  const plain = {...base,Mode:'plain',Run:'"'+exe+'" --tray'};
+  const run = (rows, expected) => {
+    fs.writeFileSync(join(cwd,'report.json'),JSON.stringify(rows));
+    const r = spawnSync('pwsh',['-NoProfile','-File',join(import.meta.dirname,'../scripts/check-startup.ps1'),'-Report','report.json'],{cwd,encoding:'utf8',timeout:90000});
+    if (expected) {
+      assert.notEqual(r.status,0);
+      assert.match(r.stderr,expected);
+    } else assert.equal(r.status,0,r.error?.message || r.stdout+r.stderr);
+  };
+  run([base,plain,admin,{...base,Mode:'plain',Options:{...base.Options,UseStartupShortcut:true},
+    Shortcut:{Executable:exe,Arguments:'--tray',WorkingDirectory:cwd}}]);
+  run([{...admin,TaskXml:admin.TaskXml.replace('PT3S','PT4S')}],/Task identity/);
+  run([{...plain,LegacyRun:'old'}],/legacy Run/);
+});

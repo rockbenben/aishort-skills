@@ -1,0 +1,116 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import fs from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createHash} from 'node:crypto';
+
+function project(t) {
+  const cwd = fs.mkdtempSync(join(tmpdir(), 'deployment target '));
+  t.after(() => fs.rmSync(cwd, {force:true, recursive:true}));
+  const write = (file, data) => fs.writeFileSync(join(cwd,file), typeof data === 'string' ? data : JSON.stringify(data));
+  function run(args, failure, program = 'node') {
+    const r = spawnSync(program, args, {cwd, encoding:'utf8',timeout:30000});
+    assert.equal(r.status, failure ? 1 : 0, r.error?.message || r.stdout+r.stderr);
+    if (failure) assert.match(r.stderr,failure);
+  }
+  function check(mode, data, failure, ...args) {
+    write('input', data);
+    run([join(import.meta.dirname,'../scripts/check-deployment.mjs'),mode,'input',...args],failure,process.execPath);
+  }
+  return {write,run,check};
+}
+
+test('installer checks expanded Inno configuration and policy overrides', t => {
+  const {check,write} = project(t);
+  const input = [
+    '[Setup]', 'AppId=Stable', 'DefaultDirName={localappdata}\\Programs\\App', 'PrivilegesRequired=lowest',
+    'UninstallDisplayName=App','SetupIconFile=app.ico','UninstallDisplayIcon={app}\\App.exe','ShowLanguageDialog=no',
+    '[Languages]', 'Name: "english"; MessagesFile: "compiler:Default.isl"'
+  ].join('\n');
+  check('installer',input);
+  write('policy.json',{installerLanguage:{innoMessagesFile:'French.isl'}});
+  check('installer',input.replace('Default.isl','French.isl').replace('compiler:','').replace('english','french'),null,'policy.json');
+  for (const [source,reason] of [
+    [input.replace('lowest','admin'),/scope/],
+    [input.replace('ShowLanguageDialog=no','ShowLanguageDialog=yes'),/ShowLanguageDialog/],
+    [input.replace('SetupIconFile','UninstallIconFile'),/SetupIconFile/],
+    [input.replace('UninstallDisplayName','AppName'),/UninstallDisplayName/],
+    [input+'\nName: "extra"',/Languages/],
+    [input+'\n[UninstallDelete]\nType: filesandordirs; Name: "{app}"',/blanket/],
+    [input.replace('[Setup]','[Setup]\nAppId=Other'),/duplicate/],
+  ]) check('installer',source,reason);
+});
+
+test('release metadata, package updates, transitive vulnerability and source failures', t => {
+  const {check} = project(t);
+  const channel = {'latest-sdk':'10.0.400','latest-runtime':'10.0.10','support-phase':'active','eol-date':'2099-01-01'};
+  check('runtime',channel,null,'10.0.400','10.0.10');
+  check('runtime',channel,/SDK/,'10.0.100','10.0.10');
+  check('runtime',channel,/runtime/,'10.0.400','10.0.2');
+  check('runtime',{...channel,'eol-date':'2001-01-01'},/expired/,'10.0.400','10.0.10');
+  const packages = row => ({projects:[{path:'app.csproj',frameworks:[{framework:'net10.0',transitivePackages:[
+    {id:'Sample',resolvedVersion:'1.0.0',...row}
+  ]}]}]});
+  check('packages',packages({}));
+  check('packages',packages({latestVersion:'2.0.0'}),/review/);
+  check('packages',packages({vulnerabilities:[{severity:'High'}]}),/vulnerable/);
+  check('packages',{...packages({}),logs:[{level:'Error'}]},/diagnostics/);
+});
+
+test('startup dispatch, protected data, update cache and package delivery', t => {
+  const {check,write} = project(t);
+  const pending = {kind:'startup',state:'pending',action:'other',mode:'admin',needsRepair:true,dirty:true,
+    delay:3,repairEnabled:false,operations:[],helperCalls:0,writes:0,preferenceBefore:'plain',preferenceAfter:'plain',
+    draftAfter:{mode:'admin',delay:3}};
+  const saved = {...pending,state:'confirmed',action:'save',operations:['Install'],helperCalls:1,outcome:'Applied',
+    confirmed:'admin',confirmedDelay:3,preferenceAfter:'admin'};
+  const repair = {...saved,dirty:false,repairEnabled:true,action:'repair',operations:['Repair']};
+  const uncertain = {...saved,outcome:'Uncertain',preferenceAfter:'plain',retryEnabled:false,restored:false};
+  const file = 'App-v1.10.0-win-arm64.zip';
+  write(file,'sample');
+  const sha256 = createHash('sha256').update('sample').digest('hex');
+  const update = {kind:'update',local:'1.9.9',remote:'1.10.0',arch:'arm64',app:'App',asset:file,prompt:true,sha256};
+  const cache = {kind:'cache',stage:'C:\\tmp',destination:'C:\\cache',events:['download','verified','extracted','executable','marker','commit']};
+  const url = 'https://example.org/setup.exe';
+  const winget = {kind:'winget',url,assetUrl:url,file,sha256,exitCode:0,scope:'user',installedScope:'user',
+    args:['/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-']};
+  const removed = {kind:'uninstall',result:'removed',userFiles:[{before:sha256,after:sha256}],
+    managed:[{path:'app.exe',present:false}],registration:false,foreignBefore:['other'],foreignAfter:['other']};
+  check('trace',[pending,saved,repair,uncertain,update,cache,winget,removed]);
+  for (const [row,why] of [
+    [{...pending,repairEnabled:true},/repair availability/],[{...pending,delay:301},/fields/],
+    [{...pending,writes:1},/startup write/],[{...pending,draftAfter:null},/draft/],
+    [{...saved,operations:['Install','Repair']},/dispatch/],[{...repair,operations:['Install']},/dispatch/],
+    [{...saved,confirmedDelay:5},/readback/],[{...uncertain,retryEnabled:true},/rollback/],
+    [{...update,local:'1.10.0'},/non-newer/],[{...update,arch:'x64'},/wrong update/],
+    [{...update,sha256:'0'.repeat(64)},/SHA256/],[{...cache,events:['executable','hit']},/sequence/],
+    [{...cache,stage:'D:\\tmp'},/volume/],[{...cache,stage:'C:\\temp\\..\\cache'},/volume/],[{...winget,args:[]},/silent/],
+    [{...winget,installedScope:'machine'},/scope/],[{...winget,sha256:'1'.repeat(64)},/SHA256/],
+    [{...removed,foreignAfter:[]},/installation/],[{...removed,registration:true},/registration/],
+    [{...removed,userFiles:[{before:sha256,after:null}]},/user file/],[{},/unknown/],
+  ]) check('trace',[row],why);
+  check('trace',[],/empty/);
+});
+
+test('evaluated SDK, manifest, app icon, MTP and unsafe publishing properties', {skip: process.platform !== 'win32'}, t => {
+  const {write,run} = project(t);
+  const config = {sdk:{version:'10.0.100',rollForward:'latestFeature',allowPrerelease:false},test:{runner:'Microsoft.Testing.Platform'}};
+  write('global.json',config);
+  write('app.manifest',fs.readFileSync(join(import.meta.dirname,'../templates/app.manifest.xml'),'utf8'));
+  write('app.ico','fixture');
+  const args = ['-NoProfile','-File',join(import.meta.dirname,'../scripts/check-build.ps1'),'App.csproj','-Mtp','-Template'];
+  function probe(props, failure) {
+    write('App.csproj','<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><UseWPF>true</UseWPF>'+
+      '<TargetFramework>net10.0-windows</TargetFramework><ApplicationManifest>app.manifest</ApplicationManifest>'+
+      '<ApplicationIcon>app.ico</ApplicationIcon>'+props+'</PropertyGroup></Project>');
+    run(args,failure,'pwsh');
+  }
+  probe('');
+  probe('<PublishTrimmed>true</PublishTrimmed>',/trimming/);
+  probe('<EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>',/Compression/);
+  probe('<PublishSingleFile>true</PublishSingleFile>',/publish properties/);
+  write('global.json',{sdk:config.sdk});
+  probe('',/Testing.Platform/);
+});

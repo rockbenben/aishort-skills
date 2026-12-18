@@ -24,6 +24,12 @@ test('WPF checks the supplied workflow and the default project path outside the 
   check('jobs: [', 2, /ci.yml/);
   check('jobs: {}', 1, /test:/);
   for (const [from, to, issue] of [
+    ['contents: read', 'contents: write', /read-only/],
+    ['global-json-file: global.json', 'dotnet-version: 11.x', /global.json/],
+    ['$v = $env:TAG.Substring(1)', '$v = "old"', /publish: inject/],
+    ['/DAppVersion=$appVersion', '/DAppVersion=1.0.0', /installer: inject/],
+    ['if ($test.ExitCode)', 'if ($false)', /propagate failure/],
+    ['$checksums -cnotcontains', '$checksums -contains', /hash both/],
     ['--minimum-expected-tests 1', '--minimum-expected-tests 0', /minimum-expected-tests/],
     ['run: dotnet test', 'continue-on-error: true\n        run: dotnet test', /continue-on-error/],
     ['./tools/test-release-smoke.ps1 -Executable', '# ./tools/test-release-smoke.ps1 -Executable', /test: smoke/],

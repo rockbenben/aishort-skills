@@ -8,18 +8,82 @@ import test from 'node:test';
 const icon = {kind: 'icon', id: '刷新', name: '刷新', hover: '刷新列表', focus: '刷新列表', overTooltip: true, afterEscape: false};
 const command = {kind: 'command', id: 'delete', menu: false, button: false, shortcut: false};
 
-function run(t, data, status) {
+function run(t, data, status, ...args) {
   const dir = mkdtempSync(join(tmpdir(), 'control observations '));
   t.after(() => rmSync(dir, {recursive: true, force: true}));
   const file = join(dir, 'controls.json');
   writeFileSync(file, '\uFEFF' + JSON.stringify(data));
-  const result = spawnSync(process.execPath, [join(import.meta.dirname, '../check-controls.mjs'), file], {encoding: 'utf8'});
+  const result = spawnSync(process.execPath, [join(import.meta.dirname, '../check-controls.mjs'), file, ...args], {encoding: 'utf8'});
   assert.equal(result.status, status, result.error?.message || result.stderr);
   return result.stderr;
 }
 
 test('desktop controls accept named icons and consistently enabled or disabled commands', t => {
   run(t, [icon, command, {...command, id: 'save', menu: true, button: true, shortcut: true}], 0);
+  run(t, [icon, command], 0, '--require', 'icon,command');
+  assert.match(run(t, [icon], 2, '--require', 'command'), /missing required/);
+  assert.match(run(t, [icon], 2, '--require', 'bogus'), /unknown required/);
+});
+
+const observations = JSON.parse(readFileSync(join(import.meta.dirname, '../references/observations.json'), 'utf8'));
+test('every extended observation rejects each mutated field and identifies the failing sample', t => {
+  run(t, observations, 0, '--require', observations.map(s => s.kind).join(','));
+  const mutations = {
+    retryTrace: {checkedAt:null, retriedAt:2, outcome:'unknown', retryKey:'changed'},
+    keyboard: {opened:'', arrowFocus:'item1', enterTarget:'item1', composingCalls:1, afterEscape:''},
+    status: {atOpen:{count:4}, inWindow:{count:3}, afterRefresh:'button', after:[0,0,10,20]},
+    fallbackFocus: {focus:'row1'},
+    motion: {reduced:250},
+    review: {"host":"","steps":[],"screenshots":["shot"]},
+    repository: {"name":"","icon":"","href":"https://github.com/org/other"},
+    path: {"visible":"a…","expanded":"","copied":"a.txt"},
+    card: {"childCalls":2,"parentCalls":1},
+    theme: {"menu":{"fg":"#000"},"controls":{"other":1},"dialog":{"fg":"#888"},"focused":"blue"},
+    scroll: {"after":[0,0,18,20],"wheel":0,"touch":0,"keyboard":0},
+    chrome: {"interactive":"drag","controlMove":12,"blankMove":0,"actions":0},
+    navigation: {"collapsedPage":"","name":"","returnedFilter":"","returnedAnchor":"","returnedFocus":""},
+    tray: {"restored":"w2","visible":false,"minimized":true,"residentTasksAfterExit":1},
+    activation: {"mouse":["b"],"keyboard":["a"],"assistive":["b"],"enabled":true,"after":true},
+    shortcut: {"calls":1,"bound":"Ctrl+C","menu":"","conflict":""},
+    validation: {"labels":["name"],"focus":"name","after":{"age":""},"commits":1},
+    number: {"inputUnit":"ft","value":1.1,"saved":0.2},
+    draft: {"initial":{"a":0},"returned":{"a":1},"validated":["c"],"writes":1},
+    conflict: {"written":["a","b"]},
+    systemToggle: {"readback":false,"readAt":3,"successAt":0},
+    list: {"restored":["b"],"newFocus":"b","newAnchor":"a","syncReads":1},
+    request: {"next":1,"cancelled":["other"],"oldImage":"old","oldError":"old"},
+    highlight: {"rendered":"ab","match":[0,1],"marked":"aX","insertedElements":1,"current":""},
+    cancelDrag: {"after":["b","a"],"writes":1},
+    emptyState: {"visible":"empty","actions":[]},
+    progress: {"total":null,"percent":90},
+    batch: {"displayed":{"a":"failed"},"retried":["a","c"],"reconcile":[]},
+    dialog: {"focus":"delete","fromLast":"x","fromFirst":"x","afterEscape":[],"bounds":[0,0,120,120],"action":[0,0,90,90]},
+    transition: {"afterReverse":[1],"final":"open","focusAfter":"old"},
+  };
+  const cases = observations.flatMap(s => Object.entries(mutations[s.kind]).map(([field, value]) =>
+    ({...s, id: s.id + '.' + field, [field]: value})));
+  const stderr = run(t, cases, 1);
+  for (const [i, record] of cases.entries()) assert.ok(stderr.includes('[' + i + '] ' + record.id + ' '), record.id);
+});
+
+test('alternate outcomes and incomplete inputs', t => {
+  const sample = (kind, fields) => ({...observations.find(s => s.kind === kind), ...fields});
+  run(t, [
+    sample('shortcut', {result:'clear', bound:'', menu:''}),
+    sample('shortcut', {result:'success', bound:'Ctrl+C', menu:'Ctrl+C'}),
+    sample('activation', {current:['a'], mouse:['a'], keyboard:['a'], assistive:['a'], enabled:true, after:true}),
+    sample('activation', {current:['a'], permitted:false}),
+    sample('chrome', {host:'wpf', surface:'nonclient', interactive:'client'}),
+    sample('emptyState', {librarySize:0, visible:'empty', actions:['firstStep']}),
+    sample('emptyState', {error:'offline', visible:'failed', actions:['retry']}),
+    sample('progress', {percent:null, total:null}),
+    sample('number', {value:0.35, saved:null}),
+    sample('conflict', {resolved:['a'], written:['a']}),
+  ], 0);
+  for (const row of observations) {
+    const field = Object.keys(row)[2];
+    run(t, [{...row, [field]:undefined}], 2);
+  }
 });
 
 test('desktop controls report each failing interaction with the control id', t => {

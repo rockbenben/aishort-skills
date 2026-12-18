@@ -4,6 +4,8 @@
 
 ## desktop-controls.json
 
+其他场景和采集约定见[规则清单](coverage.md)及[扩展样例](observations.json)。可把多种场景合并在一个数组里。
+
 每条记录用 `kind` 指定规则，用 `id` 标明控件及场景。错误用从 0 开始的数组下标和 `id` 定位。
 
 ```json

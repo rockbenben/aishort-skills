@@ -4,7 +4,7 @@ description: >-
   Design, implement or review desktop UI for Electron, Tauri and WPF.
   适用于窗口布局、主题与控件、键盘交互、截图评审和实机界面验收。
 metadata:
-  version: "0.1.64"
+  version: "0.1.65"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-style
     files:
@@ -12,6 +12,8 @@ metadata:
       - check-controls.mjs
       - tests/**
       - references/checks.md
+      - references/coverage.md
+      - references/observations.json
       - references/appearance.md
       - references/shell.md
       - references/commands.md
@@ -51,4 +53,4 @@ node "{SKILL_DIR}/contrast.mjs" --file contrast.json
 node --test "{SKILL_DIR}/tests/*.test.mjs"
 ```
 
-前两条检查目标项目提供的数据。退出 0 表示所提供的记录通过，1 表示违反规则，2 表示输入无效。第三条只回归检查器本身。CI 中只接入适用的命令，保留其退出码。
+前两条检查目标项目提供的数据。退出 0 表示所提供的记录通过，1 表示违反规则，2 表示输入无效或缺少必测类型。第三条只回归检查器本身。CI 中按[规则清单与人工判断](references/coverage.md)选择适用场景，例如给第一条追加 `--require command,activation`，防止应测类型缺失。

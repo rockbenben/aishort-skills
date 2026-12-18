@@ -1,0 +1,178 @@
+import {readFileSync, statSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {basename, win32} from 'node:path';
+import {isDeepStrictEqual as same} from 'node:util';
+
+const read = file => readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
+const json = file => JSON.parse(read(file));
+const text = s => typeof s === 'string' && s.trim().length > 0;
+const digest = file => createHash('sha256').update(readFileSync(file)).digest('hex');
+const hash = value => typeof value === 'string' && /^[a-f\d]{64}$/i.test(value);
+const count = n => Number.isSafeInteger(n) && n >= 0;
+const list = a => Array.isArray(a) && a.length > 0;
+const stable = v => typeof v === 'string' && /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(v);
+
+function require(ok, message) {
+  if (!ok) throw Error(message);
+}
+
+function installer(file, policy) {
+  const language = policy ? json(policy).installerLanguage?.innoMessagesFile : 'compiler:Default.isl';
+  require(text(language), 'missing installerLanguage.innoMessagesFile');
+  let section = '';
+  const setup = new Map(), languages = [];
+  for (const raw of read(file).split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith(';')) continue;
+    require(!line.startsWith('#'), 'use an expanded Inno script');
+    if (/^\[.+\]$/.test(line)) section = line.toLowerCase();
+    else if (section === '[languages]') languages.push(line);
+    else if (section === '[setup]') {
+      const match = line.match(/^([^=]+)=(.*)$/);
+      require(match && !line.includes('{#'), 'expand [Setup] first');
+      const key = match[1].trim().toLowerCase();
+      require(!setup.has(key), 'duplicate [Setup] ' + key);
+      setup.set(key, match[2].trim());
+    } else if (section === '[uninstalldelete]') {
+      require(!/\bName:\s*"?\{app\}(?:\\\*)?"?(?:\s*;|$)/i.test(line), 'blanket uninstall deletion');
+    }
+  }
+  for (const field of ['AppId','UninstallDisplayName','SetupIconFile','UninstallDisplayIcon','DefaultDirName'])
+    require(text(setup.get(field.toLowerCase())), 'missing ' + field);
+  require(!setup.has('uninstalliconfile'), 'obsolete UninstallIconFile');
+  const scope = setup.get('privilegesrequired')?.toLowerCase();
+  require(['lowest','admin'].includes(scope), 'declare PrivilegesRequired');
+  const dir = setup.get('defaultdirname');
+  require(!(scope === 'lowest' && /^\{(?:commonpf|pf)(?:32|64)?\}/i.test(dir)) &&
+    !(scope === 'admin' && /^\{(?:localappdata|userappdata)\}/i.test(dir)), 'scope conflicts with DefaultDirName');
+  require(/^(no|false|0)$/i.test(setup.get('showlanguagedialog')), 'disable ShowLanguageDialog');
+  const entry = languages[0] ?? '';
+  const message = entry.match(/(?:^|;)\s*MessagesFile:\s*"?([^";]+)"?\s*(?:;|$)/i)?.[1]?.trim();
+  require(languages.length === 1 && /(?:^|;)\s*Name:\s*"?[\w-]+"?\s*(?:;|$)/i.test(entry) &&
+    message?.toLowerCase() === language.toLowerCase(), 'expected one [Languages] entry matching MessagesFile');
+}
+
+function packages(file) {
+  const data = json(file);
+  require(list(data.projects), 'missing projects');
+  for (const project of data.projects) {
+    require(text(project.path) && list(project.frameworks), 'missing project path or frameworks');
+    for (const framework of project.frameworks) {
+      require(text(framework.framework), 'missing framework');
+      for (const pkg of [...(framework.topLevelPackages ?? []), ...(framework.transitivePackages ?? [])]) {
+        require(text(pkg.id) && text(pkg.resolvedVersion), 'invalid package row');
+        require(!pkg.vulnerabilities?.length, pkg.id + ' vulnerable ' + pkg.resolvedVersion);
+        require(!pkg.latestVersion || pkg.latestVersion === pkg.resolvedVersion,
+          pkg.id + ' review ' + pkg.resolvedVersion + ' -> ' + pkg.latestVersion);
+      }
+    }
+  }
+  require(!data.logs?.length, 'review package source diagnostics');
+}
+
+function runtime(file, sdk, patch, date) {
+  const data = json(file);
+  require(/^10\.0\.\d{3,}$/.test(sdk) && sdk === data['latest-sdk'], 'SDK differs from 10.0 channel');
+  require(/^10\.0\.\d+$/.test(patch) && patch === data['latest-runtime'], 'runtime differs from 10.0 channel');
+  const limit = data['eol-date'];
+  require(['active','maintenance'].includes(data['support-phase']) && /^\d{4}-\d\d-\d\d$/.test(limit) &&
+    new Date(limit).toISOString().slice(0,10) === limit && date <= limit, 'unsupported channel or expired release');
+}
+
+function startup(s) {
+  const modes = new Map([['plain','Plain'], ['admin','Install'], ['off','Uninstall']]);
+  require(['pending','unknown','failed','confirmed','writing','uncertain'].includes(s.state) &&
+    ['edit','save','repair','other','data'].includes(s.action) && modes.has(s.mode) &&
+    typeof s.needsRepair === 'boolean' && typeof s.dirty === 'boolean' &&
+    count(s.delay) && s.delay <= 300 && count(s.helperCalls) && Array.isArray(s.operations), 'startup fields');
+  const ready = s.state === 'confirmed';
+  const repair = ready && !s.dirty && s.needsRepair && s.mode !== 'off';
+  require(s.repairEnabled === repair, 'repair availability');
+  const write = ready && s.dirty && s.action === 'save';
+  const operation = write ? modes.get(s.mode) : repair && s.action === 'repair' ?
+    (s.mode === 'plain' ? 'Plain' : 'Repair') : null;
+  require(same(s.operations, operation ? [operation] : []) && s.helperCalls <= Number(!!operation), 'startup dispatch');
+  if (!operation) {
+    require(s.writes === 0 && text(s.preferenceBefore) && s.preferenceBefore === s.preferenceAfter, 'unexpected startup write');
+    if (s.dirty) require(s.draftAfter?.mode === s.mode && s.draftAfter.delay === s.delay, 'lost draft');
+  } else {
+    require(['Applied','Unchanged','Cancelled','Failed','Uncertain'].includes(s.outcome), 'missing startup outcome');
+    if (['Applied','Unchanged'].includes(s.outcome)) {
+      require(s.confirmed === s.mode && s.preferenceAfter === s.mode &&
+        (s.mode !== 'admin' || s.confirmedDelay === s.delay), 'readback disagrees with preference');
+    } else {
+      require(text(s.preferenceBefore) && s.preferenceAfter === s.preferenceBefore, 'saved failed change');
+      if (s.outcome === 'Uncertain') require(s.retryEnabled === false && s.restored === false, 'unconfirmed rollback');
+    }
+  }
+}
+
+function update(s) {
+  require(stable(s.local) && stable(s.remote) && ['x64','arm64'].includes(s.arch), 'versions and architecture');
+  const parts = s.local.split('.'), latest = s.remote.split('.');
+  const index = parts.findIndex((part,i) => part !== latest[i]);
+  const newer = index !== -1 && BigInt(latest[index]) > BigInt(parts[index]);
+  require(typeof s.prompt === 'boolean' && (!s.prompt || newer), 'prompt for non-newer version');
+  if (s.asset !== undefined) {
+    require(newer && text(s.app) && basename(s.asset) === s.app + '-v' + s.remote + '-win-' + s.arch + '.zip',
+      'wrong update asset');
+    require(hash(s.sha256) && digest(s.asset) === s.sha256.toLowerCase(), 'archive SHA256 mismatch');
+  }
+}
+
+function cache(s) {
+  require(list(s.events) && s.events.every(text), 'cache events');
+  const paths = s.events.join(' ');
+  require([
+    'download verified extracted executable marker commit',
+    'marker verified executable hit',
+    'download rejected cleanup',
+    'download verified extractionFailed cleanup',
+    'download verified extracted executable marker commitFailed restored cleanup'
+  ].includes(paths), 'cache sequence');
+  if (!s.events.includes('hit')) {
+    require(text(s.stage) && text(s.destination) && /^[a-z]:\\/i.test(s.stage) &&
+      s.stage.slice(0,3).toLowerCase() === s.destination.slice(0,3).toLowerCase() &&
+      win32.resolve(s.stage).toLowerCase() !== win32.resolve(s.destination).toLowerCase(), 'distinct same-volume staging');
+  }
+}
+
+function uninstall(s) {
+  require(['cancel','removed','cleanupFailed'].includes(s.result) && list(s.userFiles) && list(s.managed), 'uninstall fields');
+  for (const file of s.userFiles)
+    require(hash(file.before) && file.before === file.after, 'user file changed');
+  require(s.managed.every(row => text(row.path) && row.present === (s.result !== 'removed')), 'managed file state');
+  require(Array.isArray(s.foreignBefore) && same(s.foreignBefore, s.foreignAfter), 'other installation changed');
+  if (s.result === 'cancel') require(s.cleanupCalls === 0, 'cleanup before confirmation');
+  if (s.result === 'removed') require(s.registration === false, 'uninstall registration remains');
+}
+
+function winget(s) {
+  require(/^https:\/\//i.test(s.url) && URL.canParse(s.url) && s.url === s.assetUrl &&
+    hash(s.sha256) && digest(s.file) === s.sha256.toLowerCase(), 'winget URL or SHA256 mismatch');
+  require(['user','machine'].includes(s.scope) && s.scope === s.installedScope && s.exitCode === 0, 'installer scope or exit code');
+  require(Array.isArray(s.args) && ['/verysilent','/suppressmsgboxes','/norestart','/sp-'].every(arg =>
+    s.args.some(a => a.toLowerCase() === arg)), 'silent installer flags');
+}
+
+const checks = new Map(Object.entries({startup,update,cache,uninstall,winget}));
+try {
+  const [mode, file, ...args] = process.argv.slice(2);
+  if (mode === 'installer' && args.length <= 1) installer(file, args[0]);
+  else if (mode === 'packages' && !args.length) packages(file);
+  else if (mode === 'runtime' && args.length === 2) runtime(file, ...args, new Date().toISOString().slice(0,10));
+  else if (mode === 'trace' && !args.length) {
+    const rows = json(file);
+    require(list(rows), 'empty trace');
+    for (const [index,row] of rows.entries()) {
+      try {
+        require(checks.has(row?.kind), 'unknown kind');
+        checks.get(row.kind)(row);
+      } catch (error) { throw Error('[' + index + '] ' + row?.kind + ': ' + error.message); }
+    }
+  } else throw Error('Usage: check-deployment.mjs installer file.iss [policy.json] | packages report.json | runtime releases.json sdk patch | trace observations.json');
+  console.log(mode + ' OK: ' + file);
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}

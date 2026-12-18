@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {spawnSync} from 'node:child_process';
+
+test('target observations check every documented scenario and reject drift', t => {
+  const cwd = fs.mkdtempSync(join(tmpdir(), 'target evidence '));
+  t.after(() => fs.rmSync(cwd, {force:true, recursive:true}));
+  const write = (file, value) => fs.writeFileSync(join(cwd,file), typeof value === 'string' ? value : JSON.stringify(value));
+  const run = (data, status, ...args) => {
+    write('results.json',data);
+    const result = spawnSync(process.execPath,[join(import.meta.dirname,'../scripts/check-evidence.mjs'),'results.json',...args],{cwd,encoding:'utf8'});
+    assert.equal(result.status,status,result.stderr);
+    return result.stderr;
+  };
+  const rows = JSON.parse(fs.readFileSync(join(import.meta.dirname,'../templates/evidence.example.json'),'utf8'));
+  const config = {version:'../package.json', identifier:'app', app:{security:{csp:"default-src 'self'"}},
+    plugins:{updater:{pubkey:'key',endpoints:['https://example.org/feed']}},
+    bundle:{createUpdaterArtifacts:true, windows:{webviewInstallMode:{type:'offlineInstaller'}}}};
+  write('tauri.conf.json',config);
+  const reader = {windows:['main'],permissions:[{identifier:'fs:allow-read-file',allow:[{path:'$APPDATA/data/*'}]}]};
+  write('reader.json',reader);
+  write('previous.json',config);
+  write('app-update.yml','provider: github');
+  write('app.bin','abc');
+  write('copy.bin','abc');
+  fs.mkdirSync(join(cwd,'.github/scripts'),{recursive:true});
+  for (const script of ['release-version','release-state','release-assets']) write('.github/scripts/'+script+'.mjs','throw Error("must not execute")');
+  fs.copyFileSync(join(import.meta.dirname,'../references/version-targets.json'),join(cwd,'.github/desktop-version-targets.json'));
+  for (const dir of ['profile','test/data','test/backup']) fs.mkdirSync(join(cwd,dir),{recursive:true});
+  run(rows,0);
+  run(rows,0,'--require','electron,package');
+  assert.match(run([rows[0]],1,'--require','electron,package'), /Missing required evidence: package/);
+  run(rows,2,'--require','unknown');
+  for (const invalid of [[],[null],[{kind:'unknown',id:'s'}],{},'bad']) run(invalid,2);
+  const sample = kind => rows.find(r => r.kind === kind);
+  const changes = {
+    storage:{plaintextWrites:1}, capability:{window:'settings'}, noUpdate:{feedback:'error'},
+    handoff:{pendingEdits:1}, lock:{write:3},
+    template:{stack:'electron'},version:{target:'46.0.0'},plugin:{rust:'2.11.0'},telemetry:{firstSend:1},
+    testRun:{queued:5},channel:{opened:'other'},winget:{submitters:['central','app']},delivery:{feed:'2'},
+    electron:{preferences:{...rows[0].preferences,sandbox:false}}, permission:{check:'media'},
+    external:{opened:'https://example.org.evil/'}, ipc:{command:'exec'}, tauri:{mode:'manual'}, appUpdate:{channel:'beta'},
+    rust:{toolchain:'1.90.0'}, native:{loadedArch:'x64'}, login:{tray:false}, identity:{after:'other'},
+    isolated:{data:'test/../profile'}, invalidProfile:{writes:1}, parallel:{installedPort:3001},
+    window:{restored:[0,0,100,100]}, titlebar:{dragClicks:1}, lifecycle:{callbacksAfterClose:1},
+    protected:{snapshots:['b'.repeat(64)]}, settings:{reopened:{a:'',b:'k',c:3}}, migration:{retried:27},
+    cleanup:{remaining:16}, package:{sha256:'f'.repeat(64)}, upgrade:{running:'1'},
+    updateFailure:{feedback:'current'}, webdav:{headers:{}}, sync:{events:['unknownWrite','write']},
+    performance:{after:{...sample('performance').after,power:'battery'}}
+  };
+  const broken = rows.map(r => ({...r,...changes[r.kind]}));
+  const errors = run(broken,1);
+  for (const row of rows) assert.ok(errors.includes(JSON.stringify(row.id) + ':'),row.kind);
+  const bad = (kind, extra) => run([{...sample(kind),...extra}],1);
+  bad('performance',{after:{...sample('performance').after,count:3}});
+  bad('sync',{events:['decryptFailed','304-fast']});
+  bad('sync',{retries:4});
+  bad('plugin',{name:'updater',js:'2.12.1',rust:'2.12.0'});
+  bad('version',{installed:'44.0.0'});
+  bad('storage',{syncCalls:1});
+  bad('lock',{competingWritesAccepted:1});
+  bad('handoff',{installed:'portable',asset:'portable'});
+  bad('handoff',{installAt:1});
+  bad('handoff',{platform:'linux'});
+  for (const override of [{webviews:{}},{remote:{}},{local:false}]) {
+    write('reader.json',{...reader,...override});
+    bad('capability',{});
+  }
+  write('reader.json',{...reader,windows:['main','*']});
+  bad('capability',{});
+  write('reader.json',{...reader,permissions:[{identifier:'fs:allow-read-file',allow:[{path:'*'}]}]});
+  bad('capability',{});
+  write('copy.bin','abc1');
+  bad('delivery',{});
+  bad('webdav',{mode:'update',etag:'W/"abc"',headers:{'if-match':'W/"abc"'}});
+  bad('webdav',{mode:'update',etag:'"abc"',headers:{'If-Match':'"abc"','if-match':'"abc"'}});
+  bad('cleanup',{entries:[{state:'paste',bytes:7,exists:false}]});
+  write('app-update.yml','provider: github\ntoken: private-test');
+  assert.doesNotMatch(bad('appUpdate',{}),/private-test/);
+  for (const [field, value, reason] of [
+    ['identifier','different',/identifier/], ['app',{},/CSP/], ['version','1.0.0',/version/],
+    ['bundle',{...config.bundle,createUpdaterArtifacts:false},/createUpdater/],
+    ['plugins',{updater:{...config.plugins.updater,pubkey:'new'}},/trust/],
+    ['plugins',{updater:{...config.plugins.updater,endpoints:['http://example.org']}},/endpoints/],
+  ]) {
+    write('tauri.conf.json',{...config,[field]:value});
+    assert.match(bad('tauri',{}),reason);
+  }
+  write('tauri.conf.json',{...config,bundle:{...config.bundle,createUpdaterArtifacts:'v1Compatible'}});
+  run([{...sample('tauri'),mode:'v1Compatible'}],0);
+});

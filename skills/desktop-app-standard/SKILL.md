@@ -5,7 +5,7 @@ description: >-
   用于桌面整体验收（含 WPF）和 .NET SDK／TFM 静态审计。
 
 metadata:
-  version: "0.9.75"
+  version: "0.9.76"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"
@@ -14,6 +14,9 @@ metadata:
     files:
       - scripts/audit.mjs
       - scripts/check-workflow.mjs
+      - scripts/check-evidence.mjs
+      - references/coverage.md
+      - templates/evidence.example.json
       - tests/**
       - scripts/core.mjs
       - scripts/app-context.mjs
@@ -76,6 +79,8 @@ Node.js 22+ 运行 `node "{SKILL_DIR}/scripts/audit.mjs" "<repo>"`，替换为�
 - 退出 0 仍需审阅。退出 2 表示不完整，检查 warnings、errors、scan.skipped；其他非零按错误处理。核对[审阅范围与基线](references/report-and-baseline.md#基线策略)，保留旧基线，未覆盖的发现不能算已解决。
 
 ## 桌面整体验收
+
+从应用根运行 `node "{SKILL_DIR}/scripts/check-evidence.mjs" evidence.json`。按[规则覆盖与人工复核](references/coverage.md)选择实际配置、产物及实测记录。只检查提交的场景。
 
 按[跨框架验收](references/desktop-acceptance.md)逐应用核对兼容更新并复验。界面取样遵循[桌面验收](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-style/SKILL.md#验收与交付)，共用证据。
 

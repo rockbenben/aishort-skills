@@ -43,8 +43,18 @@ function checkSecrets(job, env, required = false) {
   }
 }
 checkSecrets('workflow', workflow.env);
+const events = typeof workflow.on === 'string' ? [workflow.on] : Array.isArray(workflow.on) ? workflow.on : Object.keys(workflow.on ?? {});
+const pr = events.some(name => name === 'pull_request' || name === 'pull_request_target');
+function checkPr(id, job) {
+  const permissions = job.permissions ?? workflow.permissions;
+  if (!permissions || permissions === 'write-all' || Object.values(permissions).includes('write'))
+    fail(id, 'PR requires explicit read-only permissions');
+  if (job.secrets || /\bsecrets(?:\.|\[)/i.test(JSON.stringify([workflow.env, job])))
+    fail(id, 'do not pass secrets into PR checks');
+}
 let setup = false, tauri = false;
 for (const [id, job] of Object.entries(workflow.jobs)) {
+  if (pr && job) checkPr(id, job);
   if (job?.uses) {
     checkSecrets(id, job.secrets);
     continue;
@@ -54,6 +64,8 @@ for (const [id, job] of Object.entries(workflow.jobs)) {
   for (const [i, step] of job.steps.entries()) {
     const label = id + ' step ' + (i + 1);
     checkSecrets(label, step.env);
+    if (typeof step.run === 'string' && /\baudit\.mjs\b[^\n]*\|\|\s*(true|:|exit\s+0)\b/.test(step.run))
+      fail(label, 'preserve audit exit status');
     if (/^actions\/setup-node@/i.test(step.uses)) {
       setup = true;
       if (step.if !== undefined || step['continue-on-error']) fail(label, 'require setup-node');
@@ -85,6 +97,16 @@ function checkRelease(isTauri) {
       tag['continue-on-error'] || !/\bexit 1\s*$/.test(tag.run) ||
       !validate.steps.some(guard)) fail('validate', 'require a tag and release guard');
   const stack = isTauri ? 'tauri' : 'electron';
+  if (workflow.concurrency?.group !== 'release-${{ github.ref_name }}' || workflow.concurrency['cancel-in-progress'] !== false)
+    fail('release', 'serialize runs by tag without cancellation');
+  const version = validate.steps.find(step => step.id === 'version');
+  if (!required(version) || version.run?.trim() !== 'node .github/scripts/release-version.mjs resolve ' + stack ||
+      validate.outputs?.commit !== '${{ steps.version.outputs.commit }}' || validate.outputs?.version !== '${{ steps.version.outputs.version }}')
+    fail('validate', 'resolve tag version and publish commit outputs');
+  if (publisher.env?.SOURCE_COMMIT !== '${{ needs.validate.outputs.commit }}')
+    fail('release', 'publish the validated commit');
+  if (!validate.steps.some(step => required(step) && /(?:^|&&\s*|\n\s*)(?:npm|yarn|pnpm|bun) (?:run )?test(?:\s|$)/.test(step.run)))
+    fail('validate', 'require project tests');
   for (const job of [validate, build]) {
     const apply = job.steps.findIndex(step => required(step) && step.run?.trim() === 'node .github/scripts/release-version.mjs apply ' + stack);
     const expected = job === validate ? '${{ steps.version.outputs.version }}' : '${{ needs.validate.outputs.version }}';
@@ -108,12 +130,17 @@ function checkRelease(isTauri) {
   if (!required(draft) || !draft.uses?.startsWith(action) || !guard(steps[index - 1]) || draft.with?.[isTauri ? 'releaseDraft' : 'draft'] !== true)
     fail('release', 'guard before creating a draft');
   if (isTauri) {
+    if (build.strategy?.['max-parallel'] !== 1 || draft?.with?.uploadUpdaterJson !== true)
+      fail('build', 'serialize shared updater feed writes');
     if (build.outputs?.release_id !== '${{ steps.tauri.outputs.releaseId }}' ||
         publisher.env?.RELEASE_ID !== '${{ needs.build.outputs.release_id }}' ||
         !publisher.steps.some(step => required(step) && /^\s*node \.github\/scripts\/release-assets\.mjs verify-draft\s*$/m.test(step.run)))
       fail('verify', 'verify assets for the build draft ID');
-  } else if (steps[index + 1]?.env?.RELEASE_ID !== '${{ steps.stage.outputs.id }}') {
-    fail('publish', 'use the staged draft ID');
+  } else {
+    if (steps[index + 1]?.env?.RELEASE_ID !== '${{ steps.stage.outputs.id }}' || draft?.with?.fail_on_unmatched_files !== true)
+      fail('publish', 'require matching files and use the staged draft ID');
+    if (!build.steps.some(step => required(step) && /\belectron-builder\s+[^\n]*--publish(?:=|\s+)never(?:\s|$)/.test(step.run)))
+      fail('build', 'disable electron-builder publication');
   }
   const publish = publisher.steps.at(-1);
   if (!required(publish) || publish.run?.trim() !== 'node .github/scripts/release-state.mjs publish dist')
