@@ -5,7 +5,7 @@ description: >-
   用于 WPF 原生实现与排障，包括窗口生命周期、多屏 DPI、热键录制与选择、可选键盘钩子、登录自启、NuGet 和 .NET 10 LTS 发布。
 
 metadata:
-  version: "1.3.90"
+  version: "1.3.91"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
@@ -78,7 +78,7 @@ metadata:
 
 - 将[启动分流片段](templates/SmokeStartup.cs)合入 App 类，按[烟测入口](references/dev-switches.md#--smokeci-里防-xaml-错误带到发版)接入布局和结果断言。烟测在常规单实例锁、用户配置及系统注册前分流。托盘、热键和重复启动共用唤回逻辑。关闭后重建，隐藏可复用，最小化先还原。
 - 合并 [DPI 清单](templates/app.manifest.xml)，用 [WindowBounds](templates/WindowBounds.cs) 保存普通边界及最大化状态，[DialogWorkArea](templates/DialogWorkArea.cs) 限制对话框。动态主题用语义资源，长文本留出操作空间。
-- 按[热键录制与选择](references/hotkeys.md)接入 [HotkeyCapture](templates/HotkeyCapture.cs) 和[选择窗口](templates/HotkeyPickerWindow.xaml)，按执行端能力启用前缀与左右修饰键，录制期间暂停已有绑定。需要抑制锁定键时可选用[前台录制钩子](references/hotkeys.md#可选系统键盘钩子)。按扩展名取图标时在后台 Shell 线程用 [ShellFileTypeIcons](templates/ShellFileTypeIcons.cs)。
+- 按[热键录制与选择](references/hotkeys.md)接入 [HotkeyCapture](templates/HotkeyCapture.cs) 和[选择窗口](templates/HotkeyPickerWindow.xaml)，按执行端能力启用前缀与左右修饰键，录制期间暂停已有绑定。需要抑制锁定键时可选用[前台录制钩子](references/hotkeys.md#可选系统键盘钩子)，按[独立桌面测试](references/hotkeys.md#独立桌面测试)验证安装与释放。按扩展名取图标时在后台 Shell 线程用 [ShellFileTypeIcons](templates/ShellFileTypeIcons.cs)。
 - [配置保护](references/data-settings.md#配置损坏后自动保存把原文件覆盖成默认配置)区分缺失、损坏与不支持的版本。设置页分别维护草稿、已保存偏好和系统回读值。
 
 ### 安装与分发
