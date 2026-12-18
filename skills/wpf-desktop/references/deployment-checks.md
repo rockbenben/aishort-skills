@@ -5,7 +5,8 @@
 ## 文件与系统导出
 
 ```powershell
-pwsh -NoProfile -File "{SKILL_DIR}/scripts/check-build.ps1" src/App/App.csproj -Profiles -Template -Mtp
+pwsh -NoProfile -File "{SKILL_DIR}/scripts/check-build.ps1" src/App/App.csproj
+pwsh -NoProfile -File "{SKILL_DIR}/scripts/check-manifest.ps1" src/App/app.manifest
 node "{SKILL_DIR}/scripts/check-project.mjs" .github/workflows/ci.yml
 node "{SKILL_DIR}/scripts/check-deployment.mjs" installer expanded.iss .desktop-policy.json
 node "{SKILL_DIR}/scripts/check-deployment.mjs" packages vulnerable.json
@@ -15,7 +16,10 @@ pwsh -NoProfile -File "{SKILL_DIR}/scripts/check-startup.ps1" -Report readback.j
 node "{SKILL_DIR}/scripts/check-deployment.mjs" trace observations.json
 ```
 
-- `-Template` 适用于普通用户模板，检查构建作用域的 global.json、实际图标路径、清单、发布属性隔离及指定 profile 的单文件配置。`-Mtp` 仅用于 MTP 项目。只在受信项目上执行 MSBuild。独立的 `check-manifest.ps1` 可检查普通用户清单。
+- `check-build.ps1` 用当前 SDK 和 MSBuild 求值检查 .NET 10、UseWPF 和 Windows 目标。它加载项目与导入文件，仅在受信任项目的构建目录运行，不执行发布。采用模板的四个发布配置时加 `-Profiles`，检查 RID、自包含模式和输出目录冲突。
+- `-Template` 适用于普通用户模板，检查构建作用域的 global.json、实际图标路径、清单、发布属性隔离及指定 profile 的单文件配置。`-Mtp` 仅用于 MTP 项目。
+- `check-manifest.ps1` 用 PowerShell 7 检查普通用户清单中的 asInvoker、uiAccess=false 和优先 PerMonitorV2。实际嵌入内容和窗口 DPI 仍需在目标机验证。
+- `check-project.mjs` 接受工作流文件或包含 `.github/workflows/ci.yml` 的仓库目录。它按[发布模板](../templates/ci.yml)检查测试与烟测、签名顺序、同一提交和构件、ARM64 验证及草稿发布。可替换应用名和路径，保留 job 和步骤 ID、脚本名与命令格式。自建工作流、精简架构或其他签名方案按[发布约定](github-actions.md)另验。
 - `installer` 读取 ISPP 展开后的 UTF-8 Inno 脚本。按 [Inno 约定](project-setup.md)检查。省略策略路径时采用 compiler:Default.isl。
 - `packages` 输入 `dotnet list <项目> package --vulnerable --include-transitive --format json` 和 `--outdated --format json` 各自的原始 JSON。存在更新、漏洞或源诊断即停止供复核。应先确认两次 CLI 成功，未还原、包源不可用均不能报告为已更新。`runtime` 传入微软 .NET 10 通道 releases.json、实际构建 SDK、自包含产物运行时版本，示例数字均需替换。按执行日 UTC 比较最新补丁和支持期。
 - `check-startup.ps1` 在临时目录用 .NET 10 还原 TaskScheduler、调用 [模板](../templates/ElevatedStartup.cs)比较目标应用回读。不会注册任务或执行目标 EXE。以当前 Windows 上存在的绝对路径为准，域账户须可解析。下列字段区分大小写，必须明确报告缺失项为 null。查询失败不得填为不存在。仅适用于模板身份与任务命名。

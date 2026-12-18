@@ -22,6 +22,19 @@ node "{SKILL_DIR}/scripts/check-observations.mjs" run.json --require smoke,layou
 - **xaml** 分别检查烟测 Application 的 StartupUri 和明确指定的具名胶囊 Border 的半径字面量。后者要求每个值非负且小于 100，适用于采用文档静态阈值的短标签。资源、样式或绑定请用实测的 `pill`。不加载 XAML 对象。
 - **shots** 在 Windows 上解码专用输出目录内的 PNG，核对清单、数量和非零像素尺寸。指定平铺文件名，不混放历史图片。图片内容和条件需另核。
 
+## 源码探针与随包回归
+
+仅在 Windows 对受信任的项目运行源码探针。它在临时目录编译并执行指定源码，其他依赖使用随包样例。临时目录不隔离系统权限。
+
+```powershell
+node "{SKILL_DIR}/scripts/test-source.mjs" ./src/SettingsFile.cs
+node "{SKILL_DIR}/scripts/test-source.mjs" ./src/MySettings.cs SettingsFile.cs
+```
+
+文件改名时按第二条命令追加原模板名。支持的模板以 [test-source.mjs](../scripts/test-source.mjs) 的 `cases` 为准。实现需保留模板接口和命名空间，能在探针中独立编译。`SmokeStartup.cs` 使用方法片段。
+
+在 Windows 安装 Node.js 22+、.NET 10 SDK 和 PowerShell 7.4+ 后，运行 `node --test "{SKILL_DIR}/tests/*.test.mjs"` 回归随包模板。非 Windows 会跳过平台用例。
+
 ## 实测输入
 
 把[逐场景样例](observations.json)作为字段格式，用实际数据替换。只提交已采集场景。UTF-8 JSON 非空数组，每条含类型 `kind`、可定位场景的 `id` 及样例中该类型的字段。每个条件切换单独记录。退出 0 代表提供的记录通过，1 代表约束不满足，2 代表输入无效或缺少 `--require` 中的类型。类型存在不等于覆盖了所有分支。
@@ -32,7 +45,7 @@ node "{SKILL_DIR}/scripts/check-observations.mjs" run.json --require smoke,layou
 
 | 来源和场景 | 程序判定 | 仍需人工或真实环境的原因 |
 | --- | --- | --- |
-| [SKILL.md](../SKILL.md) 任务入口、例外、排障与交付 | [项目与部署](deployment-checks.md)按应用及安装范围核验。六种兼容源码可交给 test-source.mjs。 | 用户授权、只读范围、历史身份、需求例外、复现步骤及实机证据的适用性依赖任务上下文。MSBuild 和源码探针限受信项目。 |
+| [SKILL.md](../SKILL.md) 任务入口、例外、排障与交付 | [项目与部署](deployment-checks.md)按应用及安装范围核验。兼容模板的实现用[源码探针](#源码探针与随包回归)检查。 | 用户授权、只读范围、历史身份、需求例外、复现步骤及实机证据的适用性依赖任务上下文。MSBuild 和源码探针限受信项目。 |
 | [dev-switches](dev-switches.md) 分流与 smoke | `xaml`、`smoke` 和 [烟测脚本](../templates/test-release-smoke.ps1.txt)核对窗口清单、非零尺寸、数据隔离先于服务、布局先于标记、零转发和注册、超时及退出码。windows 的值为宽高。 | 从正常入口确认构造函数、便携模式、备份及懒加载资源均已覆盖，日志缺项不能当成没有副作用。 |
 | 布局、定位及双击 | `layout`、`anchor`、`doubleClick` 检查操作区、焦点、真实位移和尺寸变化。未命中行时 row 和 owner 用空串。 | 目标屏、最窄范围、焦点是否真实、锚点是否初始化要在可交互 HWND 上确认。 |
 | harness、外部副作用 | `host` 检查共享 STA 与消息泵。仅允许真实控件激活时用 `command`，每种入口独立测一次，repeated 记额外调用数。 | 在实际页面验证接线与授权，人工选择安全的本地依赖。 |
