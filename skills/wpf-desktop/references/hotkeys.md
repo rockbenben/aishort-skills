@@ -1,35 +1,21 @@
 # 热键录制与选键
 
-复制 [HotkeyCapture.cs](../templates/HotkeyCapture.cs) 到 WPF 项目。模板只处理键盘输入、候选键和组合校验，不注册系统热键。普通组合用 WPF 事件即可。系统截走组合、键盘缺键或希望选 Tab、Esc 时，提供「选择按键」作为并列入口。
+将 [HotkeyCapture.cs](../templates/HotkeyCapture.cs)、[HotkeyPickerWindow.xaml](../templates/HotkeyPickerWindow.xaml) 和 [HotkeyPickerWindow.xaml.cs](../templates/HotkeyPickerWindow.xaml.cs) 一起复制到启用 UseWPF 的项目。XAML 使用 Page 构建项，修改 DesktopInput 命名空间时同步 x:Class。模板只处理键盘输入、候选键和组合校验，不注册系统热键。普通组合用 WPF 事件即可。系统截走组合、键盘缺键或希望选 Tab、Esc 时，提供「选择按键」作为并列入口。
+
+在窗口事件里打开选择器。默认要求修饰键，隐藏前缀。支持前缀或裸键的执行端可分别传入 allowPrefix 或 allowBare。可选 supported 按 Key 筛选候选，validate 接收完整 HotkeyBinding，返回错误文字或 null。已有绑定无法回填时构造器抛出 ArgumentException，调用方应保留原值并提示原因。
+
+```csharp
+var picker = new DesktopInput.HotkeyPickerWindow(current) { Owner = this };
+if (picker.ShowDialog() == true && picker.Result is { } draft)
+    ApplyDraft(draft);
+```
 
 ## 两个入口共用一份草稿
 
 1. 聚焦只读录制框时保存原值，另显「请按快捷键」。仅对该框调用 `InputMethod.SetIsInputMethodEnabled(box, false)`。在 `PreviewKeyDown` 调用 `HotkeyCapture.Read(e, mode, out var value)`。它解包 System、ImeProcessed、DeadCharProcessed，并补查左右 Win。只在录制期间处理事件，避免外层默认按钮或取消按钮误触。
 2. 按返回值更新。Pass 放行导航，Wait 等主键，Reject 说明无效原因并继续等，Cancel 恢复原值并退出，Clear 显式解绑，Select 才使用 value。失焦未完成时恢复原值，提示文字永不回写。提交后结束本次录制，忽略重复按下。已有全局绑定若会抢键，录制期间暂停对应绑定，在退出和异常路径恢复。
-3. 选择窗只改副本。前缀下拉含「无」，Ctrl、Alt、Shift、Win 各一个复选框，主键可按键录入或展开列表。主键框用 MainKey 模式，Select 时只写 `main.SelectedItem = value.Main`，先检查该键在候选中。列表变化反向刷新显示。展开后聚焦列表，收起前把焦点还给展开按钮。取消选择窗丢弃副本。已有左右修饰键等扩展字段需无损回填，无法表达时保留原绑定。
-4. 主键列表绑定下面的 keys，按 Key 选中。主行数字、字母排前，NumPad1 与 1 分开。OEM 键可按当前布局显示字符并附 token。配置沿用项目原格式，验证 token 经项目解析器往返仍为原 VK，禁止按显示名去重。
-
-```csharp
-using DesktopInput;
-using System.Windows.Input;
-
-// supported 检查项目解析器与执行端。用同一个集合过滤录制和列表。
-var keys = HotkeyCapture.Choices(supported).ToArray();
-main.ItemsSource = keys;
-main.SelectedItem = current.Main;
-// 选择窗的确定事件，prefix 默认为 Key.None
-if (main.SelectedItem is not Key key) { main.Focus(); return; }
-var mods = (ctrl.IsChecked == true ? ModifierKeys.Control : 0)
-         | (alt.IsChecked == true ? ModifierKeys.Alt : 0)
-         | (shift.IsChecked == true ? ModifierKeys.Shift : 0)
-         | (win.IsChecked == true ? ModifierKeys.Windows : 0);
-var draft = new HotkeyBinding(mods, key, prefix);
-if (!HotkeyCapture.ValidGlobal(draft, allowPrefix: supportsPrefix)) {
-    ShowBindingError();
-    return;
-}
-ApplyDraft(draft);
-```
+3. 选择窗只改副本。前缀下拉含「无」，Ctrl、Alt、Shift、Win 各一个复选框，主键可按键录入或展开列表。主键框用 MainKey 模式，Select 时只写 `main.SelectedItem = value.Main`，先检查该键在候选中。列表变化反向刷新显示。模板并排显示录制框与列表，录完或取消录制后焦点转到列表。取消选择窗丢弃副本。已有左右修饰键等扩展字段需无损回填，无法表达时保留原绑定。
+4. 主键列表绑定 HotkeyCapture.Choices 返回的键集合，按 Key 选中。主行数字、字母排前，NumPad1 与 1 分开。OEM 键可按当前布局显示字符并附 token。配置沿用项目原格式，验证 token 经项目解析器往返仍为原 VK，禁止按显示名去重。
 
 ## 按用途选择规则
 

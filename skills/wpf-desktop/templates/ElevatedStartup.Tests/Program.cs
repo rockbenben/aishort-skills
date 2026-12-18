@@ -598,11 +598,69 @@ Test("native shortcut rollback restores original bytes and launch fields after a
     Check(File.ReadAllBytes(path).SequenceEqual(originalBytes));
 }));
 
+foreach (bool shortcut in new[] { false, true })
+{
+    var plain = target with { Options = options with { UseStartupShortcut = shortcut } };
+    Test("disabled approval repair and rollback, shortcut=" + shortcut, () =>
+    {
+        var store = new MemoryStore();
+        ElevatedStartup.Apply(StartupOperation.Plain, plain, store);
+        byte[] disabled = [3,0,0,0,1,2,3,4,5,6,7,8];
+        store.Approvals[shortcut] = disabled;
+        int writes = store.Writes;
+        Check(!ElevatedStartup.ApprovalEnabled(store.ReadApproval(options.AppId, shortcut)) && store.Writes == writes);
+        store.FailApprovalOnce = true;
+        var error = Error(() => ElevatedStartup.Apply(StartupOperation.Plain, plain, store));
+        Check(error is not StartupRollbackException && store.Approvals[shortcut]!.SequenceEqual(disabled));
+        Check(ElevatedStartup.Apply(StartupOperation.Plain, plain, store).Outcome == StartupOutcome.Applied);
+        Check(store.Approvals[shortcut] == null);
+        Check(ElevatedStartup.Apply(StartupOperation.Plain, plain, store).Outcome == StartupOutcome.Unchanged);
+        store.Approvals[shortcut] = [3];
+        writes = store.Writes;
+        Error(() => ElevatedStartup.Apply(StartupOperation.Plain, plain, store));
+        Check(store.Writes == writes);
+    });
+}
+Test("another copy keeps its approval and startup command", () =>
+{
+    var store = new MemoryStore { Run = "\"C:\\Other\\Example.exe\" --tray" };
+    store.Approvals[false] = [3,0,0,0,1,2,3,4,5,6,7,8];
+    var error = Error(() => ElevatedStartup.Apply(StartupOperation.Plain, target, store));
+    Check(ElevatedStartup.Classify(error) == StartupFailure.OwnershipConflict && store.Writes == 0);
+});
+Test("task DACL snapshot and verified rollback", () =>
+{
+    var store = new MemoryStore { Task = desired, Dacl = "", FailRunOnce = true };
+    Error(() => ElevatedStartup.Apply(StartupOperation.Plain, target, store));
+    Check(store.Writes == 0);
+    store.Dacl = "custom";
+    var error = Error(() => ElevatedStartup.Apply(StartupOperation.Plain, target, store));
+    Check(error is not StartupRollbackException && store.Task == desired && store.Dacl == "custom");
+    store.FailRunOnce = store.BadRestore = true;
+    Check(Error(() => ElevatedStartup.Apply(StartupOperation.Plain, target, store)) is StartupRollbackException);
+});
+
 Console.WriteLine($"{passed} isolated startup checks passed; no OS startup state accessed.");
 
 sealed class MemoryStore : IStartupStore
 {
     public string? Task, Run, Legacy;
+    public string Dacl = "default";
+    public bool BadRestore, FailApprovalOnce;
+    public Dictionary<bool, byte[]?> Approvals = new();
+    public string ReadTaskDacl(string name) => Dacl;
+    public void RestoreTask(string name, string xml, string userSid, string dacl)
+    {
+        WriteTask(name, xml, userSid);
+        Dacl = BadRestore ? "wrong" : dacl;
+    }
+    public byte[]? ReadApproval(string id, bool shortcut) => Approvals.GetValueOrDefault(shortcut)?.ToArray();
+    public void WriteApproval(string id, bool shortcut, byte[]? data)
+    {
+        Writes++;
+        Approvals[shortcut] = data;
+        if (FailApprovalOnce) { FailApprovalOnce = false; throw new IOException("approval mutation failed"); }
+    }
     public StartupShortcut? Shortcut;
     public StartupShortcutStore? ShortcutFiles;
     public bool FailLegacyOnce, FailShortcutOnce, FailShortcutRead;
@@ -629,6 +687,7 @@ sealed class MemoryStore : IStartupStore
     {
         Writes++;
         if (FailDeleteAlways) throw new IOException("delete denied");
+        Dacl = "removed";
         Task = null;
         if (FailDeleteOnce) { FailDeleteOnce = false; throw new IOException("delete failed after mutation"); }
     }

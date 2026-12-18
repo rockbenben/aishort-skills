@@ -47,6 +47,10 @@ public interface IStartupStore
 {
     string? ReadTask(string name);
     void WriteTask(string name, string xml, string userSid);
+    string ReadTaskDacl(string name);
+    void RestoreTask(string name, string xml, string userSid, string dacl);
+    byte[]? ReadApproval(string appId, bool shortcut);
+    void WriteApproval(string appId, bool shortcut, byte[]? data);
     void DeleteTask(string name);
     string? ReadRun(string valueName);
     void WriteRun(string valueName, string? command);
@@ -97,6 +101,14 @@ public static class ElevatedStartup
 
     public static StartupShortcut PlainShortcut(StartupTarget target) => new(target.Executable,
         target.Options.PlainArguments ?? target.Options.TrayArguments, Path.GetDirectoryName(target.Executable)!);
+
+    // Explorer compatibility data, not proof that a login launch succeeded.
+    public static bool ApprovalEnabled(byte[]? data) => data switch
+    {
+        null => true,
+        { Length: 12 } when data[0] is 2 or 3 or 6 or 7 => (data[0] & 1) == 0,
+        _ => throw new IOException("Unknown StartupApproved data. Preserve the entry.")
+    };
 
     private static bool MatchesShortcut(StartupShortcut? actual, StartupShortcut? desired)
         => (actual is null ? null : actual with { FileContentsBase64 = null }) == desired;
@@ -290,8 +302,34 @@ public static class ElevatedStartup
         StartupShortcut? desiredShortcut = operation == StartupOperation.Plain && target.Options.UseStartupShortcut ? PlainShortcut(target) : null;
         bool taskMatches = remove ? beforeTask is null : Matches(beforeTask, target);
         bool shortcutMatches = MatchesShortcut(beforeShortcut, desiredShortcut);
-        if (taskMatches && beforeRun == desiredRun && beforeLegacy is null && shortcutMatches)
+        string id = target.Options.AppId;
+        var approvals = new Dictionary<bool, byte[]>();
+        string? oldDacl = null;
+        try
+        {
+            void Inspect(bool shortcut, bool exists, bool wanted)
+            {
+                if (!exists && !wanted) return;
+                var data = store.ReadApproval(id, shortcut);
+                bool enabled = ApprovalEnabled(data);
+                if (data is null || (wanted && enabled)) return;
+                if (exists && !TargetsInstalledCopy(target, null, shortcut ? null : beforeRun,
+                    null, shortcut ? beforeShortcut : null))
+                    throw new StartupOwnershipException("Startup approval belongs to a different copy.");
+                approvals.Add(shortcut, data);
+            }
+            Inspect(false, beforeRun != null, desiredRun != null);
+            Inspect(true, beforeShortcut != null, desiredShortcut != null);
+            if (!taskMatches && beforeTask != null)
+            {
+                oldDacl = store.ReadTaskDacl(name);
+                if (string.IsNullOrWhiteSpace(oldDacl)) throw new IOException("Missing task DACL.");
+            }
+        }
+        catch (Exception ex) { throw Failure("snapshot startup permissions", target, ex); }
+        if (taskMatches && beforeRun == desiredRun && beforeLegacy is null && shortcutMatches && approvals.Count == 0)
             return new(StartupOutcome.Unchanged);
+        var attempted = new List<bool>();
         bool taskWriteAttempted = false, shortcutWriteAttempted = false;
         string stage = remove ? "remove task" : "register task";
         try
@@ -316,7 +354,16 @@ public static class ElevatedStartup
                 shortcutWriteAttempted = true;
                 store.WriteShortcut(target.Options.AppId, desiredShortcut);
             }
-            if (store.ReadRun(target.Options.AppId) != desiredRun ||
+            stage = "update startup approval";
+            foreach (bool shortcut in approvals.Keys)
+            {
+                attempted.Add(shortcut);
+                store.WriteApproval(id, shortcut, null);
+                if (store.ReadApproval(id, shortcut) != null)
+                    throw new IOException("Startup approval change was not applied.");
+            }
+            if ((operation == StartupOperation.Plain && !ApprovalEnabled(store.ReadApproval(id, desiredShortcut != null))) ||
+                store.ReadRun(target.Options.AppId) != desiredRun ||
                 (legacy is not null && store.ReadRun(legacy) is not null) ||
                 !MatchesShortcut(store.ReadShortcut(target.Options.AppId), desiredShortcut))
                 throw new IOException("Plain startup entry could not be verified after update.");
@@ -331,12 +378,13 @@ public static class ElevatedStartup
                 if (taskWriteAttempted)
                 {
                     if (beforeTask is null) store.DeleteTask(name);
-                    else store.WriteTask(name, beforeTask, target.UserSid);
+                    else store.RestoreTask(name, beforeTask, target.UserSid, oldDacl!);
                 }
                 string? restored = store.ReadTask(name);
                 if (beforeTask is null ? restored is not null : restored is null ||
-                    !XNode.DeepEquals(Root(beforeTask), Root(restored)))
-                    throw new IOException("Previous task definition could not be verified after rollback.");
+                    !XNode.DeepEquals(Root(beforeTask), Root(restored)) ||
+                    (taskWriteAttempted && store.ReadTaskDacl(name) != oldDacl))
+                    throw new IOException("Previous task definition or DACL could not be verified after rollback.");
             }
             catch (Exception rollback) { errors.Add(rollback); }
             try
@@ -363,6 +411,16 @@ public static class ElevatedStartup
                     throw new IOException("Previous shortcut entry could not be verified after rollback.");
             }
             catch (Exception rollback) { errors.Add(rollback); }
+            foreach (bool shortcut in attempted)
+            {
+                try
+                {
+                    store.WriteApproval(id, shortcut, approvals[shortcut]);
+                    if (store.ReadApproval(id, shortcut)?.SequenceEqual(approvals[shortcut]) != true)
+                        throw new IOException("Startup approval rollback could not be verified.");
+                }
+                catch (Exception rollback) { errors.Add(rollback); }
+            }
             var failure = Failure(stage + (errors.Count > 1 ? "; rollback incomplete" : "; previous startup restored"), target,
                 new AggregateException(errors));
             if (errors.Count > 1) throw new StartupRollbackException(failure.Message, failure);
@@ -593,7 +651,9 @@ public static class ElevatedStartup
                 : Matches(store.ReadTask(target.TaskName), target);
             string? desiredRun = operation == StartupOperation.Plain && !target.Options.UseStartupShortcut ? PlainCommand(target) : null;
             StartupShortcut? desiredShortcut = operation == StartupOperation.Plain && target.Options.UseStartupShortcut ? PlainShortcut(target) : null;
-            return valid && store.ReadRun(target.Options.AppId) == desiredRun &&
+            return valid && (operation != StartupOperation.Plain ||
+                ApprovalEnabled(store.ReadApproval(target.Options.AppId, desiredShortcut != null))) &&
+                store.ReadRun(target.Options.AppId) == desiredRun &&
                 (LegacyRunName(target.Options) is not { } legacy || store.ReadRun(legacy) is null) &&
                 MatchesShortcut(store.ReadShortcut(target.Options.AppId), desiredShortcut)
                 ? new(StartupOutcome.Applied) : new(StartupOutcome.Uncertain, "Post-helper readback failed; read state before retrying.");
@@ -636,13 +696,22 @@ public sealed class WindowsStartupStore : IStartupStore
             return task.Xml;
         });
     });
-    public void WriteTask(string name, string xml, string userSid) => WithFolder(folder =>
+    public string ReadTaskDacl(string name) => WithFolder(folder =>
+    {
+        using var tasks = folder.Tasks;
+        using var task = tasks[name];
+        return task.GetSecurityDescriptorSddlForm(System.Security.AccessControl.SecurityInfos.DiscretionaryAcl);
+    });
+    public void WriteTask(string name, string xml, string userSid) =>
+        RestoreTask(name, xml, userSid, $"D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FR;;;{userSid})");
+
+    public void RestoreTask(string name, string xml, string userSid, string dacl) => WithFolder(folder =>
     {
         // Explicit DACL prevents an ordinary-user principal ACE from permitting task modification.
         // Do not add a principal write ACE or fire registration triggers during restore.
         using var task = folder.RegisterTask(name, xml,
             TaskCreation.CreateOrUpdate | TaskCreation.DontAddPrincipalAce | TaskCreation.IgnoreRegistrationTriggers,
-            userSid, null, TaskLogonType.InteractiveToken, $"D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FR;;;{userSid})");
+            userSid, null, TaskLogonType.InteractiveToken, dacl);
         return true;
     });
     public void DeleteTask(string name) => WithFolder(folder =>
@@ -672,6 +741,30 @@ public sealed class WindowsStartupStore : IStartupStore
             key.SetValue(valueName, command, RegistryValueKind.String);
         }
     }
+    private static string ApprovalPath(bool shortcut) =>
+        @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\" + (shortcut ? "StartupFolder" : "Run");
+
+    public byte[]? ReadApproval(string appId, bool shortcut)
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(ApprovalPath(shortcut));
+        string name = shortcut ? appId + ".lnk" : appId;
+        if (key == null || !key.GetValueNames().Contains(name, StringComparer.OrdinalIgnoreCase)) return null;
+        return key.GetValue(name) as byte[] ?? throw new IOException("Invalid StartupApproved value type.");
+    }
+
+    public void WriteApproval(string appId, bool shortcut, byte[]? data)
+    {
+        string name = shortcut ? appId + ".lnk" : appId;
+        if (data == null)
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(ApprovalPath(shortcut), writable: true);
+            key?.DeleteValue(name, throwOnMissingValue: false);
+            return;
+        }
+        using var destination = Registry.CurrentUser.CreateSubKey(ApprovalPath(shortcut));
+        destination.SetValue(name, data, RegistryValueKind.Binary);
+    }
+
     private readonly StartupShortcutStore shortcuts = new(Environment.GetFolderPath(
         Environment.SpecialFolder.Startup, Environment.SpecialFolderOption.DoNotVerify));
     public StartupShortcut? ReadShortcut(string name) => shortcuts.Read(name);

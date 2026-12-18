@@ -15,7 +15,8 @@ static Readback Collect(string source, string exe, string mode)
     return new(options, exe, sid, mode, xml is null ? null : target.TaskName, xml,
         store.ReadRun(options.AppId),
         legacy is null || legacy.Equals(options.AppId, StringComparison.OrdinalIgnoreCase) ? null : store.ReadRun(legacy),
-        store.ReadShortcut(options.AppId));
+        store.ReadShortcut(options.AppId),
+        mode == "plain" ? store.ReadApproval(options.AppId, options.UseStartupShortcut) : null);
 }
 
 Readback[]? records = args is ["--live", var file, var exe, var mode]
@@ -51,10 +52,13 @@ foreach (var entry in records)
     var plain = entry.Mode == "plain";
     string? run = plain && !entry.Options.UseStartupShortcut ? ElevatedStartup.PlainCommand(target) : null;
     var link = plain && entry.Options.UseStartupShortcut ? ElevatedStartup.PlainShortcut(target) : null;
-    if (entry.Run != run || entry.LegacyRun != null || entry.Shortcut != link)
+    if (plain && !ElevatedStartup.ApprovalEnabled(entry.Approval))
+        throw new InvalidDataException("Plain startup disabled by StartupApproved");
+    var actual = entry.Shortcut is { } item ? item with { FileContentsBase64 = null } : null;
+    if (entry.Run != run || entry.LegacyRun != null || actual != link)
         throw new InvalidDataException("Run, legacy Run or shortcut mismatch");
     Console.WriteLine($"{entry.Mode} readback OK");
 }
 
 record Readback(StartupOptions Options, string Executable, string Sid, string Mode,
-    string? TaskName, string? TaskXml, string? Run, string? LegacyRun, StartupShortcut? Shortcut);
+    string? TaskName, string? TaskXml, string? Run, string? LegacyRun, StartupShortcut? Shortcut, byte[]? Approval = null);

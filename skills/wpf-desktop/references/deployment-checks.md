@@ -26,7 +26,7 @@ node "{SKILL_DIR}/scripts/check-deployment.mjs" trace observations.json
 ]
 ```
 
-管理员模式填 `admin`，提供任务全名与导出的 XML 文本，配置非默认延迟时在 Options 填 LogonDelaySeconds。普通快捷方式填 `plain`、UseStartupShortcut=true、Run=null，Shortcut 只提交 Executable、Arguments、WorkingDirectory。关闭模式填 `off`。输入含账户与路径信息，保留在本地。
+管理员模式填 `admin`，提供任务全名与导出的 XML 文本，配置非默认延迟时在 Options 填 LogonDelaySeconds。普通自启可在记录顶层用 Approval 提供对应 StartupApproved 二进制值的 Base64。实时采集自动读取，旧报告省略该字段时只能核对登记内容。普通快捷方式填 `plain`、UseStartupShortcut=true、Run=null，Shortcut 只提交 Executable、Arguments、WorkingDirectory。关闭模式填 `off`。输入含账户与路径信息，保留在本地。
 
 ## 实测记录
 

@@ -91,6 +91,8 @@
 | Run 命令行长度 | 超过 260 字符时在写入前拒绝并保留原状态。可选较短路径，或另行设计普通权限登录任务后端；写注册表成功不保证登录执行。[微软 Run 文档](https://learn.microsoft.com/windows/win32/setupapi/run-and-runonce-registry-keys)。 |
 | `UseStartupShortcut` | 默认 `false`，普通自启使用 HKCU Run。设为 `true` 时在当前用户的启动文件夹写入 `.lnk`，适用于便携单文件。模式切换会清理本应用使用的其他启动项；快捷方式仍留在本机，移动应用后需要修复或移除。 |
 | 自定义 `IStartupStore` | 实现 `ReadShortcut`／`WriteShortcut`，读写程序路径、参数和工作目录，并按适配器能力完整恢复原内容。回读只有确认不存在时才返回 `null`，其他错误向上传播。原生适配器使用 `FileContentsBase64` 保存原始 `.lnk`，单文件上限为 1 MiB。 |
+| 系统禁用状态 | 实现 ReadApproval 和 WriteApproval，第二个参数 true 代表启动文件夹，false 代表 Run。用 `ElevatedStartup.ApprovalEnabled(store.ReadApproval(options.AppId, options.UseStartupShortcut))` 判断普通入口是否被禁用。异常保留未知，只有用户明确操作才执行 Plain。 |
+| 任务权限 | 实现 ReadTaskDacl 和 RestoreTask。替换或删除旧任务前备份 DACL，失败时用原 XML 与 DACL 恢复并回读两者。 |
 
 ## 隔离验证
 

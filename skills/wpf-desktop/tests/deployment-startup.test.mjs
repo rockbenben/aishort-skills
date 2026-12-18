@@ -33,5 +33,6 @@ test('startup checks exported state without registering or launching anything', 
   run([base,plain,admin,{...base,Mode:'plain',Options:{...base.Options,UseStartupShortcut:true},
     Shortcut:{Executable:exe,Arguments:'--tray',WorkingDirectory:cwd}}]);
   run([{...admin,TaskXml:admin.TaskXml.replace('PT3S','PT4S')}],/Task identity/);
+  run([{...plain,Approval:'AwAAAAAAAAAAAAAA'}],/disabled by StartupApproved/);
   run([{...plain,LegacyRun:'old'}],/legacy Run/);
 });
