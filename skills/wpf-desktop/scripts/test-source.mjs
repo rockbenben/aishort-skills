@@ -9,6 +9,7 @@ const cases = new Map([
   ['DialogWorkArea.cs', [startup, 'content-sized WPF dialogs']],
   ['WindowBounds.cs', [startup, 'WindowBounds clamps']],
   ['ShellFileTypeIcons.cs', ['wpf-file-icons.test.mjs', 'WPF file type icons']],
+  ['HotkeyCapture.cs', ['wpf-hotkeys.test.mjs', 'WPF hotkey capture']],
   ['UpdatePackage.cs', ['release.test.mjs', 'WPF package step']],
 ]);
 const [file, name = basename(file ?? '')] = process.argv.slice(2);

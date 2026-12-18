@@ -54,7 +54,7 @@ const uint MOD_NOREPEAT = 0x4000;
 RegisterHotKey(hwnd, id, modifiers | MOD_NOREPEAT, vk);
 ```
 
-2. 专用录制控件 `HotkeyBox : Control` 通过 `PreviewKeyDown` 拦截原始 `KeyEventArgs` 并设 `e.Handled = true`；提取 `Keyboard.Modifiers` 并在 `e.Key == Key.System` 时读取 `e.SystemKey`，标准化序列化（如 `Win+Alt+S`）。
+2. 按[热键录制与选键](hotkeys.md)接入录制框和选择窗，共用键值、校验与回退。仅处理录制事件，放行焦点导航。
 3. 沿用应用现有的键名解析器，用同一份有效绑定驱动录制控件、命令与 Win32 注册；按键录制（忽略单独修饰键、录制中按 `Esc` 取消不关闭外层窗口、显式清除／解绑）、作用域冲突、注册失败回退和升级迁移统一遵循[自定义快捷键与录制](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-style/references/commands.md#应用菜单与右键菜单)。改了 Win32 注册时从正常入口确认改绑后只有目标命令收到热键。
 
 ## 启用全局监听后，前台程序收到的普通输入改变
