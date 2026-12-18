@@ -4,7 +4,7 @@ description: >-
   Render trusted HTML, SVG or web pages to PNG/JPEG/WebP, or generate favicon,
   PWA and desktop icon sets from local artwork. HTML 转图片、网页截图、SVG 转 PNG、应用图标。
 metadata:
-  version: "1.2.26"
+  version: "1.3.0"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/html-shot
     emoji: "📸"
@@ -16,6 +16,7 @@ metadata:
         description: Absolute path to a trusted Chromium binary when neither --executable nor --channel is supplied.
     files:
       - render.mjs
+      - optimize.mjs
       - icons.mjs
       - lib.mjs
       - inspect.mjs
@@ -45,6 +46,8 @@ Render trusted HTML, SVG or URLs with Chromium. Preserve the requested content a
 - [Single image](references/cli.md) defaults to PNG at DPR 1. Size the CSS body for a fixed canvas. With a unique `--selector` or `--full`, width and height control the layout viewport.
 - [Icon sets](references/icons.md) accept HTML, SVG or local raster. Check native resolution. Raster conversion and SVG-only passthrough need no browser.
 - [Templates](references/templates.md) cover headline, split, comparison, badge and icon art. For 1280×640 comparisons use comparison.example.html with matching crops, scale and labels. Follow the [transparency checklist](references/templates.md#transparency-takes-three-things) for PNG/WebP.
+
+For smaller single images, use `--optimize` and inspect fine text and gradients. Omit it for exact pixels or explicit encoder settings.
 
 ## Run and inspect
 

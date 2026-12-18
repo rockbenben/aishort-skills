@@ -132,4 +132,9 @@ test("oversized GitHub cards never replace a previous render", async t => {
   await assert.rejects(atomicImage(pipe(1000000), join(dir, "custom.png"), null, true), /1000000/);
   assert.deepEqual(readdirSync(dir), ["social-card.zh.png"]);
   await atomicImage(pipe(1000000), join(dir, "normal.png"));
+  await atomicImage(pipe(1100000), output, null, true, async size => {
+    assert.equal(size, 1100000);
+    return { data: Buffer.alloc(900000) };
+  });
+  assert.equal(readFileSync(output).length, 900000);
 });

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 /** Render trusted HTML/SVG/HTTP(S) into PNG/JPEG/WebP. See references/cli.md. */
+import { optimize } from "./optimize.mjs";
 import { createServer } from "node:http";
 import {
   createReadStream,
@@ -31,6 +32,7 @@ Usage: node render.mjs <input> <output.png|jpg|webp> [options]
   --selector CSS | --full   Element or full-page capture
   --dpr N --scale N      Density 0.05..10 (1), supersampling 0.1..10 (2)
   --format png|jpeg|webp --quality 1..100 (JPEG/WebP, default 90) --palette --colors 2|4|16|256
+  --optimize             Try smaller same-format encodings (40 dB, 5% lossy savings)
   --transparent --scheme light|dark --style CSS --base DIR --wait MS (default 150)
   --channel chrome|msedge (also -beta/-dev) | --executable PATH
   Browser fallback: HTML_SHOT_EXECUTABLE (absolute path to trusted Chromium)
@@ -107,6 +109,7 @@ export async function renderImage(argv, { log = console.log } = {}) {
     "transparent",
     "full",
     "palette",
+    "optimize",
     "offline",
     "allow-missing",
     "github-card",
@@ -329,6 +332,8 @@ export async function renderImage(argv, { log = console.log } = {}) {
     fail(
       `cannot tell the output format from "${output}" — use a .png/.jpg/.webp extension, or pass --format`,
     );
+  if (opts.optimize && (palette || opts.quality !== undefined))
+    fail("--optimize cannot be combined with --palette, --colors or --quality");
   if (quality > 100)
     fail(`--quality is an integer 1-100, got "${opts.quality}"`);
   if (opts.quality !== undefined && format === "png")
@@ -879,8 +884,9 @@ export async function renderImage(argv, { log = console.log } = {}) {
     );
   if (target.w !== meta.width || target.h !== meta.height)
     pipe = pipe.resize(target.w, target.h);
-  if (format === "jpeg")
-    pipe = pipe.flatten({ background: "#ffffff" }).jpeg({ quality }); // jpeg has no alpha
+  if (format === "jpeg") pipe = pipe.flatten({ background: "#ffffff" });
+  const source = opts.optimize ? pipe.clone() : null;
+  if (format === "jpeg") pipe = pipe.jpeg({ quality });
   else if (format === "webp") pipe = pipe.webp({ quality });
   else
     pipe = pipe.png(
@@ -898,6 +904,7 @@ export async function renderImage(argv, { log = console.log } = {}) {
   const failed = problemCount > 0 && !opts["allow-missing"];
   const { info, path } = await atomicImage(
     pipe, output, failed ? format : null, opts["github-card"],
+    source ? (size) => optimize(sharp, source, format, size, 40, true) : null,
   ).catch((e) =>
     fail(`could not write ${output}: ${e.message.split("\n")[0]}`),
   );

@@ -53,6 +53,14 @@ validator and does not resolve DTD entities; export self-contained SVG without c
 
 ## Formats and alpha
 
+Use `--optimize` for a smaller PNG, JPEG or WebP in the requested format.
+Candidates are encoded from the resized capture, with JPEG flattened on white.
+They must preserve dimensions and alpha, reach 40 dB RGB PSNR against the capture,
+and save at least 5% if pixels change. The normal render remains the fallback
+(including default JPEG/WebP quality 90). The card limit applies after selection.
+Use explicit `--quality`, `--palette` or `--colors` separately. Inspect small text
+and gradients since an average score can hide local changes.
+
 Infer PNG/JPEG/WebP from output extension, or select explicitly with `--format`. Be deliberate
 if extension and encoded format differ. PNG/WebP can retain alpha; JPEG is flattened on white.
 Try palette only for flat artwork and inspect small type/gradients after conversion. For photos,

@@ -6,6 +6,7 @@ import {
   renameSync,
   rmSync,
   readFileSync,
+  writeFileSync,
 } from "node:fs";
 import { dirname, resolve, basename, extname, join } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -147,10 +148,15 @@ export function checkCard(file, bytes, explicit = false) {
     throw new Error("reduce GitHub card below 1000000 bytes");
 }
 
-export async function atomicImage(pipe, output, diagnosticFormat = null, card = false) {
+export async function atomicImage(pipe, output, diagnosticFormat = null, card = false, optimize = null) {
   const tmp = tempOutput(output);
   try {
     const info = await pipe.toFile(tmp);
+    const best = await optimize?.(info.size);
+    if (best) {
+      writeFileSync(tmp, best.data);
+      info.size = best.data.length;
+    }
     checkCard(output, info.size, card);
     if (diagnosticFormat) {
       try {
