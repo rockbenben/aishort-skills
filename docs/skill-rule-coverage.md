@@ -28,6 +28,15 @@
 | desktop-app-style、release-notes、ship-check | 仓库检查实际输入，下游使用相同命令 | 见自动取数表。无测量值、文稿或走查记录时无法判定下游质量 |
 | deepl-translate-node、desktop-app-standard、wpf-desktop | 复核已有 CLI、模板与回归入口 | 沿用下表检查。静态审计的候选发现、真实设备和使用授权仍需复核 |
 
+## 桌面技能追加检查
+
+| 入口 | 检查内容与边界 |
+| --- | --- |
+| [桌面审计](../skills/desktop-app-standard/scripts/audit.mjs) | `node skills/desktop-app-standard/scripts/audit.mjs <项目目录> --offline --json` 的 `ciFindings` 标出 Tauri 非 HTTPS 或无效的更新地址、配置了端点却未提供非空公钥，以及 Electron 更新器的 macOS dmg/pkg 目标缺少 ZIP。支持独立的 electron-builder JSON、JSON5 和 YAML。发现项仍需结合最终配置复核，退出码反映采集状态。 |
+| [控件报告](../skills/desktop-app-style/references/appearance.md#控件实测记录) | `npm run validate -- --require controls` 校验宿主提供的记录。测试从隔离安装包运行文档样例。报告只能证明所记录的状态满足约束，仍需实测命令目标、焦点和提示行为。 |
+| [WPF 工作流](../scripts/desktop-release-regressions.test.mjs) | 检查随包模板的最低测试数、烟测、四个应用输出与安装器的签名顺序、打包时的签名要求和上传文件匹配。Windows 测试另用未签名程序验证打包失败。 |
+| [WPF 配置保护](../scripts/wpf-startup-regressions.test.mjs) | Windows 上运行 SettingsFile 模板。读锁冲突、损坏或不支持的配置禁止后续保存，逐字节核对原文件。修复并重读后允许保存。使用扩展字段的模型还要保留未知数据和显式清空的值。 |
+
 ## 自动取数与缺失输入
 
 `deliverables/` 仍可用。日常提交无需另存副本。仓库校验、浏览器测量和事件正文各自报告结果，单个渠道的计数只代表该渠道。
@@ -36,6 +45,7 @@
 | --- | --- | --- |
 | 卡片 | `assets/` 下按上述命名的图片。修改 assets 也在隔离安装中运行 inspect 解码 | 超限或解码失败 |
 | 对比度 | [浏览器检查](../scripts/check-card-contrast.mjs)读取 assets 下同类命名的 HTML 和实际本地 CSS。静态文件检查另识别任意目录的 `contrast.json`、`contrast-report.json` | 可测文字不达标、样式表加载失败、没有卡片源或某一页没有可测文字。空测量数组和无效颜色也失败 |
+| 桌面控件 | `desktop-controls.json` 或 `deliverables/controls/*.json`，按报告文件计数 | 空报告、字段缺失、图标按钮无可访问名称或提示交互不完整、菜单与按钮和快捷键的可用状态不一致 |
 | 多语发布说明 | 同目录 `CHANGELOG.md`、`CHANGELOG.zh-CN.md` 等语言版本，`release-notes` 或 `RELEASE_NOTES` 同样适用。也识别 `releases/<版本>/en.md`、`release-notes/<版本>/zh.md` 等，以及同一篇中的同级语言标题 | 多语版本号或 @账号不一致、空稿。单语稿提示没有可比对象，不强制增加翻译 |
 | 体检 | `ship-check.json`、`ship-check.code.json`、`ship-check.ux.json`、`ship-check.product.json`，以及 `ship-check.md` 或 `ship-check.code.md`。无模式后缀按 mode、walkthrough、counts 或默认 code 识别 | 缺字段、模式矛盾、计数不符、指定的报告文件中没有可识别的记录 |
 | MD Web | upload.js 对所有待上传文件执行预检。仓库额外识别 `*.md-web.md` | 正文违反上表的上传规则。私密草稿留在仓库外 |
@@ -50,7 +60,7 @@
 
 `npm run validate` 检查工作区文件。`npm run validate -- --changed-since HEAD` 同时列出本次变动涉及的输入，包含 Git 未忽略的新文件。CI 使用 PR 基线或 push 前的提交。历史文件仍验证，但不能满足本次新增证据的要求。没有输入时终端和 Actions 显示 `NO INPUT`，不将该类别计为已验。
 
-需要强制提供某类文件时运行 `npm run validate -- --changed-since HEAD --require ship-check,release-notes`。可选项为 `cards`、`contrast`、`release-notes`、`ship-check`、`md-web`。缺任一项或填写未知项返回非零。该开关只针对文件输入，浏览器及 PR 正文结果独立检查。本仓库有 3 张卡片、1 份历史体检记录，没有现成多语发布稿、对比度 JSON 或待发布 Markdown。
+需要强制提供某类文件时运行 `npm run validate -- --changed-since HEAD --require ship-check,release-notes`。可选项为 `cards`、`contrast`、`controls`、`release-notes`、`ship-check`、`md-web`。缺任一项或填写未知项返回非零。该开关只针对文件输入，浏览器及 PR 正文结果独立检查。
 
 ### 兼容原目录
 

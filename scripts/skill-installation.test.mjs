@@ -63,6 +63,11 @@ for (const skill of skills.filter(skill => selected.includes(skill))) {
         assert.match(run(['--test', 'tests/shared-state.test.cjs']).stdout, /(?:#|ℹ) tests [1-9]\d*/);
       }
       const read = file => fs.readFileSync(path.join(installed, file), 'utf8');
+      if (skill === 'desktop-app-style') {
+        const example = read('references/appearance.md').split('```json')[1].split('```')[0];
+        fs.writeFileSync(path.join(installed, 'desktop-controls.json'), example);
+        run(['check-controls.mjs', 'desktop-controls.json']);
+      }
       if (skill === 'nextjs-to-electron') {
         const workflow = yaml.load(read('templates/electron.yml'));
         assert.ok(workflow.jobs.build);

@@ -112,6 +112,10 @@ const npmMatch = n => /^(electron|electron-builder|electron-updater)$/.test(n) |
 let enginesNode = null;
 const rootPkg = scan.files.includes('package.json') ? parseJson('package.json') : null;
 if (rootPkg?.packageManager) report.packageManager = rootPkg.packageManager;
+function macTargets(config) {
+  const targets = [config?.mac?.target].flat().map(entry => typeof entry === 'string' ? entry : entry?.target).filter(Boolean);
+  return targets.length ? targets : null;
+}
 // electron-builder copies the app manifest into the packaged output
 // (<out>/<platform>-unpacked/resources/app/package.json). That copy is a build
 // artifact, not a source manifest: it resolves against the root lockfile, so it
@@ -124,11 +128,8 @@ const isPackagedAppManifest = f => /(^|\/)resources\/app\/package\.json$/.test(f
 for (const file of scan.files.filter(f => /(^|\/)package\.json$/.test(f) && !isPackagedAppManifest(f))) {
   const data = file === 'package.json' ? rootPkg : parseJson(file); if (!data) continue;
   npmManifests.set(file, data);
-  const macTarget = data.build?.mac?.target;
-  if (macTarget) {
-    const targets = [macTarget].flat().map(entry => typeof entry === 'string' ? entry : entry?.target).filter(Boolean);
-    if (targets.length) builderManifestTargets.set(file, targets);
-  }
+  const targets = macTargets(data.build);
+  if (targets) builderManifestTargets.set(file, targets);
   if (!enginesNode && data.engines?.node) enginesNode = data.engines.node;
   const dir = dirOf(file);
   for (const [name, declared] of Object.entries({ ...data.dependencies, ...data.devDependencies, ...data.optionalDependencies })) {
@@ -186,6 +187,19 @@ for (const file of scan.files.filter(f => /(^|\/)tauri\.conf\.json5?$/.test(f)))
     incomplete(`${file}: 配置读不出来（不是合法 JSON，也不是可读的 JSON5），createUpdaterArtifacts 与 targets 未核验`);
     tauriConfigs.push({ file, unreadable: true });
     continue;
+  }
+  const updater = conf.plugins?.updater;
+  if (updater?.endpoints !== undefined) {
+    const endpoints = updater.endpoints;
+    if (!Array.isArray(endpoints) || endpoints.some(url => typeof url !== 'string' ||
+      !/^https:\/\//i.test(url) || !URL.canParse(url)))
+      report.ciFindings.push({ id: 'tauri-updater-https', severity: 'P1', confidence: 'confirmed', file, line: null,
+        detail: 'plugins.updater.endpoints 应为 HTTPS 地址数组。',
+        fix: '逐个检查更新端点，使用完整的 HTTPS URL。' });
+    if (Array.isArray(endpoints) && endpoints.length && (typeof updater.pubkey !== 'string' || !updater.pubkey.trim()))
+      report.ciFindings.push({ id: 'tauri-updater-pubkey', severity: 'P1', confidence: 'heuristic', file, line: null,
+        detail: '基础配置声明了更新端点，但缺少非空的 plugins.updater.pubkey。',
+        fix: '核对最终配置与运行时注入的更新公钥，沿用已安装客户端的信任链。' });
   }
   tauriConfigs.push({ file, createUpdaterArtifacts: conf.bundle?.createUpdaterArtifacts ?? null,
     targets: conf.bundle?.targets ?? 'all', identifier: conf.identifier ?? null });
@@ -343,11 +357,14 @@ report.nodePins = nodePins;
 // Nothing else notices: the build is green, the manifest exists, the release
 // looks fine — and the app's update button is dead on every Mac.
 for (const app of applications.filter(app => app.hasElectron && app.hasElectronUpdater)) {
-  const builderFile = scan.files.find(file => /(^|\/)electron-builder\.ya?ml$/.test(file) && (!multiApplication || dirOf(file) === app.directory));
-  const builderText = builderFile ? stripComments(text(builderFile) ?? '') : '';
+  const builderFile = scan.files.find(file => /(^|\/)electron-builder\.(?:ya?ml|json5?)$/.test(file) && (!multiApplication || dirOf(file) === app.directory));
+  const builderText = builderFile ? text(builderFile) ?? '' : '';
   const manifestTargets = [...builderManifestTargets].filter(([file]) => !multiApplication || dirOf(file) === app.directory);
-  const configTargets = macTargetsFromBuilder(builderText);
-  const fallback = configTargets ? { targets: configTargets, file: builderFile, line: lineAt(builderText, /^\s*target:/m.exec(builderText)?.index ?? 0) }
+  const jsonBuilder = /\.json5?$/.test(builderFile);
+  const config = jsonBuilder ? parseJson5(builderText) : null;
+  if (jsonBuilder && !config) incomplete(`${builderFile}: 配置读不出来，mac.target 未核验`);
+  const configTargets = jsonBuilder ? macTargets(config) : macTargetsFromBuilder(stripComments(builderText));
+  const fallback = configTargets ? { targets: configTargets, file: builderFile, line: jsonBuilder ? null : lineAt(builderText, /^\s*target:/m.exec(builderText)?.index ?? 0) }
     : manifestTargets.length === 1 ? { targets: manifestTargets[0][1], file: manifestTargets[0][0], line: null } : null;
   const scopes = multiApplication ? workflowScopes.filter(scope => scope.application === app.directory)
     : workflowFiles.map(file => ({file, text: stripComments(text(file) ?? '')}));

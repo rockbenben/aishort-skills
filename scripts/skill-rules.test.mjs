@@ -333,22 +333,25 @@ test('real validator blocks invalid assets and submitted deliverables, including
   });
   const card = 'assets/nested/social-card.fr.png';
   const colors = 'deliverables/contrast/home.json';
+  const controls = 'deliverables/controls/menu.json';
   const notes = 'deliverables/release-notes/v1/zh.md';
   const report = 'deliverables/ship-check/ux/round.json';
   const doc = 'deliverables/md-web/post.md';
   const ux = JSON.parse(read('ship-check/references/report.md').split('## ux')[1].split('\x60\x60\x60')[1].slice(4));
   put(card, Buffer.alloc(1000000));
   put(colors, '[{"role":"text","foreground":"#777777","background":"#ffffff"}]');
+  put(controls, '[{"kind":"command","id":"copy","menu":false,"button":false,"shortcut":true}]');
   put('deliverables/release-notes/v1/en.md', 'v1.0.0 @author');
   put(notes, 'v1.0.1 @author');
   put(report, JSON.stringify({...ux, fixed: 1}));
   put(doc, '# Post\n![image](local.png)');
   const bad = validate();
   assert.equal(bad.status, 1, bad.stderr);
-  for (const reason of ['1000000', 'Increase contrast', 'missing 1.0.0', 'set fixed to 0', 'HTTPS'])
+  for (const reason of ['1000000', 'Increase contrast', 'inconsistent availability', 'missing 1.0.0', 'set fixed to 0', 'HTTPS'])
     assert.ok(bad.stderr.includes(reason), bad.stderr);
   put(card, readFileSync(join(root, '../assets/social-card.png')));
   put(colors, '[{"role":"text","foreground":"#222222","background":"#ffffff"}]');
+  put(controls, '[{"kind":"command","id":"copy","menu":false,"button":false,"shortcut":false}]');
   put(notes, '1.0.0 @Author');
   put(report, JSON.stringify(ux));
   put(doc, '# Post');
@@ -356,6 +359,7 @@ test('real validator blocks invalid assets and submitted deliverables, including
   assert.equal(good.status, 0, good.stderr);
   assert.match(good.stdout, /cards: 1/);
   assert.match(good.stdout, /contrast: 1/);
+  assert.match(good.stdout, /controls: 1/);
   for (const [field, value, reason] of [['tasks', [], /core tasks/], ['walkthrough', [], /walkthrough/],
     ['cumulative', 0, /cumulative/], ['items', [{...ux.items[0], evidence: 'unknown'}], /evidence/]]) {
     put(report, JSON.stringify({...ux, [field]: value}));
@@ -500,26 +504,32 @@ test('validation discovers native drafts and reports, and refuses missing requir
   const empty = validate();
   assert.equal(empty.status, 0, empty.stderr);
   assert.match(empty.stdout, /NO INPUT.*release-notes/);
-  const required = validate('--require', 'ship-check');
+  const required = validate('--require', 'ship-check,controls');
   assert.equal(required.status, 1, required.stderr);
   assert.match(required.stderr, /ship-check.*required/);
+  assert.match(required.stderr, /controls.*required/);
   mkdirSync(join(dir, 'reports'));
   write('reports/ship-check.json', '{"items":[],"confirmed":2,"discarded":0}');
   write('reports/contrast.json', '[{"role":"text","foreground":"#888888","background":"#ffffff"}]');
+  write('reports/desktop-controls.json', '[]');
   write('CHANGELOG.md', '1.0.0 @author');
   write('CHANGELOG.zh-CN.md', '1.0.1 @author');
   write('post.md-web.md', 'No title');
   const bad = validate();
   assert.equal(bad.status, 1);
-  for (const reason of ['set confirmed', 'Increase contrast', 'missing 1.0.0', 'title'])
+  for (const reason of ['set confirmed', 'Increase contrast', 'desktop-controls.json', 'missing 1.0.0', 'title'])
     assert.ok(bad.stderr.includes(reason), bad.stderr);
   write('reports/ship-check.json', '{"items":[],"confirmed":0,"discarded":0}');
   write('reports/contrast.json', '[{"role":"text","foreground":"#222222","background":"#ffffff"}]');
+  write('reports/desktop-controls.json', JSON.stringify([{
+    kind: 'icon', id: 'refresh', name: 'Refresh', hover: 'Refresh', focus: 'Refresh', overTooltip: true, afterEscape: false,
+  }]));
   write('CHANGELOG.zh-CN.md', '1.0.0 @author');
   write('post.md-web.md', '# Title');
-  const good = validate('--require', 'ship-check,contrast,release-notes,md-web');
+  const good = validate('--require', 'ship-check,contrast,controls,release-notes,md-web');
   assert.equal(good.status, 0, good.stderr);
   assert.match(good.stdout, /release-notes.*1/);
+  assert.match(good.stdout, /controls: 1/);
   write('reports/ship-check.json', '{"items":[],"confirmed":0,"discarded":0,"mode":"invalid"}');
   assert.equal(validate().status, 1);
 });

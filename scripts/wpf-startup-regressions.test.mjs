@@ -390,7 +390,7 @@ test('EnableAntiFlash handles initial show, Hide reuse, re-show, and rapid hide 
   assert.equal(result.status, 0, result.error?.message || result.stdout + result.stderr);
 });
 
-test('settings survive first run, reload, rejected writes and corrupt startup', {
+test('settings preserve unreadable or unsupported files until reload and round-trip extension fields', {
   skip: process.platform !== 'win32', timeout: 90000,
 }, () => {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'settings-'));
@@ -406,6 +406,13 @@ test('settings survive first run, reload, rejected writes and corrupt startup', 
       var store = new SettingsFile<Settings>(file, value => {
         if (value.Version > 1) throw new JsonException("Unsupported settings version");
       });
+      void CheckProtected(byte[] original) {
+        foreach (var draft in new[] { new Settings(), new Settings { Language = "fr" }, new Settings() }) {
+          try { store.Save(draft); throw new Exception("autosaved without a successful load"); }
+          catch (InvalidOperationException) {}
+          if (!File.ReadAllBytes(file).AsSpan().SequenceEqual(original)) throw new Exception("changed original file");
+        }
+      }
       var prefs = store.Load();
       prefs.Language = "中文";
       store.Save(prefs);
@@ -415,6 +422,12 @@ test('settings survive first run, reload, rejected writes and corrupt startup', 
       }
       if (new SettingsFile<Settings>(file).Load().Language != "中文" ||
           Directory.GetFiles(".", "*.tmp").Length != 0) throw new Exception("replace failed");
+      var saved = File.ReadAllBytes(file);
+      using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None)) {
+        try { store.Load(); throw new Exception("read failure treated as missing file"); }
+        catch (IOException) {}
+      }
+      CheckProtected(saved);
       File.WriteAllText(file, """{"Language":"en"}""");
       var legacy = store.Load();
       if (legacy.Language != "en") throw new Exception("legacy setting lost");
@@ -425,16 +438,29 @@ test('settings survive first run, reload, rejected writes and corrupt startup', 
       // A newer app may add fields that the old model would silently discard.
       foreach (var broken in new[] { "{", "null", """{"Language":"zh","FutureSetting":true}""", """{"Version":2}""" }) {
         File.WriteAllText(file, broken);
+        var original = File.ReadAllBytes(file);
         try { store.Load(); throw new Exception("accepted invalid data"); }
         catch (JsonException) {}
-        try { store.Save(new Settings()); throw new Exception("autosaved"); }
-        catch (InvalidOperationException) {}
-        if (File.ReadAllText(file) != broken) throw new Exception("changed original file");
+        CheckProtected(original);
+        File.WriteAllText(file, """{"Language":"de"}""");
+        var repaired = store.Load();
+        repaired.Language = "es";
+        store.Save(repaired);
+        if (store.Load().Language != "es") throw new Exception("repair did not restore writes");
       }
-      File.WriteAllText(file, """{"Language":"de"}""");
-      store.Save(store.Load());
-      if (store.Load().Language != "de") throw new Exception("repair did not restore writes");
+      File.WriteAllText(file, """{"Language":"de","Panel":{"Width":420}}""");
+      var extensible = new SettingsFile<ExtensibleSettings>(file);
+      var edited = extensible.Load();
+      edited.Language = "";
+      extensible.Save(edited);
+      var reopened = new SettingsFile<ExtensibleSettings>(file).Load();
+      if (reopened.Language != "" || reopened.Extra["Panel"].GetProperty("Width").GetInt32() != 420)
+        throw new Exception("explicit clear or extension field lost");
       class Settings { public int Version {get; set;} = 1; public string Language {get; set;} }
+      class ExtensibleSettings : Settings {
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.Dictionary<string, JsonElement> Extra {get; set;}
+      }
     `);
     const result = spawnSync('dotnet', ['run'], {cwd, encoding: 'utf8', timeout: 85000});
     assert.equal(result.status, 0, result.error?.message || result.stdout + result.stderr);

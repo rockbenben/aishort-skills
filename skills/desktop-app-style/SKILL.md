@@ -4,11 +4,12 @@ description: >-
   Design, implement or review desktop UI for Electron, Tauri and WPF.
   适用于窗口布局、主题与控件、键盘交互、截图评审和实机界面验收。
 metadata:
-  version: "0.1.62"
+  version: "0.1.63"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-style
     files:
       - contrast.mjs
+      - check-controls.mjs
       - references/appearance.md
       - references/shell.md
       - references/commands.md
@@ -37,3 +38,5 @@ metadata:
 默认按主语言、常用显示条件走查，专项按指定窗口。仅按要求截图，每个独立界面选代表图，跨技能复用。实机完成主操作再试高风险状态，如窄窗长译文、选择切换、异步乱序或设置重开。记录宿主、步骤、预期、观察和未验证条件。
 
 有实测颜色时，交付前用实际叠加后的前景和背景运行 `node "{SKILL_DIR}/contrast.mjs" text "#222222" "#ffffff"`。大字用 `large`，关键边界用 `control`。
+
+有[图标按钮或命令的实测记录](references/appearance.md#控件实测记录)时，运行 `node "{SKILL_DIR}/check-controls.mjs" desktop-controls.json`。退出 1 表示交互不符合要求，2 表示输入无效。

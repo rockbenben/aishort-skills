@@ -27,3 +27,17 @@
 ## 验收
 
 切主题后打开延迟创建的菜单与对话框；键盘走过选中、禁用和错误状态，再用大字号与窄窗检查裁切、滚动和焦点。
+
+## 控件实测记录
+
+将宿主测试采集的观察值写入 UTF-8 的 `desktop-controls.json`，至少一条，可只测其中一类。用 `id` 标出窗口、控件与场景。
+
+```json
+[
+  {"kind":"icon","id":"toolbar.refresh","name":"刷新","hover":"刷新列表","focus":"刷新列表","overTooltip":true,"afterEscape":false},
+  {"kind":"command","id":"delete.no-selection","menu":false,"button":false,"shortcut":false}
+]
+```
+
+- 对可聚焦的纯图标按钮，从辅助功能树读取 `name`。分别用鼠标悬停和键盘聚焦，记录实际出现的[工具提示](feedback.md#工具提示与就地帮助)文本 `hover` 和 `focus`。缺失文本填空字符串。记录指针移入提示后、按 Esc 后提示是否可见。
+- 对具备三个入口的[命令](commands.md)，在相同选择和任务状态下分别记录菜单、按钮和快捷键能否执行。脚本检查三者是否一致，命令目标和业务条件仍需实测核实。

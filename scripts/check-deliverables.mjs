@@ -4,7 +4,7 @@ import { checkTool, checkSubmission, reportMode } from './check-submission.mjs';
 
 export async function checkDeliverables(root, changed) {
   const issues = [], notices = [];
-  const counts = {cards: 0, contrast: 0, 'release-notes': 0, 'ship-check': 0, 'md-web': 0};
+  const counts = {cards: 0, contrast: 0, controls: 0, 'release-notes': 0, 'ship-check': 0, 'md-web': 0};
   const current = {...counts};
   function record(kind, files, count = 1) {
     counts[kind] += count;
@@ -68,6 +68,10 @@ export async function checkDeliverables(root, changed) {
           catch (error) { issues.push(file + '[' + i + '] ' + error.message); }
           record('contrast', [file]);
         }
+      } else if ((kind === 'controls' && file.endsWith('.json')) || (!reserved && /^desktop-controls\.json$/i.test(name))) {
+        if (!stat.isFile()) throw Error('use a regular controls report');
+        checkTool('desktop-app-style/check-controls.mjs', path);
+        record('controls', [file]);
       } else if ((kind === 'ship-check' && file.endsWith('.json')) || (!reserved && report)) {
         const mode = reportMode(JSON.parse(read()), category ?? report?.[1]?.toLowerCase());
         checkTool('ship-check/check-report.mjs', mode, path);

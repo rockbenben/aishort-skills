@@ -40,7 +40,7 @@ const { parseSkillMetadata, getSkillVersion } = await import("./skill-metadata.m
 
 const ROOT = process.cwd();
 const SKILLS = join(ROOT, "skills");
-const usage = "node scripts/validate-skills.mjs [--changed-since ref] [--require cards,contrast,release-notes,ship-check,md-web]";
+const usage = "node scripts/validate-skills.mjs [--changed-since ref] [--require cards,contrast,controls,release-notes,ship-check,md-web]";
 let options;
 try {
   options = parseArgs({options: {

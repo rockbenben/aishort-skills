@@ -17,6 +17,42 @@ test('offline CI rule inventory needs no project and exposes each rule once', as
   assert.deepEqual(result.stdout.trim().split(/\r?\n/), TRAPS.map(rule => rule.severity + ' ' + rule.id));
 });
 
+test('Tauri updater checks every configured endpoint and requires a nonblank key for online updates', t => {
+  const root = temp();
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const file = 'src-tauri/tauri.conf.json5';
+  const audit = (endpoints, pubkey) => {
+    write(root, file, `{ plugins: { updater: ${JSON.stringify({endpoints, pubkey})}, }, }`);
+    const result = run('audit.mjs', [root, '--ci-only', '--offline', '--json']);
+    assert.equal(result.status, 2, result.stderr);
+    assert.ok(!result.stdout.includes('secret-token'));
+    return JSON.parse(result.stdout).ciFindings.filter(f => f.file === file && f.id.startsWith('tauri-updater-')).map(f => f.id).sort();
+  };
+  const feed = 'https://updates.example.org/{{target}}/{{arch}}/{{current_version}}';
+  assert.deepEqual(audit([feed, 'http://example.org/secret-token'], ' '), ['tauri-updater-https', 'tauri-updater-pubkey']);
+  assert.deepEqual(audit(['https://'], 'key'), ['tauri-updater-https']);
+  assert.deepEqual(audit([feed], 'key'), []);
+  assert.deepEqual(audit([]), []);
+});
+
+test('Electron updater checks macOS zip targets in separate builder JSON and JSON5', t => {
+  const root = temp();
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  write(root, 'package.json', {dependencies: {'electron-updater': '^6.0.0'}, devDependencies: {electron: '^44.0.0'}});
+  const audit = () => {
+    const result = run('audit.mjs', [root, '--ci-only', '--offline', '--json']);
+    assert.equal(result.status, 2, result.stderr);
+    return JSON.parse(result.stdout).ciFindings.filter(f => f.id === 'mac-update-needs-zip').map(f => f.file);
+  };
+  for (const file of ['electron-builder.json', 'electron-builder.json5']) {
+    write(root, file, file.endsWith('5') ? "{ mac: { target: ['dmg'], }, }" : {mac: {target: 'pkg'}});
+    assert.deepEqual(audit(), [file]);
+    write(root, file, {mac: {target: ['dmg', {target: 'zip'}]}});
+    assert.deepEqual(audit(), []);
+    fs.unlinkSync(path.join(root, file));
+  }
+});
+
 test('walk keeps ignored local configuration and skips generated directories', async () => {
   const { walk } = await import('../scripts/core.mjs');
   const root = temp();

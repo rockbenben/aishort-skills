@@ -96,6 +96,36 @@ test('default desktop workflows publish automatically through gated release jobs
   assert.deepEqual(runTraps([{file: '.github/workflows/ci.yml', text: fs.readFileSync('skills/wpf-desktop/templates/ci.yml', 'utf8')}], defaultContext()), []);
 });
 
+test('WPF requires nonempty tests and signs each release input before packaging', () => {
+  const {test: checks, 'build-release': build, release} = workflow.jobs;
+  const tests = checks.steps.find(step => /^dotnet test\s/.test(step.run));
+  assert.match(tests.run, /\s--minimum-expected-tests\s+[1-9]\d*(?:\s|$)/);
+  const smoke = checks.steps.find(step => step.run?.includes('./tools/test-release-smoke.ps1'));
+  const signing = build.steps.filter(step => step.uses?.startsWith('azure/artifact-signing-action@'));
+  assert.equal(signing.length, 2);
+  const [app, setup] = signing;
+  const installer = build.steps.find(step => step.id === 'installer');
+  const pack = build.steps.find(step => step.id === 'package');
+  assert.ok(build.steps.indexOf(app) < build.steps.indexOf(installer));
+  assert.ok(build.steps.indexOf(installer) < build.steps.indexOf(setup));
+  assert.ok(build.steps.indexOf(setup) < build.steps.indexOf(pack));
+  const files = app.with.files.trim().split(/\s+/).map(file => file.replaceAll('\\', '/'));
+  for (const arch of ['x64', 'arm64']) {
+    for (const suffix of ['', '-needs-dotnet10'])
+      assert.ok(files.some(file => file.endsWith(`/publish-${arch}${suffix}/Xxx.exe`)), `unsigned ${arch}${suffix}`);
+  }
+  assert.ok(setup.with.files.endsWith('${{ steps.installer.outputs.asset }}'));
+  assert.equal(pack.env.INSTALLER, '${{ steps.installer.outputs.asset }}');
+  assert.equal(app.if, "vars.AZURE_CLIENT_ID != ''");
+  assert.equal(setup.if, app.if + " && steps.installer.outputs.asset != ''");
+  assert.equal(pack.env.REQUIRE_SIGNING, '${{ ' + app.if + ' }}');
+  assert.equal(release.steps.find(step => step.id === 'upload').with.fail_on_unmatched_files, true);
+  for (const gate of [checks, tests, smoke, build, app, installer, setup, pack, workflow.jobs['verify-arm64']])
+    assert.equal(gate['continue-on-error'] ?? false, false, gate.name || gate.id);
+  for (const gate of [checks, tests, smoke, installer, pack, workflow.jobs['verify-arm64']])
+    assert.equal(gate.if, undefined, gate.name || gate.id);
+});
+
 test('WPF build, package and publication reject the same malformed tags before touching assets', {
   skip: process.platform !== 'win32' && spawnSync('pwsh', ['-NoProfile', '-Command', 'exit']).error?.code === 'ENOENT',
 }, () => {
