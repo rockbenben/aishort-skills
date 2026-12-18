@@ -3,7 +3,24 @@ using System.Text.Json;
 using System.Security.Principal;
 using System.Xml.Linq;
 
-var records = JsonSerializer.Deserialize<Readback[]>(File.ReadAllText(args.Single()),
+static Readback Collect(string source, string exe, string mode)
+{
+    using var identity = WindowsIdentity.GetCurrent();
+    var sid = identity.User!.Value;
+    var options = JsonSerializer.Deserialize<StartupOptions>(File.ReadAllText(source))!;
+    var target = ElevatedStartup.Target(options, exe, sid);
+    var store = new WindowsStartupStore();
+    var xml = store.ReadTask(target.TaskName);
+    var legacy = options.LegacyRunValueName;
+    return new(options, exe, sid, mode, xml is null ? null : target.TaskName, xml,
+        store.ReadRun(options.AppId),
+        legacy is null || legacy.Equals(options.AppId, StringComparison.OrdinalIgnoreCase) ? null : store.ReadRun(legacy),
+        store.ReadShortcut(options.AppId));
+}
+
+Readback[]? records = args is ["--live", var file, var exe, var mode]
+    ? [Collect(file, exe, mode)]
+    : JsonSerializer.Deserialize<Readback[]>(File.ReadAllText(args.Single()),
     new JsonSerializerOptions { RespectRequiredConstructorParameters = true, RespectNullableAnnotations = true });
 if (records is not {Length: > 0}) throw new InvalidDataException("Expected startup records");
 foreach (var entry in records)

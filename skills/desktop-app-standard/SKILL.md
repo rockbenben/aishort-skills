@@ -5,7 +5,7 @@ description: >-
   用于桌面整体验收（含 WPF）和 .NET SDK／TFM 静态审计。
 
 metadata:
-  version: "0.9.76"
+  version: "0.9.77"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"
@@ -15,6 +15,10 @@ metadata:
       - scripts/audit.mjs
       - scripts/check-workflow.mjs
       - scripts/check-evidence.mjs
+      - scripts/collect.mjs
+      - scripts/observe-electron.mjs
+      - references/collection.md
+      - references/electron-collection.md
       - references/coverage.md
       - templates/evidence.example.json
       - tests/**
@@ -80,7 +84,7 @@ Node.js 22+ 运行 `node "{SKILL_DIR}/scripts/audit.mjs" "<repo>"`，替换为�
 
 ## 桌面整体验收
 
-从应用根运行 `node "{SKILL_DIR}/scripts/check-evidence.mjs" evidence.json`。按[规则覆盖与人工复核](references/coverage.md)选择实际配置、产物及实测记录。只检查提交的场景。
+在应用根先运行 `node "{SKILL_DIR}/scripts/collect.mjs" project > evidence.json`，成功后运行 `node "{SKILL_DIR}/scripts/check-evidence.mjs" evidence.json`。按[文件采集](references/collection.md)、[Electron 运行采集](references/electron-collection.md)及[覆盖清单](references/coverage.md)选择必测场景。
 
 按[跨框架验收](references/desktop-acceptance.md)逐应用核对兼容更新并复验。界面取样遵循[桌面验收](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-style/SKILL.md#验收与交付)，共用证据。
 

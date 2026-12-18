@@ -4,6 +4,8 @@
 
 ## 文件检查
 
+优先从[项目文件和系统自动采集](collection.md)或使用[窗口采集](native-window.md)。只在自动采集不适用时接入自有宿主。
+
 ```powershell
 pwsh -NoProfile -File "{SKILL_DIR}/scripts/check-files.ps1" resx Resources/Strings.resx -Expected fr,fr-CA,de -Fallback fr-CA -Banned retired.txt
 pwsh -NoProfile -File "{SKILL_DIR}/scripts/check-files.ps1" trx results/run-123 -Expected net10.0,net10.0-windows -Minimum 1

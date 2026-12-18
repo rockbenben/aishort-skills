@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {fileURLToPath} from 'node:url';
+import {chrome} from '../chromium.mjs';
+
+test('measure a rendered project and reject source regressions',{skip:!chrome && !process.env.CI},t=>{
+  const cwd = mkdtempSync(join(tmpdir(),'style project '));
+  t.after(()=>rmSync(cwd,{recursive:true,force:true}));
+  const run = (script,...args) => spawnSync(process.execPath,[fileURLToPath(new URL('../'+script+'.mjs',import.meta.url)),...args],{cwd,encoding:'utf8',timeout:60000});
+  function verify(html, kinds, options, status=0) {
+    writeFileSync(join(cwd,'index.html'),'<!DOCTYPE html>'+html);
+    const r=run('collect-dom','index.html',kinds,'--wait','40',...options);
+    assert.equal(r.status,0,r.stderr);
+    assert.equal(JSON.parse(r.stdout).length,kinds.split(',').length);
+    writeFileSync(join(cwd,'observed.json'),r.stdout);
+    const result = kinds==='contrast' ? run('contrast','--file','observed.json') : run('check-controls','observed.json','--require',kinds);
+    assert.equal(result.status,status,result.stderr);
+    return result.stderr;
+  }
+  writeFileSync(join(cwd,'package.json'),JSON.stringify({repository:{url:'git+https://github.com/acme/tool.git'}}));
+  const html='<style>body{background:white}h1{transition:color .3s}@media(prefers-reduced-motion:reduce){h1{transition:none}}</style>'+
+    '<h1>Title</h1><button data-primary>Save</button><progress value=1 max=2></progress><output>50%</output>'+
+    '<a aria-label="Home" href="https://github.com/acme/tool"><svg width=12 height=12></svg></a>';
+  const changed=html.replace('50%','52%').replace('data-primary','data-primary style="margin-left:2000px"').replace('acme','evil').replace('transition:none','transition:color 1s');
+  verify(html,'window,repository,progress',[]);
+  const errors=verify(changed,'window,repository,progress',[],1);
+  for (const id of ['window','repository','progress']) assert.match(errors,new RegExp(id));
+  for (const [page,status] of [[html,0],[changed,1]]) verify(page,'motion',['--target','h1','--limit','0'],status);
+  verify(html,'contrast',['--target','h1']);
+  verify(html.replace('white','black'),'contrast',['--target','h1'],1);
+  verify('<input type=number min=1 max=4 step=2 value=3 data-unit=ms><output>3</output>','number',['--unit','ms']);
+  verify('<input type=search value=abc><p data-source="abc!"><mark>abc</mark>!</p>','highlight',['--target','p','--query','abc']);
+  verify('<button id=open onclick="document.querySelector(\'dialog\').showModal()">Open</button><dialog><button>OK</button></dialog>','overlay',['--target','#open','--overlay','dialog']);
+  verify('<button aria-label=Test onkeydown="if(event.key===\'Escape\')tip.hidden=true">Test</button><div id=tip role=tooltip hidden>Text</div><script>const b=document.querySelector("button");document.onkeydown=b.onkeydown;b.onmouseenter=b.onfocus=()=>tip.hidden=false</script>','icon',['--target','button']);
+  verify('<dialog id=d><button id=no>No</button><button id=yes>Yes</button></dialog><script>d.showModal();d.onkeydown=e=>{if(e.key==="Tab"){e.preventDefault();(document.activeElement===no?yes:no).focus()}}</script>','dialog',['--primary','#yes','--destructive','#yes']);
+  assert.equal(run('collect-dom','index.html','window').status,2);
+  const form='<form><label for="field">Required</label><input id="field" required></form>';
+  verify(form,'validation',[]);
+  verify(form.replace('for="field"','for="other"'),'validation',[],1);
+  verify(form.replace('<form>','<form novalidate>'),'validation',[],1);
+  const scroll='<section tabindex="0" style="height:200px;overflow:auto"><article style="height:900px">Text</article></section>';
+  for (const [page,status] of [[scroll,0],[scroll.replace('overflow:auto','overflow:hidden'),1]])
+    verify(page,'scroll',['--target','section','--content','article'],status);
+});

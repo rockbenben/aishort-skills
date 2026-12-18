@@ -1,0 +1,72 @@
+import {test} from 'node:test';
+import {EventEmitter} from 'node:events';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {mkdtempSync,writeFileSync,rmSync,readFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import assert from 'node:assert/strict';
+import {observeWindow,observeExternal,observeIpc,observeNoUpdate} from '../scripts/observe-electron.mjs';
+
+function workspace(t) {
+  const dir=mkdtempSync(join(tmpdir(),'release app '));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  return dir;
+}
+function check(dir,rows,expected=0) {
+  writeFileSync(join(dir,'report.json'),JSON.stringify(rows));
+  const result=spawnSync(process.execPath,[fileURLToPath(new URL('../scripts/check-evidence.mjs',import.meta.url)),'report.json'],{cwd:dir,encoding:'utf8'});
+  assert.equal(result.status,expected,result.stderr);
+}
+test('observe release bytes and current renderer without exporting CSP or URL secrets',async t=>{
+  const dir=workspace(t), file=join(dir,'bundle.asar');
+  writeFileSync(file,'code');
+  const win={webContents:{id:5,isLoadingMainFrame:()=>false,isDestroyed:()=>false,getURL:()=>'https://app.test/',
+    getLastWebPreferences:()=>({sandbox:true,contextIsolation:true,webSecurity:true,nodeIntegration:false}),
+    isDevToolsOpened:()=>false,executeJavaScriptInIsolatedWorld:async()=>null}};
+  const response={resourceType:'mainFrame',url:'https://app.test/',webContentsId:5,responseHeaders:{'Content-Security-Policy':["script-src 'nonce-private'"]}};
+  const policy=['https://app.test'];
+  const ipc=observeIpc({senderFrame:{origin:policy[0]},sender:{id:5}},'read',policy,['read']);
+  const rows=[await observeWindow(win,[file],response),observeExternal('https://app.test/?token=private',policy),ipc];
+  assert.ok(!JSON.stringify(rows).includes('private'));
+  check(dir,rows);
+  check(dir,[await observeWindow(win,[file])],1);
+  await assert.rejects(observeWindow(win,[file],{...response,webContentsId:7}),/belong/);
+  writeFileSync(file,' '.repeat(65534)+'ghp_'+'a'.repeat(36));
+  const row=await observeWindow(win,[file],response);
+  assert.equal(row.ciTokens,1);
+  check(dir,[row],1);
+});
+test('sample updater events until UI readback, then unsubscribe',async t=>{
+  const dir=workspace(t), bus=new EventEmitter();
+  for(const emit of [false,true]) {
+    const row=await observeNoUpdate(bus,async()=>{
+      if(emit) bus.emit('download-progress');
+      return new Response(null,{status:204});
+    },()=> 'current');
+    check(dir,[row],Number(emit));
+    assert.deepEqual(bus.eventNames(),[]);
+  }
+});
+
+if(process.env.DESKTOP_TEST_ELECTRON) test('read a real Electron BrowserWindow with isolated session',t=>{
+  const dir=workspace(t);
+  const moduleUrl=new URL('../scripts/observe-electron.mjs',import.meta.url).href;
+  writeFileSync(join(dir,'main.cjs'),`
+    const {app,BrowserWindow}=require('electron');
+    app.setPath('userData',__dirname);
+    app.whenReady().then(async()=>{
+      const {observeWindow}=await import(${JSON.stringify(moduleUrl)});
+      const w=new BrowserWindow({show:false,webPreferences:{sandbox:true,webSecurity:true,nodeIntegration:false,contextIsolation:true}});
+      await w.loadFile('index.html');
+      if(w.webContents.isLoadingMainFrame()) await require('node:events').once(w.webContents,'did-stop-loading');
+      const row=await observeWindow(w,[__filename]);
+      require('fs').writeFileSync('out.json',JSON.stringify(row));
+      app.exit();
+    }).catch(e=>{console.error(e);app.exit(1)});
+  `);
+  writeFileSync(join(dir,'index.html'),`<meta http-equiv="Content-Security-Policy" content="default-src 'none'">`);
+  const result=spawnSync(process.env.DESKTOP_TEST_ELECTRON,['main.cjs'],{cwd:dir,encoding:'utf8',timeout:20000});
+  assert.equal(result.status,0,result.stderr);
+  check(dir,[JSON.parse(readFileSync(join(dir,'out.json')))]);
+});

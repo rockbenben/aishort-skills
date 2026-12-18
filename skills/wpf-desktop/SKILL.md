@@ -5,7 +5,7 @@ description: >-
   用于 WPF 原生实现与排障，包括窗口生命周期、多屏 DPI、登录自启、NuGet 和 .NET 10 LTS 发布。
 
 metadata:
-  version: "1.3.84"
+  version: "1.3.85"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
@@ -41,6 +41,8 @@ metadata:
 ## 在目标项目中检查
 
 把 `{SKILL_DIR}` 换为技能安装目录。在应用仓库根执行，路径也可以用绝对路径。检查失败返回非零。
+
+- 优先用[自动采集](references/collection.md)直接检查 XAML、TRX、发布目录、包源和当前用户自启。用 [scripts/collect-window.ps1](references/native-window.md) 经 UIA 和 DWM 自动采集窗口状态。
 
 - 先按[文件与实测规则清单](references/coverage.md)选择资源、TRX、XAML、截图及交互场景。用 `node "{SKILL_DIR}/scripts/check-observations.mjs" run.json --require smoke,layout` 核对宿主记录，把必测类型改为本次范围。
 - 项目配置、NuGet、安装、更新和自启见[部署检查与人工验收](references/deployment-checks.md)。自启回读使用 .NET 10 和随模板声明的 NuGet 依赖。

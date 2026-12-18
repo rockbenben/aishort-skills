@@ -43,6 +43,13 @@ function https(url) {
 }
 
 const rules = {
+  lockInstalled(r) {
+    strings(r,'package resolved installed');
+    need(exact(r.resolved) && r.resolved === r.installed, 'installed version differs from lock');
+  },
+  artifact(r) {
+    need(hex(r.sha256) && sha(r.file) === r.sha256.toLowerCase(), 'artifact digest mismatch');
+  },
   template(r) {
     strings(r, 'root stack');
     need(['electron','tauri'].includes(r.stack), 'unknown template');

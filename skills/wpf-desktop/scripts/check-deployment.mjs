@@ -107,12 +107,13 @@ function startup(s) {
   }
 }
 
-function update(s) {
+function update(s, archiveOnly = false) {
   require(stable(s.local) && stable(s.remote) && ['x64','arm64'].includes(s.arch), 'versions and architecture');
   const parts = s.local.split('.'), latest = s.remote.split('.');
   const index = parts.findIndex((part,i) => part !== latest[i]);
   const newer = index !== -1 && BigInt(latest[index]) > BigInt(parts[index]);
-  require(typeof s.prompt === 'boolean' && (!s.prompt || newer), 'prompt for non-newer version');
+  if (archiveOnly) require(text(s.asset), 'missing archive');
+  else require(typeof s.prompt === 'boolean' && (!s.prompt || newer), 'prompt for non-newer version');
   if (s.asset !== undefined) {
     require(newer && text(s.app) && basename(s.asset) === s.app + '-v' + s.remote + '-win-' + s.arch + '.zip',
       'wrong update asset');
@@ -155,7 +156,7 @@ function winget(s) {
     s.args.some(a => a.toLowerCase() === arg)), 'silent installer flags');
 }
 
-const checks = new Map(Object.entries({startup,update,cache,uninstall,winget}));
+const checks = new Map(Object.entries({startup,update,archive: s => update(s,true),cache,uninstall,winget}));
 try {
   const [mode, file, ...args] = process.argv.slice(2);
   if (mode === 'installer' && args.length <= 1) installer(file, args[0]);
