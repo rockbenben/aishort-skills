@@ -12,6 +12,14 @@
 
 管理员自启的 `Repair` 会创建或修复计划任务，将任务指向当前 `Environment.ProcessPath`，配置当前用户登录触发、`InteractiveToken`、`HighestAvailable`、独立工作目录、允许电池运行、无执行时限和忽略重复实例。它不会启动任务、安装钩子、退出旧驻留实例或迁移配置。旧版无归属标记／不同名称的任务，需要调用方验证旧动作和账户后按迁移规则备份处理，不能只凭名称认领。
 
+### 状态、归属与移动修复
+
+在后台调用 `ElevatedStartup.ReadState(options)`，测试用 `ReadState(target, store)`。成功时 Mode 为 Off、Plain 或 Administrator，另有 NeedsRepair 和 HasAdministratorTask。任务与普通入口并存时显示管理员模式并标记待修复。普通入口被禁用仍显示 Plain 并标记待修复。查询或归属失败抛出异常，保持未知，禁止自动修复。
+
+Run、旧 Run 和快捷方式在任何写入前核对目标和参数，即使没有 StartupApproved 记录也要核对。仅按当前路径或应用确认的上一位置认领。移动后用 `options with { PreviousExecutable = verifiedOldPath }` 提供同名程序的旧绝对路径，设置页与 helper 使用同一来源。不要直接把查到的陌生条目当成已确认路径，也不要在 helper 命令行接收外部路径。未配置时保留其他副本，安装卸载始终只清理当前安装位置。变更启动参数或程序名需要产品单独确认迁移规则。
+
+快捷方式读取 SLGP_RAWPATH，按完整路径忽略大小写比较目标与工作目录，参数精确匹配。只写变化的项，在调用写入前标记尝试。失败后仅恢复尝试过的项，继续检查其他独立项，保留回滚错误。
+
 ## 库选型与已知边界
 
 默认随模板采用托管任务后端、事务和回读。应用负责接入权限选择、入口分流和状态反馈。依赖版本按[升级流程](upgrade-dependencies.md)查询配置包源。

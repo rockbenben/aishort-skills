@@ -54,8 +54,7 @@ foreach (var entry in records)
     var link = plain && entry.Options.UseStartupShortcut ? ElevatedStartup.PlainShortcut(target) : null;
     if (plain && !ElevatedStartup.ApprovalEnabled(entry.Approval))
         throw new InvalidDataException("Plain startup disabled by StartupApproved");
-    var actual = entry.Shortcut is { } item ? item with { FileContentsBase64 = null } : null;
-    if (entry.Run != run || entry.LegacyRun != null || actual != link)
+    if (entry.Run != run || entry.LegacyRun != null || !ElevatedStartup.MatchesShortcut(entry.Shortcut, link))
         throw new InvalidDataException("Run, legacy Run or shortcut mismatch");
     Console.WriteLine($"{entry.Mode} readback OK");
 }

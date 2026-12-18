@@ -30,7 +30,9 @@ public enum StartupFailure { None, AccountMismatch, AccessDenied, OwnershipConfl
 public sealed record StartupResult(StartupOutcome Outcome, string? Detail = null, StartupFailure Failure = StartupFailure.None);
 public sealed class StartupOwnershipException(string message) : InvalidOperationException(message);
 public sealed class StartupRollbackException(string message, Exception inner) : IOException(message, inner);
-public sealed record StartupOptions(string AppId, string ExecutableName, string TrayArguments = "--tray", string? LegacyRunValueName = null, string? PlainArguments = null, int LogonDelaySeconds = 3, bool UseStartupShortcut = false);
+public sealed record StartupOptions(string AppId, string ExecutableName, string TrayArguments = "--tray", string? LegacyRunValueName = null, string? PlainArguments = null, int LogonDelaySeconds = 3, bool UseStartupShortcut = false, string? PreviousExecutable = null);
+public enum StartupMode { Off, Plain, Administrator }
+public sealed record StartupState(StartupMode Mode, bool NeedsRepair, bool HasAdministratorTask);
 public sealed record StartupShortcut(string Executable, string Arguments, string WorkingDirectory)
 {
     // A native snapshot preserves fields outside the three the app uses for startup.
@@ -110,8 +112,61 @@ public static class ElevatedStartup
         _ => throw new IOException("Unknown StartupApproved data. Preserve the entry.")
     };
 
-    private static bool MatchesShortcut(StartupShortcut? actual, StartupShortcut? desired)
-        => (actual is null ? null : actual with { FileContentsBase64 = null }) == desired;
+    private static bool SamePath(string a, string b) =>
+        Path.IsPathFullyQualified(a) && Path.IsPathFullyQualified(b) &&
+        string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+
+    public static bool MatchesShortcut(StartupShortcut? actual, StartupShortcut? desired)
+        => actual is null || desired is null ? actual == desired :
+            SamePath(actual.Executable, desired.Executable) && actual.Arguments == desired.Arguments &&
+            SamePath(actual.WorkingDirectory, desired.WorkingDirectory);
+
+    // Only trust a previous location explicitly identified by the host. Never infer it from AppId.
+    private static void CheckPlainOwnership(StartupTarget target, string? run, string? legacy,
+        StartupShortcut? link, bool installedOnly = false)
+    {
+        var options = target.Options;
+        string args = options.PlainArguments ?? options.TrayArguments;
+        bool Owns(string path) => Path.IsPathFullyQualified(path) &&
+            Path.GetFileName(path).Equals(options.ExecutableName, StringComparison.OrdinalIgnoreCase) &&
+            (installedOnly || SamePath(path, target.Executable) ||
+                options.PreviousExecutable is { } old && SamePath(path, old));
+        foreach (string command in new[] {run, legacy}.OfType<string>())
+        {
+            var match = Regex.Match(command, """\A"([^"]+)"(.*)\z""");
+            if (!match.Success || !Owns(match.Groups[1].Value) ||
+                match.Groups[2].Value != (" " + args).TrimEnd())
+                throw new StartupOwnershipException("Unexpected Run path or arguments.");
+        }
+        if (link != null && (!Owns(link.Executable) || link.Arguments != args))
+            throw new StartupOwnershipException("Unexpected startup shortcut path or arguments.");
+    }
+
+    public static StartupState ReadState(StartupTarget target, IStartupStore store)
+    {
+        var options = target.Options;
+        var task = store.ReadTask(target.TaskName);
+        if (task != null && !Owned(task, target))
+            throw new StartupOwnershipException("Unexpected startup task owner.");
+        var run = store.ReadRun(options.AppId);
+        var legacy = LegacyRunName(options) is { } name ? store.ReadRun(name) : null;
+        var link = store.ReadShortcut(options.AppId);
+        CheckPlainOwnership(target, run, legacy, link);
+        bool ordinary = run != null || legacy != null || link != null;
+        if (task != null) return new(StartupMode.Administrator, ordinary || !Matches(task, target), true);
+        if (!ordinary) return new(StartupMode.Off, false, false);
+        bool enabled = ApprovalEnabled(store.ReadApproval(options.AppId, options.UseStartupShortcut));
+        bool matches = options.UseStartupShortcut
+            ? run == null && MatchesShortcut(link, PlainShortcut(target))
+            : link == null && run == PlainCommand(target);
+        return new(StartupMode.Plain, !enabled || !matches || legacy != null, false);
+    }
+
+    public static StartupState ReadState(StartupOptions options)
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        return ReadState(Target(options, Environment.ProcessPath ?? "", identity.User!.Value), new WindowsStartupStore());
+    }
 
     private static string? LegacyRunName(StartupOptions options) =>
         string.Equals(options.LegacyRunValueName, options.AppId, StringComparison.OrdinalIgnoreCase)
@@ -222,6 +277,7 @@ public static class ElevatedStartup
     private static bool TargetsInstalledCopy(StartupTarget target, string? task, string? run,
         string? legacyRun, StartupShortcut? shortcut)
     {
+        CheckPlainOwnership(target, run, legacyRun, shortcut, installedOnly: true);
         var paths = new List<string>();
         if (task is not null)
         {
@@ -292,6 +348,7 @@ public static class ElevatedStartup
             if (operation == StartupOperation.UninstallInstalled &&
                 !TargetsInstalledCopy(target, beforeTask, beforeRun, beforeLegacy, beforeShortcut))
                 return new(StartupOutcome.Unchanged);
+            CheckPlainOwnership(target, beforeRun, beforeLegacy, beforeShortcut);
             if (!allowTaskChanges && beforeTask is not null)
                 throw new UnauthorizedAccessException("A startup task appeared. Retry cleanup to request consent.");
         }
@@ -313,9 +370,6 @@ public static class ElevatedStartup
                 var data = store.ReadApproval(id, shortcut);
                 bool enabled = ApprovalEnabled(data);
                 if (data is null || (wanted && enabled)) return;
-                if (exists && !TargetsInstalledCopy(target, null, shortcut ? null : beforeRun,
-                    null, shortcut ? beforeShortcut : null))
-                    throw new StartupOwnershipException("Startup approval belongs to a different copy.");
                 approvals.Add(shortcut, data);
             }
             Inspect(false, beforeRun != null, desiredRun != null);
@@ -329,6 +383,7 @@ public static class ElevatedStartup
         catch (Exception ex) { throw Failure("snapshot startup permissions", target, ex); }
         if (taskMatches && beforeRun == desiredRun && beforeLegacy is null && shortcutMatches && approvals.Count == 0)
             return new(StartupOutcome.Unchanged);
+        bool runAttempted = false, legacyAttempted = false;
         var attempted = new List<bool>();
         bool taskWriteAttempted = false, shortcutWriteAttempted = false;
         string stage = remove ? "remove task" : "register task";
@@ -347,8 +402,16 @@ public static class ElevatedStartup
                     $"Expected XML: {(remove ? "<absent>" : TaskXml(target))}; " +
                     $"Actual XML: {after ?? "<absent>"}");
             stage = "update plain startup";
-            store.WriteRun(target.Options.AppId, desiredRun);
-            if (legacy is not null) store.WriteRun(legacy, null);
+            if (beforeRun != desiredRun)
+            {
+                runAttempted = true;
+                store.WriteRun(id, desiredRun);
+            }
+            if (legacy != null && beforeLegacy != null)
+            {
+                legacyAttempted = true;
+                store.WriteRun(legacy, null);
+            }
             if (!shortcutMatches)
             {
                 shortcutWriteAttempted = true;
@@ -389,7 +452,7 @@ public static class ElevatedStartup
             catch (Exception rollback) { errors.Add(rollback); }
             try
             {
-                store.WriteRun(target.Options.AppId, beforeRun);
+                if (runAttempted) store.WriteRun(id, beforeRun);
                 if (store.ReadRun(target.Options.AppId) != beforeRun)
                     throw new IOException("Previous Run entry could not be verified after rollback.");
             }
@@ -398,7 +461,7 @@ public static class ElevatedStartup
             {
                 try
                 {
-                    store.WriteRun(legacy, beforeLegacy);
+                    if (legacyAttempted) store.WriteRun(legacy, beforeLegacy);
                     if (store.ReadRun(legacy) != beforeLegacy)
                         throw new IOException("Legacy Run entry could not be verified after rollback.");
                 }
@@ -813,7 +876,7 @@ internal sealed class StartupShortcutStore(string directory)
             link = (IShellLinkW)new ShellLink();
             ((System.Runtime.InteropServices.ComTypes.IPersistFile)link).Load(path, 0);
             var shellLink = (IShellLinkW)link;
-            return new(ReadText((buffer, capacity) => shellLink.GetPath(buffer, capacity, IntPtr.Zero, 0)),
+            return new(ReadText((buffer, capacity) => shellLink.GetPath(buffer, capacity, IntPtr.Zero, 4 /* SLGP_RAWPATH */)),
                 ReadText(shellLink.GetArguments), ReadText(shellLink.GetWorkingDirectory))
             { FileContentsBase64 = Convert.ToBase64String(contents) };
         }

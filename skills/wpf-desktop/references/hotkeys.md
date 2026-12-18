@@ -1,6 +1,6 @@
 # 热键录制与选键
 
-将 [HotkeyCapture.cs](../templates/HotkeyCapture.cs)、[HotkeyPickerWindow.xaml](../templates/HotkeyPickerWindow.xaml) 和 [HotkeyPickerWindow.xaml.cs](../templates/HotkeyPickerWindow.xaml.cs) 一起复制到启用 UseWPF 的项目。XAML 使用 Page 构建项，修改 DesktopInput 命名空间时同步 x:Class。模板只处理键盘输入、候选键和组合校验，不注册系统热键。普通组合用 WPF 事件即可。系统截走组合、键盘缺键或希望选 Tab、Esc 时，提供「选择按键」作为并列入口。
+将 [HotkeyCapture.cs](../templates/HotkeyCapture.cs)、[HotkeyPickerWindow.xaml](../templates/HotkeyPickerWindow.xaml) 和 [HotkeyPickerWindow.xaml.cs](../templates/HotkeyPickerWindow.xaml.cs) 一起复制到启用 UseWPF 的项目。XAML 使用 Page 构建项，修改 DesktopInput 命名空间时同步 x:Class 和 xmlns:local。模板只处理键盘输入、候选键和组合校验，不注册系统热键。普通组合用 WPF 事件即可。系统截走组合、键盘缺键或希望选 Tab、Esc 时，提供「选择按键」作为并列入口。
 
 在窗口事件里打开选择器。默认要求修饰键，隐藏前缀。支持前缀或裸键的执行端可分别传入 allowPrefix 或 allowBare。可选 supported 按 Key 筛选候选，validate 接收完整 HotkeyBinding，返回错误文字或 null。已有绑定无法回填时构造器抛出 ArgumentException，调用方应保留原值并提示原因。
 
@@ -9,6 +9,12 @@ var picker = new DesktopInput.HotkeyPickerWindow(current) { Owner = this };
 if (picker.ShowDialog() == true && picker.Result is { } draft)
     ApplyDraft(draft);
 ```
+
+### 录制会话
+
+选择窗口默认只录主键，保留复选框和前缀。勾选「录制完整组合」后，按住修饰键与主键一起录制。传入 `allowPrefix: true` 后，先按住 F2 再按 A 得到 F2+A。传入 `allowSides: true` 后可勾选「区分左右修饰键」，例如 RCtrl+A。Side 非空或有前缀时需由支持这些语义的运行端执行。主键和前缀的列表显示当前键盘布局下的 OEM 字符，配置仍用 token。
+
+有全局绑定时传入 `suspend: hotkeys.Pause`。宿主的 Pause() 暂停已有注册，返回 IDisposable，释放时恢复注册并向用户反馈失败。暂停失败应在宿主回滚后抛出。应用没有全局热键时可省略此回调。窗口在聚焦或重新激活时创建 HotkeySession，全部拦截键释放后提交一次。失焦、切换窗口或关闭会放弃未完成的组合并释放暂停对象。
 
 ## 两个入口共用一份草稿
 
@@ -20,15 +26,15 @@ if (picker.ShowDialog() == true && picker.Result is { } draft)
 ## 按用途选择规则
 
 - Global 要求修饰键。AllowBare 只给明确支持单键的功能。两者裸 Enter 放行，裸 Delete、Backspace 清空，Ctrl+Delete 仍可录。模板拒绝 Alt+F4、Alt+Tab、Alt+Esc、Alt+Space、Ctrl+Esc、Ctrl+Shift+Esc，按产品补充。对选择、导入、旧配置和注册前的有效值执行同一校验。
-- 所有模式 Esc 取消，Tab 和 Shift+Tab 导航。MainKey 忽略现场修饰键，所有 Tab 组合放行。Send 允许裸 Enter、Delete 和 Alt+F4，必须再由发送端验证能否编码。可另给手输入口。滚轮仅在发送端支持时单独捕捉，点击聚焦不计作输入。
+- 所有模式 Esc 取消，Tab 和 Shift+Tab 导航。MainKey 忽略现场修饰键，所有 Tab 组合放行。Send 允许裸 Enter、Delete 和 Alt+F4，必须再由发送端验证能否编码。可另给手输入口。发送框在 PreviewKeyDown 使用 `HotkeyCapture.Read(e, CaptureMode.Send, out var value, canEncode)`，仅 Select 时写值。PreviewMouseWheel 调用 `HotkeyCapture.ReadWheel(e, canEncode)`，水平滚动用 `Wheel(mods, delta, true, canEncode)`。仅非空结果可提交。点击聚焦不计作输入。
 - 冲突检查使用规范化的修饰位、VK、前缀与作用域，额外检查前缀本身及后缀是否占用已有功能键。普通组合用 [RegisterHotKey](shell-input.md#全局热键与快捷键录制)，只在注册时加 MOD_NOREPEAT。通过策略校验仍可能被占用。注册失败保留或恢复旧绑定，回报恢复结果，成功后再写偏好。
 
 ## 可选的按住前缀
 
 仅在运行端支持时启用。用 CanHold 过滤 CapsLock、F1–F24。按住 F2 再按 A 与先松 F2 再按 A 语义不同。前缀不能与主键相同。前缀加修饰键加主键、左右独立修饰键都不能直接交给 RegisterHotKey。
 
-需要拦截前缀时，另接前台录制会话。开始时把已按下的键放入 held，swallowed 为空。重复按下只沿用首次拦截决定。裸前缀按下预览 `F2+…`，先松开则撤销预览。后缀按下时按实际修饰键组装并校验完整组合。完成或取消后等 swallowed 中的键全部释放再结束，未吞的按下对应的释放要放行。拦了 Shift 时显式处理 Shift+Tab 后退。失焦、窗口关闭或切换条目立即释放监听，Dispatcher 回调检查会话身份和前台窗口。监听失败仍可用列表。
+模板使用 WPF 前台路由事件。HotkeySession.Receive 也能接收宿主提供的 Key 和按下／释放状态。接入时先传入已按下的键，Receive 返回 true 才拦截。Finished 后检查 Rejected 和 Result，释放会话。不要同时从两条路径送入同一事件。WPF 收不到系统截走的按键，也不能阻止 CapsLock 的系统锁定状态变化。需要系统级抑制时由宿主在当前编辑窗口前台期间接入原生事件源，切换窗口立即停止，失败时保留列表入口。
 
 ## 验证
 
-在技能目录运行 `node scripts/test-source.mjs templates/HotkeyCapture.cs`。接入后用真实控件对照录制和列表选择 Ctrl+1、小键盘、中文输入法下的 OEM 键、Win 组合，核对保存重开与触发。再测 Esc 不关外窗、焦点往返、占用回退、长按不连发、切换编辑行无旧回调。支持前缀时补测先松、同时按住及锁定键状态。
+在技能目录运行 `node scripts/test-source.mjs templates/HotkeyCapture.cs`。探针分别编译纯 WPF 和 WPF 与 WinForms 混合项目，通过隐藏窗口和模拟路由事件验证控件，不安装系统钩子。接入后用真实控件对照录制和列表选择 Ctrl+1、小键盘、中文输入法下的 OEM 键、Win 组合，核对保存重开与触发。再测 Esc 不关外窗、焦点往返、占用回退、长按不连发、切换编辑行无旧回调。支持前缀时补测先松、同时按住及锁定键状态。
