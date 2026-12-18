@@ -1,7 +1,15 @@
-import { createRequire } from 'node:module';
+import { chromium } from 'playwright';
 import { readFileSync, realpathSync } from 'node:fs';
-import { relative, resolve, sep } from 'node:path';
-import { checkTool } from './check-submission.mjs';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+function luminance(hex) {
+  const [r,g,b] = hex.slice(1).match(/../g).map(pair => {
+    const c = parseInt(pair,16)/255;
+    return c <= 0.04045 ? c/12.92 : ((c+0.055)/1.055)**2.4;
+  });
+  return 0.2126*r + 0.7152*g + 0.0722*b;
+}
 
 // Runs in the page with scripts disabled. Limit claims to text on solid backgrounds.
 function measureText() {
@@ -38,13 +46,11 @@ function measureText() {
   return {samples, unsupported};
 }
 
-export async function checkCardContrast(installed, assets, sources) {
-  if (!sources.length) throw Error('NO INPUT: expected HTML card sources under assets/');
-  const { chromium } = createRequire(resolve(installed, 'package.json'))('playwright');
-  const browser = await chromium.launch({executablePath: process.env.HTML_SHOT_EXECUTABLE || undefined});
+export async function checkCardContrast(assets, sources) {
+  if (!sources.length) throw Error('NO INPUT: expected local HTML files');
   const base = realpathSync(assets);
+  const browser = await chromium.launch({executablePath: process.env.HTML_SHOT_EXECUTABLE || undefined});
   const origin = 'https://card.invalid';
-  const results = new Map();
   try {
     const page = await browser.newPage({javaScriptEnabled: false, serviceWorkers: 'block', viewport: {width: 1280, height: 640}});
     const missing = [];
@@ -65,23 +71,30 @@ export async function checkCardContrast(installed, assets, sources) {
     });
     let total = 0;
     for (const source of sources) {
-      const name = relative(assets, source).split(sep).join('/');
+      const local = relative(base,realpathSync(source));
+      if (isAbsolute(local) || local.startsWith('..'+sep)) throw Error('HTML outside base directory');
+      const name = local.split(sep).join('/');
       await page.goto(origin + '/' + name.split('/').map(encodeURIComponent).join('/'));
       if (missing.length) throw Error(name + ': cannot load local styles ' + missing.join(', '));
       const {samples, unsupported} = await page.evaluate(measureText);
       if (!samples.length) throw Error(name + ': NO INPUT for visible text contrast');
       if (unsupported.length) console.warn(name + ': manually review complex backgrounds', unsupported);
       for (const {label, args} of samples) {
-        const key = args.join(' ');
-        if (!results.has(key)) {
-          try { checkTool('desktop-app-style/contrast.mjs', ...args); }
-          catch (error) { throw Error(name + ' ' + label + ' ' + key + ': ' + error.message); }
-          results.set(key, true);
-        }
+        const [role,foreground,background] = args;
+        const [a,b] = [foreground,background].map(luminance);
+        const ratio = (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);
+        const minimum = role === 'large' ? 3 : 4.5;
+        if (ratio < minimum)
+          throw Error(name+' '+label+' '+args.join(' ')+': Increase contrast '+ratio.toFixed(4)+' < '+minimum);
       }
       total += samples.length;
     }
     console.log('Card contrast:', total, 'text elements in', sources.length, 'HTML sources');
     return total;
   } finally { await browser.close(); }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try { await checkCardContrast(process.cwd(),process.argv.slice(2)); }
+  catch (error) { console.error(error.message); process.exitCode = 1; }
 }

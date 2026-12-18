@@ -92,6 +92,8 @@ node render.mjs template.example.html card.png
 
 ## 常用参数
 
+可在目标项目中运行[产物检查](references/inspect.md)，校验图片实际尺寸、编码、透明度、卡片大小和标准图标规格。
+
 运行 `node render.mjs --help` 或 `node icons.mjs --help` 查看当前参数。按需查阅[渲染](references/cli.md)、[图标](references/icons.md)、[模板](references/templates.md)及[安全边界](references/security.md)。
 
 ## 边界与限制

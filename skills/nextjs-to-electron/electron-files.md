@@ -26,6 +26,21 @@ The sample assumes `next build` produces `out/`. If the web build needs its serv
 
 The sample test script lists files explicitly for shell portability. A project may use another discovery command if its Node version and CI shell support it; confirm that tests actually run.
 
+## Check a target project
+
+From the application's root, run the checker with Node.js 22 or later. Use the absolute path to the installed skill.
+
+```sh
+node "/path/to/nextjs-to-electron/scripts/check-project.mjs"
+node "/path/to/nextjs-to-electron/scripts/check-project.mjs" --unpacked "dist-electron/win-unpacked"
+```
+
+Use `--project "path/to/app"` to select another project. Use `--source-only` before building. The checker reads the Next export and image options, package scripts, main process, protocol, locale constants, builder resource mappings and icon. The default run also checks the actual start page and nonempty `_next` assets. The unpacked check looks for a Windows EXE and compares each exported file and the tray icon with the source build by SHA-256. It does not launch the EXE or verify the signature. The checker exits nonzero when a rule fails. It performs local reads and does not execute target source.
+
+The source checks recognize the shell layout in this guide and the shown builder YAML or `package.json` configuration. Review custom Electron wrappers and builder formats directly. Run the installed regression with `node --test "/path/to/nextjs-to-electron/tests/check-project.test.mjs"`. It uses temporary targets to exercise both passing and broken files.
+
+Launch the real application to verify runtime isolation, navigation, locale and window state, duplicate launches and tray recovery. Use the ZIP and draft verification in [CI](#ci) to check release assets, digests and source identity.
+
 ## Existing installations
 
 Keep the existing userData path, app identity and state keys. The [store](templates/electron/store.js) has a single writer in the main process. It defaults on missing state and blocks autosaves after read or parse errors. Repair a damaged file explicitly and reopen. A false result from set means the change was not persisted.

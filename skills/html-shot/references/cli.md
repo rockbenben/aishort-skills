@@ -61,6 +61,8 @@ start with WebP quality 82 or JPEG quality 90 instead of reduced-colour PNG.
 Use `inspect.mjs`: it reports dimensions, format, alpha-channel presence, and pixel opacity.
 A rounded badge should have non-opaque pixels; an apple-touch icon must be fully opaque.
 
+See [artifact checks](inspect.md) for image and icon validation.
+
 ## Readiness and failures
 
 Wait for page load, then network-idle for at most 10s, fonts, an optional visible marker, and

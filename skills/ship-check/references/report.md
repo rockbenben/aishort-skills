@@ -1,6 +1,46 @@
 # 结构化记录示例
 
-结构化记录每轮用一份 JSON。检查通过退出 0，字段错误退出 1。面向用户仍按原格式汇报。输入和后果是否真实、是否可达、方案取舍和排序依据需人工核实。
+## 从项目和走查记录采集
+
+使用 Node.js 22.18+，从项目根运行。采集器只读本地文件，不执行项目脚本。检查通过退出 0，证据缺失或不一致退出 1。
+
+```sh
+node "{SKILL_DIR}/collect.mjs" --inventory
+node "{SKILL_DIR}/collect.mjs" --root . audit.md
+node "{SKILL_DIR}/collect.mjs" --tap results.tap --saved first.db --reopened second.db
+node "{SKILL_DIR}/collect.mjs" --notes ux walk.md
+node "{SKILL_DIR}/collect.mjs" --notes product --root . menu.md
+node "{SKILL_DIR}/collect.mjs" --complete first.md second.md third.md
+node --test "{SKILL_DIR}/tests/report.test.mjs"
+```
+
+- `--inventory` 从有 HEAD 的 Git 项目列出跟踪路径、未忽略的新文件、相对 HEAD 的改动和常见测试文件。清单不证明已审查所有文件。
+- 代码审查按[现有逐行格式](code-audit.md)直接读取 Markdown，包括每轮汇总。也接受带 ship-check 标记的 JSON 围栏或独立报告文件。`--root` 核对引用的 file:line 属于指定项目且行号存在。历史报告应指向对应版本。
+- `--complete` 按输入顺序从第一轮累计，分别要求每种模式以连续两轮零新增结束。未完成时省略此参数。相同根因是否重复、两轮是否独立需人工判断。
+- `--tap` 读取一次 `node --test --test-reporter=tap` 的完整输出。仍需检查原进程退出码。零通过、失败或取消会报错，跳过和待办单列。测试是否覆盖复现与正常路径需对照用例。
+- `--saved` 与 `--reopened` 比较两份独立非空快照的实际字节。仅用于要求原样保留的文件。首次使用、真实保存和重开、升级操作以及外部服务状态需实际走查。
+
+### 走查笔记
+
+每轮一个 Markdown 文件。每行用中点分隔，字段内不要用中点。直接记录观察，不用另算统计。以下为 ux 示例。
+
+```text
+入口 · 编辑页
+用户 · 新用户
+任务 · 保存文档
+走查 · 点击保存 · 已验证
+问题 · 编辑页 · 清空名称再保存 · 提示名称为空 · 无响应 · 无法保存 · 高 · 已验证 · 仅建议
+证伪 · 另有快捷键提示
+回归 · 正常文件名保存成功
+```
+
+任务可写一至三行。走查标为绕过验证时在末尾再写未覆盖范围。未验证时追加尝试、阻碍、复验方法三个字段，不可列入确认问题。问题标为绕过验证时在修复字段后加未覆盖范围。每个证伪原因占一行。
+
+product 保留入口、用户、任务、走查和证伪行，用建议行代替问题和回归。依次填写编号、结论、优先级、类型、位置、期望、实际、影响、方案、保持不变的行为、验证、规模、置信度。🟡 再加取舍和倾向，❌ 仅写编号、结论、问题、理由。检查编号和结论顺序。用户回复菜单、优先级、授权与取舍按[建议规范](proposal-menu.md)复核。
+
+## 兼容 JSON
+
+每轮一份 JSON。输入和后果是否真实、是否可达、方案取舍和排序依据需人工核实。
 
 ## code
 
@@ -33,4 +73,4 @@ counts 依次对应 ✅、🟡、❌。🟡 在 ✅ 字段上补充 tradeoff 和
  "impact":"无法完成保存","priority":"P1","evidence":"已验证","fix":"仅建议"}]}
 ```
 
-evidence 取已验证、绕过验证或未验证。未改动的建议把 fix 写成「仅建议」，其余写实际修改。
+evidence 取已验证、绕过验证或未验证。绕过验证补 uncovered。未验证只写入走查步骤，附 attempt、blocker、retry。未改动的建议把 fix 写成「仅建议」，其余写实际修改。

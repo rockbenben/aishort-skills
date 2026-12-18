@@ -262,7 +262,75 @@ function secureConfigFile(file, io = fs, platform = process.platform) {
   }
 }
 
-module.exports = { createPublishHelpers, parseLifecycleConfiguration, migrateConfig };
+function validateConfig(CONFIG, env = process.env) {
+  if (!CONFIG || typeof CONFIG !== "object" || Array.isArray(CONFIG)) {
+    throw new Error("CONFIG_INVALID: expected a JSON object");
+  }
+
+  CONFIG = { ...CONFIG };
+  var REQUIRED = ["access_key", "secret_key", "endpoint", "bucket", "public_url"];
+  if (!CONFIG.access_key && env.MD_WEB_ACCESS_KEY) CONFIG.access_key = env.MD_WEB_ACCESS_KEY;
+  if (!CONFIG.secret_key && env.MD_WEB_SECRET_KEY) CONFIG.secret_key = env.MD_WEB_SECRET_KEY;
+  var missing = REQUIRED.filter(function (k) { return typeof CONFIG[k] !== "string" || !CONFIG[k].trim(); });
+  if (missing.length) {
+    throw new Error("CONFIG_INVALID: missing config fields: " + missing.join(", "));
+  }
+  // The two most common hand-typed mistakes: pasting the endpoint with its scheme (R2's
+  // dashboard shows it as https://...), and a public_url without one. The endpoint's scheme
+  // is stripped below, so a pasted one no longer reaches the Host header; what is left to
+  // reject is a real path in it ("host/bucket"), which would break the Host header and the
+  // signature with an opaque DNS error. A public_url without a scheme yields a link that
+  // is not a link.
+  CONFIG.endpoint = String(CONFIG.endpoint).trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+  CONFIG.public_url = String(CONFIG.public_url).trim().replace(/\/+$/, "");
+  if (!/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d{1,5})?$/i.test(CONFIG.endpoint) || CONFIG.endpoint.includes("..")) {
+    throw new Error("CONFIG_INVALID: endpoint must be a bare hostname (e.g. ACCOUNT_ID.r2.cloudflarestorage.com)");
+  }
+  // A port is allowed and must be split off: https.request takes the host and the
+  // port separately, and handing it "host:port" as the hostname makes Node resolve
+  // the literal string (ENOTFOUND host:port). The Host header keeps the port,
+  // which is exactly what SigV4 signs.
+  var ENDPOINT_HOST = CONFIG.endpoint;
+  var ENDPOINT_PORT = null;
+  var endpointWithPort = /^([^:]+):(\d{1,5})$/.exec(CONFIG.endpoint);
+  if (endpointWithPort) {
+    ENDPOINT_HOST = endpointWithPort[1];
+    ENDPOINT_PORT = Number(endpointWithPort[2]);
+    if (ENDPOINT_PORT < 1 || ENDPOINT_PORT > 65535) {
+      throw new Error("CONFIG_INVALID: endpoint port must be 1..65535");
+    }
+  }
+  if (!/^https?:\/\//i.test(CONFIG.public_url)) {
+    throw new Error("CONFIG_INVALID: public_url must start with https:// or http:// (e.g. https://pub-XXXX.r2.dev)");
+  }
+
+  try {
+    var publicBase = new (require("node:url").URL)(CONFIG.public_url);
+    if (publicBase.username || publicBase.password || /[?#\\\s]/.test(CONFIG.public_url))
+      throw new Error();
+  } catch {
+    throw new Error("CONFIG_INVALID: public_url must be a base URL without credentials, query or fragment");
+  }
+  if (CONFIG.region !== undefined && (typeof CONFIG.region !== "string" || !/^[a-z0-9-]+$/i.test(CONFIG.region))) {
+    throw new Error("CONFIG_INVALID: region must be auto or the storage region");
+  }
+  if (!/^[a-z0-9_.-]+$/i.test(CONFIG.bucket) || /^\.+$/.test(CONFIG.bucket)) {
+    throw new Error("CONFIG_INVALID: bucket must be a single bucket name");
+  }
+  return { config: CONFIG, endpointHost: ENDPOINT_HOST, endpointPort: ENDPOINT_PORT };
+}
+
+function expireDays(config) {
+  var d = config.expire_days;
+  if (d == null || d === "") return null;
+  if ((typeof d !== "number" && !(typeof d === "string" && /^\d+$/.test(d))) ||
+      !Number.isSafeInteger(Number(d)) || Number(d) < 0) {
+    throw new Error("CONFIG_INVALID: expire_days must be a non-negative integer");
+  }
+  return Number(d);
+}
+
+module.exports = { createPublishHelpers, parseLifecycleConfiguration, migrateConfig, validateConfig, expireDays };
 
 // Importing exposes helpers without reading config or starting an upload.
 if (require.main === module) {
@@ -381,73 +449,11 @@ if (require.main === module) {
     }
     process.exit(1);
   }
-  if (!CONFIG || typeof CONFIG !== "object" || Array.isArray(CONFIG)) {
-    console.error("CONFIG_INVALID: expected a JSON object in " + CONFIG_PATH);
-    process.exit(1);
-  }
-
-  var REQUIRED = ["access_key", "secret_key", "endpoint", "bucket", "public_url"];
-  // Credentials may come from the environment instead of the config file, so a user
-  // who does not want a long-lived secret at rest never has to write one there.
-  // The file wins when both are set, so an existing setup keeps working unchanged.
-  if (!CONFIG.access_key && process.env.MD_WEB_ACCESS_KEY) CONFIG.access_key = process.env.MD_WEB_ACCESS_KEY;
-  if (!CONFIG.secret_key && process.env.MD_WEB_SECRET_KEY) CONFIG.secret_key = process.env.MD_WEB_SECRET_KEY;
-  // config.json holds the bucket secret. Written with the default umask it lands at
-  // 0644, i.e. readable by every account on the machine; 0600 is the difference
-  // between "only me" and "everyone", and it costs one call. Windows ACLs are not
-  // chmod, so this is POSIX-only — the env vars above are the portable answer.
-  var missing = REQUIRED.filter(function (k) { return typeof CONFIG[k] !== "string" || !CONFIG[k].trim(); });
-  if (missing.length) {
-    console.error("Missing config fields: " + missing.join(", "));
-    console.error("Edit: " + CONFIG_PATH);
-    process.exit(1);
-  }
-  // The two most common hand-typed mistakes: pasting the endpoint with its scheme (R2's
-  // dashboard shows it as https://...), and a public_url without one. The endpoint's scheme
-  // is stripped below, so a pasted one no longer reaches the Host header; what is left to
-  // reject is a real path in it ("host/bucket"), which would break the Host header and the
-  // signature with an opaque DNS error. A public_url without a scheme yields a link that
-  // is not a link.
-  CONFIG.endpoint = String(CONFIG.endpoint).trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "");
-  CONFIG.public_url = String(CONFIG.public_url).trim().replace(/\/+$/, "");
-  if (!/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d{1,5})?$/i.test(CONFIG.endpoint) || CONFIG.endpoint.includes("..")) {
-    console.error("CONFIG_INVALID: endpoint must be a bare hostname (e.g. ACCOUNT_ID.r2.cloudflarestorage.com)");
-    process.exit(1);
-  }
-  // A port is allowed and must be split off: https.request takes the host and the
-  // port separately, and handing it "host:port" as the hostname makes Node resolve
-  // the literal string (ENOTFOUND host:port). The Host header keeps the port,
-  // which is exactly what SigV4 signs.
-  var ENDPOINT_HOST = CONFIG.endpoint;
-  var ENDPOINT_PORT = null;
-  var endpointWithPort = /^([^:]+):(\d{1,5})$/.exec(CONFIG.endpoint);
-  if (endpointWithPort) {
-    ENDPOINT_HOST = endpointWithPort[1];
-    ENDPOINT_PORT = Number(endpointWithPort[2]);
-    if (ENDPOINT_PORT < 1 || ENDPOINT_PORT > 65535) {
-      console.error("CONFIG_INVALID: endpoint port must be 1..65535");
-      process.exit(1);
-    }
-  }
-  if (!/^https?:\/\//i.test(CONFIG.public_url)) {
-    console.error("CONFIG_INVALID: public_url must start with https:// or http:// (e.g. https://pub-XXXX.r2.dev)");
-    process.exit(1);
-  }
-
   try {
-    var publicBase = new (require("node:url").URL)(CONFIG.public_url);
-    if (publicBase.username || publicBase.password || /[?#\\\s]/.test(CONFIG.public_url))
-      throw new Error();
-  } catch {
-    console.error("CONFIG_INVALID: public_url must be a base URL without credentials, query or fragment");
-    process.exit(1);
-  }
-  if (CONFIG.region !== undefined && (typeof CONFIG.region !== "string" || !/^[a-z0-9-]+$/i.test(CONFIG.region))) {
-    console.error("CONFIG_INVALID: region must be auto or the storage region");
-    process.exit(1);
-  }
-  if (!/^[a-z0-9_.-]+$/i.test(CONFIG.bucket) || /^\.+$/.test(CONFIG.bucket)) {
-    console.error("CONFIG_INVALID: bucket must be a single bucket name");
+    var { config: CONFIG, endpointHost: ENDPOINT_HOST, endpointPort: ENDPOINT_PORT } = validateConfig(CONFIG);
+  } catch (error) {
+    console.error(error.message);
+    console.error("Edit: " + CONFIG_PATH);
     process.exit(1);
   }
 
@@ -660,16 +666,6 @@ if (require.main === module) {
   // absent expire_days means this tool never sends one at all, and an object-scoped
   // token is enough. null ("do not touch the bucket") is not the same as
   // expire_days: 0 ("remove this skill's rule, leave every other rule alone").
-  function expireDays() {
-    var d = CONFIG.expire_days;
-    if (d == null || d === "") return null;
-    if ((typeof d !== "number" && !(typeof d === "string" && /^\d+$/.test(d))) ||
-        !Number.isSafeInteger(Number(d)) || Number(d) < 0) {
-      throw new Error("CONFIG_INVALID: expire_days must be a non-negative integer");
-    }
-    return Number(d);
-  }
-
   // Fingerprints the viewer, not the retention setting: whether the site files in the
   // bucket are the ones in this skill. Leaving expire_days out means editing the
   // expiry does not make a current deployment look unprovisioned.
@@ -734,7 +730,7 @@ if (require.main === module) {
   }
 
   function setLifecycleRule() {
-    var days = expireDays();
+    var days = expireDays(CONFIG);
     if (days === null) {
       console.log("  Lifecycle: untouched (set expire_days to let this skill manage it)");
       return Promise.resolve();
@@ -855,7 +851,7 @@ if (require.main === module) {
   // every published document depends on — as a side effect of publishing one document.
   // It now refuses and names the one command that provisions it.
   function setup() {
-    expireDays(); // Reject malformed retention settings before any writes.
+    expireDays(CONFIG);
     console.log("Provisioning viewer: index.html + assets at the bucket root, then the lifecycle rule.");
     return deployServer().then(function () {
       console.log("Viewer ready: " + CONFIG.public_url + "/index.html");

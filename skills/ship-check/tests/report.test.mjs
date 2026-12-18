@@ -1,0 +1,114 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+const root = join(import.meta.dirname, '..');
+const read = file => readFileSync(join(root, file), 'utf8');
+function temporary(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'skill checks '));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  return (name, content) => {
+    const file = join(dir, name);
+    writeFileSync(file, content);
+    return file;
+  };
+}
+
+function check(script, args, status = 0, message) {
+  const result = spawnSync(process.execPath, [join(root, script), ...args], {encoding: 'utf8', timeout: 5000});
+  assert.equal(result.status, status, [script, ...args, result.stderr, result.stdout].join(' '));
+  if (message) assert.match(result.stderr, message);
+  return result.stdout;
+}
+
+test('check-report.mjs verifies published examples, evidence and decision counts', t => {
+  const write = temporary(t);
+  const [code, product] = [...read('references/report.md').matchAll(/\x60{3}json\r?\n([^\x60]+)/g)]
+    .map(match => JSON.parse(match[1]));
+  function run(mode, value, reason) {
+    check('check-report.mjs', [mode, write('report.json', JSON.stringify(value))], reason ? 1 : 0, reason);
+  }
+  run('code', code);
+  run('product', product);
+  run('code', {...code, discarded: -1}, /discarded/);
+  run('product', {...product, counts: [2,0,0]}, /counts/);
+  run('product', {...product, confirmed: 3}, /confirmed/);
+  for (const [mode, data] of [['code', code], ['product', product]]) {
+    for (const [i, item] of data.items.entries()) {
+      for (const key of Object.keys(item)) {
+        const broken = structuredClone(data);
+        delete broken.items[i][key];
+        run(mode, broken, /items\[/);
+      }
+    }
+  }
+  code.items[0].location = 'save.js:0';
+  run('code', code, /file:line/);
+  const item = product.items[0];
+  item.verdict = '🟡';
+  product.counts = [0,1,1];
+  run('product', product, /tradeoff/);
+  item.tradeoff = '增加一步';
+  run('product', product, /recommendation/);
+  item.recommendation = '保留现状';
+  run('product', product);
+  product.items.reverse().forEach((entry, i) => entry.id = 'S' + (i + 1));
+  run('product', product, /order/);
+});
+
+test('audit source positions, actual Git state, test output and saved files',t => {
+  const put = temporary(t);
+  const source = put('save__file.js','one\ntwo\n');
+  const cwd = join(source,'..');
+  function git(...args) {
+    const r = spawnSync('git',args,{cwd,encoding:'utf8'});
+    assert.equal(r.status,0,r.stderr);
+  }
+  git('init','-q');
+  git('add','save__file.js');
+  git('-c','user.name=Test','-c','user.email=test@example.invalid','commit','-qm','initial');
+  put('save__file.js','one\nchanged\n');
+  const testFile = put('save.test.mjs',"import test from 'node:test'; test('save',()=>{});");
+  const tap = () => put('test.tap',spawnSync(process.execPath,['--test','--test-reporter=tap',testFile],
+    {cwd,encoding:'utf8',env:{...process.env,NODE_TEST_CONTEXT:undefined}}).stdout);
+  const before = put('saved','abc'), after = put('reopened','abc');
+  const args = ['--inventory','--root',cwd,'--tap',tap(),'--saved',before,'--reopened',after];
+  const output = JSON.parse(check('collect.mjs',args));
+  assert.deepEqual(output.inventory.changed,['save__file.js']);
+  assert.deepEqual(output.inventory.tests,['save.test.mjs']);
+  assert.equal(output.regression.pass,1);
+  assert.equal(output.retainedBytes,3);
+  put('reopened','abd');
+  check('collect.mjs',args,1,/snapshots/);
+  put('save.test.mjs',"throw Error('failure')");
+  check('collect.mjs',['--tap',tap()],1,/failed/);
+  const first = 'save__file.js:2 · empty · hangs · handle empty\n本轮新确认 1、证伪丢弃 0、累计 1';
+  const empty = '本轮新确认 0、证伪丢弃 0、累计 1';
+  const rounds = ['--complete','--root',cwd,put('audit.md',[first,empty,empty].join('\n'))];
+  assert.equal(JSON.parse(check('collect.mjs',rounds)).rounds.at(-1).clean,2);
+  put('audit.md',first+'\n'+empty);
+  check('collect.mjs',rounds,1,/two consecutive/);
+  put('audit.md',first.replace(':2',':3'));
+  check('collect.mjs',rounds,1,/missing source line/);
+  put('audit.md',first+'\n'+empty.replace('累计 1','累计 2'));
+  check('collect.mjs',rounds,1,/cumulative/);
+});
+
+test('read walkthrough text, derive totals and distinguish unverified cases',t=>{
+  const put = temporary(t);
+  const entry = '入口 · 编辑页\n用户 · 新用户\n任务 · 保存\n走查 · 点击 · 已验证\n';
+  const ux = entry+'回归 · 正常保存\n证伪 · 已有提示\n问题 · 编辑页 · 保存 · 提示 · 无响应 · 卡住 · 高 · 已验证 · 修正反馈';
+  const args = ['--notes','ux',put('walk.md',ux)];
+  const [row] = JSON.parse(check('collect.mjs',args)).rounds;
+  assert.deepEqual([row.fixed,row.confirmed,row.discarded],[1,1,1]);
+  put('walk.md',ux.replace('高 · 已验证','高 · 未验证'));
+  check('collect.mjs',args,1,/unverified/);
+  put('walk.md',ux.replace('点击 · 已验证','点击 · 绕过验证'));
+  check('collect.mjs',args,1,/uncovered/);
+  const product = entry+'S1 · ❌ · 颜色 · 偏好';
+  const data = JSON.parse(check('collect.mjs',['--notes','product',put('p.md',product)]));
+  assert.deepEqual(data.rounds[0].counts,[0,0,1]);
+  check('collect.mjs',['--notes','product',put('p.md',product.replace('S1','S3'))],1,/expected S1/);
+});

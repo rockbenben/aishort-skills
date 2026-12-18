@@ -1,6 +1,11 @@
 import { readFileSync } from 'node:fs';
 
-const [mode, file] = process.argv.slice(2);
+export function reportMode(report, explicit) {
+  const mode = explicit ?? report?.mode ?? (report?.counts ? 'product' : report?.walkthrough ? 'ux' : 'code');
+  if (!['code','ux','product'].includes(mode) || (report?.mode !== undefined && report.mode !== mode))
+    throw Error('ship-check mode must match code, ux or product');
+  return mode;
+}
 const fields = (item, keys, path) => {
   for (const key of keys) {
     if (typeof item?.[key] !== 'string' || !item[key].trim())
@@ -14,14 +19,21 @@ const count = (n, key) => {
 function evidence(item, path) {
   if (!['已验证', '绕过验证', '未验证'].includes(item?.evidence))
     throw new Error(path + '.evidence must be 已验证, 绕过验证 or 未验证');
+  if (item.evidence === '未验证') fields(item, ['attempt', 'blocker', 'retry'], path);
+  if (item.evidence === '绕过验证') fields(item, ['uncovered'], path);
 }
 
-function check(report) {
+export function check(report, mode = reportMode(report)) {
+  reportMode(report, mode);
   if (!Array.isArray(report.items)) throw new Error('supply an items array');
   count(report.discarded, 'discarded');
   if (report.confirmed !== report.items.length) throw new Error('set confirmed to ' + report.items.length);
-  if (mode === 'ux') {
-    fields(report, ['entry', 'audience', 'regression'], 'report');
+  if (report.cumulative !== undefined) {
+    count(report.cumulative, 'cumulative');
+    if (report.cumulative < report.confirmed) throw Error('cumulative must include this round');
+  }
+  if (mode === 'ux' || (mode === 'product' && report.walkthrough !== undefined)) {
+    fields(report, ['entry', 'audience'], 'report');
     if (!Array.isArray(report.tasks) || report.tasks.length < 1 || report.tasks.length > 3 ||
         !report.tasks.every(task => typeof task === 'string' && task.trim()))
       throw new Error('supply 1–3 core tasks');
@@ -31,8 +43,10 @@ function check(report) {
       fields(step, ['action'], 'walkthrough[' + i + ']');
       evidence(step, 'walkthrough[' + i + ']');
     }
+  }
+  if (mode === 'ux') {
+    fields(report, ['regression'], 'report');
     count(report.cumulative, 'cumulative');
-    if (report.cumulative < report.confirmed) throw new Error('cumulative must include this round');
     const fixed = report.items.filter(item => item?.fix !== '仅建议').length;
     if (report.fixed !== fixed) throw new Error('set fixed to ' + fixed);
   }
@@ -40,6 +54,7 @@ function check(report) {
   let previous = 0;
   for (const [i, item] of report.items.entries()) {
     const path = 'items[' + i + ']';
+    if (item?.evidence === '未验证') throw Error(path + ' unverified items cannot be confirmed');
     if (mode === 'ux') {
       fields(item, ['location', 'steps', 'expected', 'actual', 'impact', 'priority', 'fix'], path);
       evidence(item, path);
@@ -69,12 +84,14 @@ function check(report) {
   }
 }
 
-if (!['code', 'ux', 'product'].includes(mode) || process.argv.length !== 4) {
-  console.error('Usage: node check-report.mjs code|ux|product report.json');
-  process.exitCode = 2;
-} else {
+if (import.meta.main) {
+  const [mode, file] = process.argv.slice(2);
+  if (!['code', 'ux', 'product'].includes(mode) || process.argv.length !== 4) {
+    console.error('Usage: node check-report.mjs code|ux|product report.json');
+    process.exit(2);
+  }
   try {
-    check(JSON.parse(readFileSync(file, 'utf8')));
+    check(JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')), mode);
   } catch (error) {
     console.error(file, error.message);
     process.exitCode = 1;

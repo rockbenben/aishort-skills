@@ -1,4 +1,3 @@
-import { checkCardContrast } from './check-card-contrast.mjs';
 import { checkLinks } from './check-docs.mjs';
 import * as yaml from 'js-yaml';
 import test from 'node:test';
@@ -52,21 +51,9 @@ for (const skill of skills.filter(skill => selected.includes(skill))) {
             assert.ok(packed.has('templates/' + file.split(path.sep).join('/')), file);
         }
       }
-      if (['desktop-app-standard', 'desktop-app-style', 'wpf-desktop'].includes(skill)) {
-        const tests = fs.readdirSync(path.join(root, 'skills', skill, 'tests')).filter(file => file.endsWith('.test.mjs')).sort();
-        assert.ok(tests.length, skill + ' needs standalone tests');
-        for (const file of tests) assert.ok(packed.has('tests/' + file), file);
-        const project = path.join(temporary, 'target project');
-        fs.mkdirSync(project);
-        const result = run(['--test', ...tests.map(file => path.join(installed, 'tests', file))], 0, 300000, project);
-        assert.match(result.stdout, /(?:#|ℹ) pass [1-9]\d*/);
-        if (skill === 'desktop-app-standard') run(['scripts/audit.mjs', '--help']);
-        if (skill === 'wpf-desktop' && process.platform === 'win32')
-          assert.match(result.stdout, /(?:#|ℹ) skipped 0\b/);
-      }
+      if (skill === 'desktop-app-standard') run(['scripts/audit.mjs', '--help']);
       if (skill === 'md-web') {
         run(['upload.js', '--help']);
-        assert.match(run(['--test', 'tests/shared-state.test.cjs']).stdout, /(?:#|ℹ) tests [1-9]\d*/);
       }
       const read = file => fs.readFileSync(path.join(installed, file), 'utf8');
       if (skill === 'desktop-app-style') {
@@ -160,32 +147,38 @@ for (const skill of skills.filter(skill => selected.includes(skill))) {
             assert.ok(help.has(flag), script + ' missing documented flag ' + flag);
           }
         }
-        run(['inspect.mjs', '--help']);
+        const inspectHelp = run(['inspect.mjs', '--help']).stdout;
+        for (const flag of new Set(read('references/inspect.md').match(/(?<![\w-])--[a-z][\w-]*/g)))
+          assert.ok(inspectHelp.split(/[\s\[\]]+/).includes(flag), 'inspect.mjs missing documented flag ' + flag);
         const {isCard} = await import(pathToFileURL(path.join(installed, 'lib.mjs')).href);
         const assets = path.join(root, 'assets');
         const cards = fs.readdirSync(assets, {recursive: true})
           .filter(isCard)
           .map(name => path.join(assets, name));
         if (cards.length) run(['inspect.mjs', '--github-card', ...cards]);
-        assert.match(run(['--test', 'test/unit.test.mjs']).stdout, /(?:#|ℹ) tests [1-9]\d*/);
         if (process.env.CI === 'true' || env.HTML_SHOT_EXECUTABLE) {
           if (!env.HTML_SHOT_EXECUTABLE) run(['node_modules/playwright/cli.js', 'install', 'chromium'], 0, 120000);
           const sources = fs.readdirSync(assets, {recursive: true})
             .filter(name => /\.html$/i.test(name) && isCard(name.replace(/\.html$/i, '.png')))
             .map(name => path.join(assets, name));
-          await checkCardContrast(installed, assets, sources);
-          const probe = path.join(temporary, 'check.html');
-          const measure = () => checkCardContrast(installed, temporary, [probe]);
-          fs.writeFileSync(probe, '<body style="color:#ddd;background:#fff">Unreadable text</body>');
-          await assert.rejects(measure(), /Increase contrast/);
-          fs.writeFileSync(probe, '<body><img alt="No measurable text"></body>');
-          await assert.rejects(measure(), /NO INPUT/);
+          run([path.join(installed,'check-contrast.mjs'), ...sources],0,60000,assets);
         } else console.log('NO INPUT for browser contrast: set HTML_SHOT_EXECUTABLE or run in CI');
         if (process.env.CI === 'true') {
           assert.match(run(['--test', '--test-concurrency=1', 'test/integration.test.mjs'], 0, process.platform === 'win32' ? 360000 : 180000).stdout, /(?:#|ℹ) tests [1-9]\d*/);
         }
       }
-      // Reference-only Skills are checked against every declared resource after packing.
+      const directory = skill === 'html-shot' ? 'test' : 'tests';
+      const tests = fs.readdirSync(path.join(root, 'skills', skill, directory))
+        .filter(file => /\.test\.[cm]?js$/.test(file)).sort();
+      for (const file of tests) assert.ok(packed.has(directory + '/' + file), file);
+      const project = path.join(temporary, 'target project');
+      fs.mkdirSync(project);
+      const standalone = tests.filter(file => skill !== 'html-shot' || file !== 'integration.test.mjs');
+      assert.ok(standalone.length, skill + ' needs standalone tests');
+      const result = run(['--test', ...standalone.map(file => path.join(installed, directory, file))], 0, 300000, project);
+      assert.match(result.stdout, /(?:#|ℹ) pass [1-9]\d*/);
+      if (skill === 'wpf-desktop' && process.platform === 'win32')
+        assert.match(result.stdout, /(?:#|ℹ) skipped 0\b/);
       for (const resource of metadata.metadata?.openclaw?.files ?? []) {
         assert.ok(files.some(file => resource.endsWith('/**')
           ? file.relPath.startsWith(resource.slice(0, -2)) : file.relPath === resource), resource);

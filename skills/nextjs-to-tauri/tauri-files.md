@@ -64,6 +64,22 @@ Copy [update-version.cjs](templates/src-tauri/update-version.cjs) and [check-exp
 
 `package.json` scripts to add: `"tauri": "tauri"`, `"update-version": "node src-tauri/update-version.cjs"`, and `"build:tauri": "cross-env TAURI_BUILD=1 next build && node src-tauri/check-export.cjs"` (the flag that turns on `trailingSlash` — gotcha #1; `yarn add -D cross-env`).
 
+## Check a target project
+
+Run the checker from the application's root with Node.js 22 or later. Use the absolute path to the installed skill.
+
+```sh
+node "/path/to/nextjs-to-tauri/scripts/check-project.mjs"
+```
+
+Use `--project "path/to/app"` to select another project. Add `--source-only` before building. The checker reads the build commands, Next.js settings, package versions, production CSP, main-window URL, and updater and opener wiring. It checks Cargo declarations against Rust plugin registrations and verifies that single-instance is registered first. The default run checks the actual launch page and nonempty `_next` assets under `frontendDist`. The checker reads local files, exits nonzero on rule failures and does not execute target source.
+
+For the example updater, the checker looks for permission to check, download and install, plus process restart. It rejects explicit denials of those commands. It compares plugin imports in top-level JS and TS files under desktop/, app/desktop/ and src/app/desktop/ with package dependencies.
+
+The source checks recognize the build commands, Rust layout and JSON capabilities in this guide. Review dynamic configuration, platform-specific overlays and custom capability scopes directly. Run the installed regression with `node --test "/path/to/nextjs-to-tauri/tests/check-project.test.mjs"`. It exercises passing and broken target files with and without updates.
+
+Build and launch the app to verify runtime behavior, opener URL scopes, WebView2 deployment and locale state. Use [draft verification](release-workflow.md#before-publishing-a-draft) for release assets. Test updater signature trust by upgrading an installed previous version.
+
 ## Updater signing keys
 
 Read only when shipping updates. Reuse the existing key and client trust chain; generate a new key only for an unconfigured application:

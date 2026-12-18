@@ -5,7 +5,7 @@ description: >-
   with native packaging and optional updates. 将 Next.js 静态导出迁移到 Tauri 2。
 
 metadata:
-  version: "1.1.31"
+  version: "1.1.32"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/nextjs-to-tauri
     emoji: "🦀"
@@ -13,6 +13,8 @@ metadata:
       bins: ["node"]
     files:
       - templates/**
+      - scripts/**
+      - tests/**
       - tauri-files.md
       - frontend-integration.md
       - desktop-build.yml
@@ -62,4 +64,6 @@ yarn tauri icon public/logo.png
 
 ## Verification & Delivery
 
-Run regular web and desktop exports. Check the actual out/ launch page. Use Rust and platform libraries or a CI artifact to test startup, tray, locale and a signed upgrade from an installed release. Report sizes, offline limits, platform signing separately from updater signing, pending publication and untested devices.
+Run regular web and desktop exports. Run the [project checker](tauri-files.md#check-a-target-project) against the desktop export.
+
+Use Rust and platform libraries or a CI artifact to test startup, tray, locale and a signed upgrade from an installed release. Report sizes, offline limits, platform signing separately from updater signing, pending publication and untested devices.

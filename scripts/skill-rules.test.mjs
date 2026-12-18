@@ -38,41 +38,6 @@ test('release-notes/check-locales.mjs detects missing and extra versions and cre
   compare(' ', 1, /nonempty/);
 });
 
-test('ship-check/check-report.mjs verifies published examples, evidence and decision counts', t => {
-  const write = temporary(t);
-  const [code, product] = [...read('ship-check/references/report.md').matchAll(/\x60{3}json\r?\n([^\x60]+)/g)]
-    .map(match => JSON.parse(match[1]));
-  function run(mode, value, reason) {
-    check('ship-check/check-report.mjs', [mode, write('report.json', JSON.stringify(value))], reason ? 1 : 0, reason);
-  }
-  run('code', code);
-  run('product', product);
-  run('code', {...code, discarded: -1}, /discarded/);
-  run('product', {...product, counts: [2,0,0]}, /counts/);
-  run('product', {...product, confirmed: 3}, /confirmed/);
-  for (const [mode, data] of [['code', code], ['product', product]]) {
-    for (const [i, item] of data.items.entries()) {
-      for (const key of Object.keys(item)) {
-        const broken = structuredClone(data);
-        delete broken.items[i][key];
-        run(mode, broken, /items\[/);
-      }
-    }
-  }
-  code.items[0].location = 'save.js:0';
-  run('code', code, /file:line/);
-  const item = product.items[0];
-  item.verdict = '🟡';
-  product.counts = [0,1,1];
-  run('product', product, /tradeoff/);
-  item.tradeoff = '增加一步';
-  run('product', product, /recommendation/);
-  item.recommendation = '保留现状';
-  run('product', product);
-  product.items.reverse().forEach((entry, i) => entry.id = 'S' + (i + 1));
-  run('product', product, /order/);
-});
-
 test('deepl-translate-node/translate.mjs restricts destinations, preserves whitespace and keeps the key private', () => {
   const key = 'fake-private-value';
   function translate(host, status = 200) {

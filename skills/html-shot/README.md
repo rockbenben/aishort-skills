@@ -99,6 +99,8 @@ For a split preview, a before-and-after card, a transparent badge or an app icon
 
 ## Usage
 
+Run the [artifact checks](references/inspect.md) from your project to assert image dimensions, format, opacity, card byte limits, and standard icon sizes.
+
 Run `node render.mjs --help` or `node icons.mjs --help`. See [rendering](references/cli.md), [icons](references/icons.md), [templates](references/templates.md) and [security](references/security.md).
 
 ## Limits

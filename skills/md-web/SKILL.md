@@ -5,7 +5,7 @@ description: >-
   or set up its shared viewer, on explicit request. 发布 Markdown 公开链接、初始化或更新查看器。
 
 metadata:
-  version: "1.3.21"
+  version: "1.3.22"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/md-web
     emoji: "🌐"
@@ -21,7 +21,9 @@ metadata:
     files:
       - upload.js
       - check-markdown.mjs
+      - check-project.mjs
       - "docsify-server/**"
+      - "tests/**"
 ---
 
 # MD Web
@@ -53,3 +55,5 @@ Omit `expire_days` to preserve policy. Positive days set expiry for `md-web/` on
 Follow [bucket setup](README.md#bucket-setup) or [中文](README.zh.md). Use a dedicated public-read bucket. In `~/.md-web/config.json` set bare API hostname `endpoint`, bucket, public_url and region (auto for R2, actual AWS region). Supply object read/write credentials locally via MD_WEB_ACCESS_KEY and MD_WEB_SECRET_KEY or access_key and secret_key in the file, which take precedence. Never expose secrets in chat, logs or Git. Protect directory/file with 0700/0600 on Unix or user ACLs on Windows. Legacy adjacent config migrates automatically.
 
 Repair invalid JSON in place preserving fields. Check key, region and bucket scope on signature or access errors. Check expiry and public_url if a link shows the landing page.
+
+Run [project checks](README.md#local-project-checks) against the actual config, viewer files and publication copy before sharing. Check bucket access, deployed behavior, authorization and document privacy separately.

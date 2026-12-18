@@ -5,7 +5,7 @@ description: >-
   offline targets without WebView2. 将 Next.js 静态导出打包为 Windows 桌面应用。
 
 metadata:
-  version: "1.1.26"
+  version: "1.1.27"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/nextjs-to-electron
     emoji: "⚛️"
@@ -13,6 +13,8 @@ metadata:
       bins: ["node"]
     files:
       - templates/**
+      - scripts/**
+      - tests/**
       - electron-files.md
 ---
 
@@ -45,4 +47,6 @@ For a first shell with bundled Chromium, including machines without WebView2. Ex
 
 ## Verification & Delivery
 
-Run `yarn test:electron` and `yarn electron:build` or equivalents. Launch the unpacked EXE offline, without WebView2 when required. Test assets, locale, bounds, second launch, tray reopen and actual quit. Report measured package sizes, signing status, tested paths and remaining limits.
+Run `yarn test:electron` and `yarn electron:build` or equivalents. Run the [project checker](electron-files.md#check-a-target-project) against the export and unpacked build.
+
+Launch the unpacked EXE offline, without WebView2 when required. Test assets, locale, bounds, second launch, tray reopen and actual quit. Report measured package sizes, signing status, tested paths and remaining limits.

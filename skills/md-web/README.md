@@ -137,6 +137,18 @@ The AI returns a link — click to view the rendered document in your browser.
 
 > **Note**: Markdown image references (e.g., `![](image.png)`) are not uploaded — only the `.md` file itself. Use absolute HTTPS image URLs. Before contacting storage, upload checks the title (H1/H2), common image references and unsupported math/Mermaid blocks. Run `node check-markdown.mjs document.md` locally to check the same content without credentials.
 
+## Local project checks
+
+From your project directory, pass the local publication copy and any config or viewer files you want to check. All three inputs are optional individually.
+
+```bash
+node "$SKILL_DIR/check-project.mjs" --config "/path/to/private/config.json" --viewer "public" "docs/public guide.md"
+```
+
+Each passing input prints one JSON record. Any failure exits nonzero. The config check uses the uploader's field and expiry rules, honors the credential environment variables, and checks owner-only permissions on Unix. The viewer check compares `index.html`, `README.md`, and the required assets against this installed version. It accepts both source assets and a local copy with versioned deployment paths. The document check reads the same prepared Markdown bytes the uploader would send.
+
+The command reads local files. Verify Windows ACLs, live bucket access, actual expiry, and authorization separately. Inspect complex Markdown, sensitive content, inline HTML, diagrams, and viewer appearance before sharing.
+
 ## Auto-expiry (`expire_days`)
 
 Left unset, this skill never sends a bucket-level request — an **Object Read & Write**

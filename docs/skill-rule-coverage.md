@@ -28,6 +28,20 @@
 | desktop-app-style、release-notes、ship-check | 仓库检查实际输入，下游使用相同命令 | 见自动取数表。无测量值、文稿或走查记录时无法判定下游质量 |
 | deepl-translate-node、desktop-app-standard、wpf-desktop | 复核已有 CLI、模板与回归入口 | 沿用下表检查。静态审计的候选发现、真实设备和使用授权仍需复核 |
 
+## 其他技能的独立检查
+
+从目标项目调用安装目录中的脚本。下面的说明包含输入、回归命令和人工复核范围。仓库用 [ClawHub 安装测试](../scripts/skill-installation.test.mjs) 在独立项目中运行随包测试。对比度和多语言正文检查也可脱离仓库直接运行。
+
+| 技能 | 自动读取 | 仍需确认 |
+| --- | --- | --- |
+| [deepl-translate-node](../skills/deepl-translate-node/SKILL.md) | 原文和译文的分行、占位符和数字 | 语义、单位与外发授权 |
+| [html-shot](../skills/html-shot/references/inspect.md) | HTML、本地 CSS、编码、尺寸、透明像素与图标帧 | 图片文字、复杂背景和实际平台显示 |
+| [md-web](../skills/md-web/README.zh.md) | 发布副本、配置、查看器目录与部署资源 | 公开范围、远端生命周期和访问权限 |
+| [nextjs-to-electron](../skills/nextjs-to-electron/electron-files.md#check-a-target-project) | 主进程、Next 配置、静态导出与解包文件 | 实际启动、托盘、签名与跨版本升级 |
+| [nextjs-to-tauri](../skills/nextjs-to-tauri/tauri-files.md#check-a-target-project) | 前端依赖、Rust 注册、窗口权限、导出与更新配置 | 动态配置、系统组件和签名升级 |
+| [release-notes](../skills/release-notes/SKILL.md) | 同级语言段、独立草稿、本地标签、提交范围和产物摘要 | 维护线、影响范围及署名依据 |
+| [ship-check](../skills/ship-check/references/report.md) | Git 路径、源文件行号、TAP、保存快照、逐轮审查和走查笔记 | 可达性、独立复现和方案取舍 |
+
 ## 桌面技能的独立检查
 
 各技能的 `tests/` 与检查程序一同分发。仓库 [安装测试](../scripts/skill-installation.test.mjs) 从 ClawHub 发布清单还原单个技能，在另一个临时项目目录运行随包回归。Windows 作业使用相同入口。下游按各自的 SKILL.md 传入项目文件或测量记录，单跑回归只验证随包工具与模板。
@@ -48,7 +62,7 @@
 | 规则 | 当前直接检查的输入 | 何时失败 |
 | --- | --- | --- |
 | 卡片 | `assets/` 下按上述命名的图片。修改 assets 也在隔离安装中运行 inspect 解码 | 超限或解码失败 |
-| 对比度 | [浏览器检查](../scripts/check-card-contrast.mjs)读取 assets 下同类命名的 HTML 和实际本地 CSS。静态文件检查另识别任意目录的 `contrast.json`、`contrast-report.json` | 可测文字不达标、样式表加载失败、没有卡片源或某一页没有可测文字。空测量数组和无效颜色也失败 |
+| 对比度 | [浏览器检查](../skills/html-shot/check-contrast.mjs)读取 assets 下同类命名的 HTML 和实际本地 CSS。静态文件检查另识别任意目录的 `contrast.json`、`contrast-report.json` | 可测文字不达标、样式表加载失败、没有卡片源或某一页没有可测文字。空测量数组和无效颜色也失败 |
 | 桌面控件 | `desktop-controls.json` 或 `deliverables/controls/*.json`，按报告文件计数 | 空报告、字段缺失、图标按钮无可访问名称或提示交互不完整、菜单与按钮和快捷键的可用状态不一致 |
 | 多语发布说明 | 同目录 `CHANGELOG.md`、`CHANGELOG.zh-CN.md` 等语言版本，`release-notes` 或 `RELEASE_NOTES` 同样适用。也识别 `releases/<版本>/en.md`、`release-notes/<版本>/zh.md` 等，以及同一篇中的同级语言标题 | 多语版本号或 @账号不一致、空稿。单语稿提示没有可比对象，不强制增加翻译 |
 | 体检 | `ship-check.json`、`ship-check.code.json`、`ship-check.ux.json`、`ship-check.product.json`，以及 `ship-check.md` 或 `ship-check.code.md`。无模式后缀按 mode、walkthrough、counts 或默认 code 识别 | 缺字段、模式矛盾、计数不符、指定的报告文件中没有可识别的记录 |

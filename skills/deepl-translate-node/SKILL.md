@@ -5,7 +5,7 @@ description: >-
   a mistranslation has material consequences. 指定使用 DeepL 翻译，或核对高风险歧义译法。
 
 metadata:
-  version: "1.1.21"
+  version: "1.1.22"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/deepl-translate-node
     emoji: "🔤"
@@ -19,6 +19,8 @@ metadata:
         description: Point at api.deepl.com for a Pro key; the Free host is the default.
     files:
       - translate.mjs
+      - check-translation.mjs
+      - tests/translation.test.mjs
 ---
 
 # DeepL Translate
@@ -44,6 +46,12 @@ node "{SKILL_DIR}/translate.mjs" --source JA --target EN-US --text "持分会社
 - Set `--target` / `--target-lang` to the requested language. Omit `--source` / `--source-lang` for auto-detection.
 - **Output & timeout:** Stdout outputs only the translation with paragraphs preserved; failures print `ERROR:` to stderr and exit non-zero. Requests time out at 60s (respect shorter task deadlines).
 - **Optional `--glossary 'term=translation;term=translation'`:** Performs literal, case-sensitive substring replacement on **DeepL's output** (not DeepL's Glossary API). Example: `API=接口` also rewrites `APIs`. Avoid `;` inside terms; pairs without `=` are skipped with a stderr warning.
+
+## Check the translation
+
+From the target project, run `node "{SKILL_DIR}/check-translation.mjs" source.txt translation.txt` on the actual UTF-8 files. The offline check compares line and blank-line positions and the literal placeholder and numeric tokens on each line, including repeated tokens. It accepts CRLF and LF and treats one final newline as a file terminator.
+
+Read the source and translation together to check meaning, negation, terminology, units, intentional number-format changes, and placeholders outside the supported forms (`{name}`, `{{name}}`, `${name}`, `%s`, and uppercase angle or percent tokens). Decide whether external processing is authorized before any live request. Run the package regressions without an API key using `node --test "{SKILL_DIR}/tests/translation.test.mjs"`.
 
 ## Language Codes & Error Triage
 

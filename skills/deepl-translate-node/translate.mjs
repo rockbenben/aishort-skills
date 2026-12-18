@@ -117,7 +117,10 @@ async function main() {
       return fail("DeepL started replying but the response never finished within 60s. Treat it as a network problem, not a bad key or bad input.");
     return fail("Invalid JSON from DeepL: " + e.message);
   }
-  let result = data?.translations?.[0]?.text;
+  const translations = data?.translations;
+  let result = Array.isArray(translations) && translations.length === 1
+    ? translations[0]?.text
+    : undefined;
   if (typeof result !== "string" || !result.trim()) return fail("DeepL returned no translation.");
 
   // Optional exact-match glossary post-processing (replace ALL occurrences).
@@ -137,7 +140,8 @@ async function main() {
     }
   }
 
-  process.stdout.write(result + "\n");
+  if (!result.trim()) return fail("Glossary replacements removed the entire translation.");
+  process.stdout.write(result.endsWith("\n") ? result : result + "\n");
 }
 
 main();
