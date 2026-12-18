@@ -4,13 +4,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import {sourcePath} from './source.mjs';
 
 test('WPF file type icons retry a miss and share the frozen Shell bitmap', {
   skip: process.platform !== 'win32', timeout: 90000,
 }, t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-file-icons-'));
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));
-  fs.copyFileSync('skills/wpf-desktop/templates/ShellFileTypeIcons.cs', path.join(root, 'ShellFileTypeIcons.cs'));
+  fs.copyFileSync(sourcePath('ShellFileTypeIcons.cs'), path.join(root, 'ShellFileTypeIcons.cs'));
   fs.writeFileSync(path.join(root, 'Probe.csproj'), `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
     <OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF>
     <Nullable>enable</Nullable></PropertyGroup></Project>`);

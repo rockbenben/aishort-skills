@@ -6,10 +6,11 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {stripVTControlCharacters} from 'node:util';
-import * as yaml from 'js-yaml';
-import {runTraps, defaultContext} from '../skills/desktop-app-standard/scripts/ci-traps.mjs';
+import * as yaml from '../scripts/vendor/js-yaml.mjs';
+import {sourcePath} from './source.mjs';
 
-const workflow = yaml.load(fs.readFileSync('skills/wpf-desktop/templates/ci.yml', 'utf8'));
+const skill = path.resolve(import.meta.dirname, '..');
+const workflow = yaml.load(fs.readFileSync(path.join(skill, 'templates/ci.yml'), 'utf8'));
 const normalizePwshOutput = (text) => stripVTControlCharacters(text).replace(/[ \t]*\r?\n[ \t]*\|[ \t]+/g, ' ');
 
 test('normalizePwshOutput unwraps 80-column ConciseView errors with ANSI escapes', () => {
@@ -24,115 +25,13 @@ test('normalizePwshOutput unwraps 80-column ConciseView errors with ANSI escapes
   assert.match(normalizePwshOutput(wrapped), /Release manifest does not describe the packaged assets with LF line endings: \/tmp\/wpf-publish-S48piJ\/assets/);
 });
 
-test('WPF manifest keeps the default execution level when enabling per-monitor DPI', {
-  skip: process.platform !== 'win32',
-}, () => {
-  const result = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', `
-    $ErrorActionPreference = 'Stop'
-    [xml]$manifest = Get-Content -Raw -LiteralPath 'skills/wpf-desktop/templates/app.manifest.xml'
-    $ns = [System.Xml.XmlNamespaceManager]::new($manifest.NameTable)
-    $ns.AddNamespace('asm', 'urn:schemas-microsoft-com:asm.v1')
-    $ns.AddNamespace('trust', 'urn:schemas-microsoft-com:asm.v2')
-    $ns.AddNamespace('win', 'urn:schemas-microsoft-com:asm.v3')
-    $ns.AddNamespace('dpi', 'http://schemas.microsoft.com/SMI/2016/WindowsSettings')
-    $security = '(/asm:assembly/trust:trustInfo/trust:security | /asm:assembly/win:trustInfo/win:security)'
-    $execution = $manifest.SelectSingleNode("$security/win:requestedPrivileges/win:requestedExecutionLevel", $ns)
-    $dpiMode = $manifest.SelectSingleNode('/asm:assembly/win:application/win:windowsSettings/dpi:dpiAwareness', $ns)
-    if ($execution.level -cne 'asInvoker' -or $execution.uiAccess -cne 'false') { throw 'Unexpected UAC declaration' }
-    if ($dpiMode.InnerText -ne 'PerMonitorV2,PerMonitor') { throw 'Unexpected DPI modes' }
-  `], {encoding: 'utf8'});
-  assert.equal(result.status, 0, result.error?.message || result.stderr);
-});
-
-test('default desktop workflows publish automatically through gated release jobs', () => {
-  const tauri = yaml.load(fs.readFileSync('skills/desktop-app-standard/templates/workflows/release-tauri.yml', 'utf8'));
-  const electron = yaml.load(fs.readFileSync('skills/desktop-app-standard/templates/workflows/release-electron.yml', 'utf8'));
-  for (const [config, publisher] of [[tauri, tauri.jobs.verify], [electron, electron.jobs.publish]]) {
-    assert.equal(config.on.workflow_dispatch, null);
-    assert.equal(config.env.TAG, '${{ github.ref_name }}');
-    assert.equal(config.jobs.validate.steps[0].if, "github.ref_type != 'tag'");
-    assert.equal(config.jobs.validate.steps[1].with.ref, '${{ github.sha }}');
-    assert.equal(config.jobs.build.steps[0].with.ref, '${{ needs.validate.outputs.commit }}');
-    assert.equal(config.jobs.build.needs, 'validate');
-    assert.deepEqual(publisher.needs, ['validate', 'build']);
-    assert.deepEqual(publisher.concurrency, { group: 'desktop-release-publication', queue: 'max' });
-    assert.equal(config.jobs.validate.steps.some(step => step.run?.endsWith('release-state.mjs guard')), true);
-    assert.match(publisher.steps.at(-1).run, /release-state\.mjs publish/);
-    assert.equal(publisher.environment, undefined);
-  }
-  const build = tauri.jobs.build.steps;
-  const action = build.findIndex(step => step.id === 'tauri');
-  assert.match(build[action - 1].run, /release-state\.mjs guard/);
-  assert.equal(build[action].with.releaseDraft, true);
-  assert.equal(build[action + 1].env.PACKAGED_VERSION, '${{ steps.tauri.outputs.appVersion }}');
-  assert.equal(tauri.jobs.verify.env.RELEASE_ID, '${{ needs.build.outputs.release_id }}');
-  const publish = electron.jobs.publish.steps;
-  const stage = publish.findIndex(step => step.id === 'stage');
-  assert.match(publish[stage - 1].run, /release-state\.mjs guard/);
-  assert.equal(publish[stage].with.draft, true);
-  assert.equal(publish[stage + 1].env.RELEASE_ID, '${{ steps.stage.outputs.id }}');
-  const buildRelease = workflow.jobs['build-release'];
-  const arm = workflow.jobs['verify-arm64'];
-  assert.equal(buildRelease.needs, 'test');
-  assert.equal(arm.needs, 'build-release');
-  assert.equal(arm['runs-on'], 'windows-11-arm');
-  assert.deepEqual(workflow.jobs.release.needs, ['build-release', 'verify-arm64']);
-  const artifact = buildRelease.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
-  assert.equal(artifact.with.path, '${{ steps.package.outputs.files }}');
-  assert.equal(buildRelease.outputs['artifact-id'], '${{ steps.artifact.outputs.artifact-id }}');
-  for (const job of [arm, workflow.jobs.release]) {
-    assert.equal(job.steps.find(step => step.uses?.startsWith('actions/download-artifact@')).with['artifact-ids'],
-      '${{ needs.build-release.outputs.artifact-id }}');
-  }
-  const release = workflow.jobs.release;
-  assert.deepEqual(release.concurrency, {group: 'desktop-release-publication', queue: 'max'});
-  const upload = release.steps.findIndex(step => step.id === 'upload');
-  assert.match(release.steps[upload - 1].run, /publish-release\.ps1 -Phase Guard/);
-  assert.equal(release.steps[upload].with.files, 'release-assets/*');
-  assert.equal(release.steps[upload].with.target_commitish, '${{ env.SOURCE_COMMIT }}');
-  assert.equal(release.steps[upload].with.draft, true);
-  assert.equal(release.steps[upload].with.overwrite_files, false);
-  assert.match(release.steps[upload + 1].run, /publish-release\.ps1 -Phase Publish/);
-  assert.deepEqual(runTraps([{file: '.github/workflows/ci.yml', text: fs.readFileSync('skills/wpf-desktop/templates/ci.yml', 'utf8')}], defaultContext()), []);
-});
-
-test('WPF requires nonempty tests and signs each release input before packaging', () => {
-  const {test: checks, 'build-release': build, release} = workflow.jobs;
-  const tests = checks.steps.find(step => /^dotnet test\s/.test(step.run));
-  assert.match(tests.run, /\s--minimum-expected-tests\s+[1-9]\d*(?:\s|$)/);
-  const smoke = checks.steps.find(step => step.run?.includes('./tools/test-release-smoke.ps1'));
-  const signing = build.steps.filter(step => step.uses?.startsWith('azure/artifact-signing-action@'));
-  assert.equal(signing.length, 2);
-  const [app, setup] = signing;
-  const installer = build.steps.find(step => step.id === 'installer');
-  const pack = build.steps.find(step => step.id === 'package');
-  assert.ok(build.steps.indexOf(app) < build.steps.indexOf(installer));
-  assert.ok(build.steps.indexOf(installer) < build.steps.indexOf(setup));
-  assert.ok(build.steps.indexOf(setup) < build.steps.indexOf(pack));
-  const files = app.with.files.trim().split(/\s+/).map(file => file.replaceAll('\\', '/'));
-  for (const arch of ['x64', 'arm64']) {
-    for (const suffix of ['', '-needs-dotnet10'])
-      assert.ok(files.some(file => file.endsWith(`/publish-${arch}${suffix}/Xxx.exe`)), `unsigned ${arch}${suffix}`);
-  }
-  assert.ok(setup.with.files.endsWith('${{ steps.installer.outputs.asset }}'));
-  assert.equal(pack.env.INSTALLER, '${{ steps.installer.outputs.asset }}');
-  assert.equal(app.if, "vars.AZURE_CLIENT_ID != ''");
-  assert.equal(setup.if, app.if + " && steps.installer.outputs.asset != ''");
-  assert.equal(pack.env.REQUIRE_SIGNING, '${{ ' + app.if + ' }}');
-  assert.equal(release.steps.find(step => step.id === 'upload').with.fail_on_unmatched_files, true);
-  for (const gate of [checks, tests, smoke, build, app, installer, setup, pack, workflow.jobs['verify-arm64']])
-    assert.equal(gate['continue-on-error'] ?? false, false, gate.name || gate.id);
-  for (const gate of [checks, tests, smoke, installer, pack, workflow.jobs['verify-arm64']])
-    assert.equal(gate.if, undefined, gate.name || gate.id);
-});
-
 test('WPF build, package and publication reject the same malformed tags before touching assets', {
   skip: process.platform !== 'win32' && spawnSync('pwsh', ['-NoProfile', '-Command', 'exit']).error?.code === 'ENOENT',
 }, () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-tags-'));
   try {
     for (const name of ['package-release', 'publish-release']) {
-      fs.copyFileSync(`skills/wpf-desktop/templates/${name}.ps1.txt`, path.join(root, `${name}.ps1`));
+      fs.copyFileSync(path.join(skill, `templates/${name}.ps1.txt`), path.join(root, `${name}.ps1`));
     }
     const check = workflow.jobs['build-release'].steps.find(step => step.name === 'Check tag').run;
     const result = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', `
@@ -178,7 +77,7 @@ test('WPF publication validates the artifact, draft, latest and public assets', 
     for (const file of files) fs.writeFileSync(path.join(directory, file), file);
     const sums = files.map(file => `${digest(path.join(directory, file))}  ${file}\n`).join('');
     fs.writeFileSync(manifest, sums);
-    fs.copyFileSync('skills/wpf-desktop/templates/publish-release.ps1.txt', path.join(root, 'publish-release.ps1'));
+    fs.copyFileSync(path.join(skill, 'templates/publish-release.ps1.txt'), path.join(root, 'publish-release.ps1'));
     fs.writeFileSync(path.join(root, 'remote.json'), JSON.stringify({
       sha: commit,
       assets: [...files, 'SHA256SUMS.txt'].map(name => ({
@@ -282,87 +181,6 @@ if ($Phase -eq 'Publish') { $options.ReleaseId = '42' }
   }
 });
 
-test('Tauri default workflow delegates complete feed and digest verification', () => {
-  const tauri = yaml.load(fs.readFileSync('skills/desktop-app-standard/templates/workflows/release-tauri.yml', 'utf8'));
-  const step = tauri.jobs.verify.steps.find(step => step.run?.includes('verify-draft'));
-  assert.match(step.run, /gh api.*release.json/);
-  assert.match(step.run, /release-assets.mjs verify-draft/);
-  assert.equal(tauri.jobs.verify.env.PLATFORMS.split(' ').length, 6);
-  assert.equal(tauri.jobs.verify.steps.at(-1).run, 'node .github/scripts/release-state.mjs publish dist');
-});
-
-test('desktop release jobs install with the tag version even when the source version is stale', () => {
-  const bash = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : 'bash';
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-release-version-'));
-  const read = file => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
-  const write = (file, value) => fs.writeFileSync(path.join(root, file), JSON.stringify(value));
-  try {
-    fs.mkdirSync(path.join(root, 'src-tauri'));
-    fs.mkdirSync(path.join(root, '.github/scripts'), {recursive: true});
-    fs.copyFileSync('skills/desktop-app-standard/scripts/release-version.mjs', path.join(root, '.github/scripts/release-version.mjs'));
-    const stale = { name: 'desktop-fixture', version: '1.2.2' };
-    for (const stack of ['electron', 'tauri']) {
-      const { jobs } = yaml.load(fs.readFileSync(`skills/desktop-app-standard/templates/workflows/release-${stack}.yml`, 'utf8'));
-      for (const jobName of ['validate', 'build']) {
-        const { steps } = jobs[jobName];
-        const index = steps.findIndex(step => step.name === 'Apply the release version');
-        assert.ok(index > steps.findIndex(step => step.uses?.startsWith('actions/setup-node@')));
-        assert.equal(steps[index + 1].run, 'npm ci');
-        const step = steps[index];
-        assert.equal(step.env.APP_VERSION, jobName === 'validate'
-          ? '${{ steps.version.outputs.version }}' : '${{ needs.validate.outputs.version }}');
-        const version = stack === 'tauri' ? '1.2.3-beta.1' : '1.2.3';
-        const configVersion = jobName === 'validate' ? '../package.json' : stale.version;
-        write('package.json', { ...stale, scripts: { version: 'exit 42' } });
-        write('package-lock.json', { ...stale, lockfileVersion: 3, packages: { '': stale } });
-        write('src-tauri/tauri.conf.json', { version: configVersion, productName: 'Desktop fixture' });
-        write('src-tauri/tauri.windows.conf.json', {version: stale.version, bundle: {targets: ['nsis']}});
-        write('src-tauri/tauri.linux.conf.json', {productName: 'Linux'});
-        const run = spawnSync(bash, ['-ec', `${step.run}\nnpm ci --ignore-scripts --no-audit --no-fund --offline`], {
-          cwd: root, encoding: 'utf8', env: { ...process.env, APP_VERSION: version },
-        });
-        assert.equal(run.status, 0, run.error?.message || run.stderr);
-        assert.equal(read('package.json').name, stale.name);
-        assert.equal(read('package.json').version, version);
-        const lock = read('package-lock.json');
-        assert.equal(lock.version, version);
-        assert.equal(lock.packages[''].version, version);
-        if (stack === 'tauri') {
-          assert.deepEqual(read('src-tauri/tauri.windows.conf.json'), {version, bundle: {targets: ['nsis']}});
-          assert.deepEqual(read('src-tauri/tauri.linux.conf.json'), {productName: 'Linux'});
-          assert.deepEqual(read('src-tauri/tauri.conf.json'), {
-            version: configVersion === '../package.json' ? configVersion : version,
-            productName: 'Desktop fixture',
-          });
-        }
-      }
-    }
-    write('src-tauri/tauri.windows.conf.json', {bundle: {targets: ['nsis'], windows: {nsis: {languages: ['SimpChinese']}}}});
-    const drifted = spawnSync(process.execPath, ['.github/scripts/release-version.mjs', 'apply', 'tauri'], {
-      cwd: root, encoding: 'utf8', env: {...process.env, APP_VERSION: '1.2.3'},
-    });
-    assert.notEqual(drifted.status, 0);
-    assert.match(drifted.stderr, /Tauri NSIS requires languages/);
-    write('.desktop-policy.json', {installerLanguage: {tauri: 'SimpChinese'}});
-    const matched = spawnSync(process.execPath, ['.github/scripts/release-version.mjs', 'apply', 'tauri'], {
-      cwd: root, encoding: 'utf8', env: {...process.env, APP_VERSION: '1.2.3'},
-    });
-    assert.equal(matched.status, 0, matched.stderr);
-    for (const enabled of [true, false]) {
-      write('src-tauri/tauri.windows.conf.json', {bundle: {targets: ['nsis'], windows: {nsis: {
-        languages: ['SimpChinese'], 'display-language-selector': enabled,
-      }}}});
-      const alias = spawnSync(process.execPath, ['.github/scripts/release-version.mjs', 'apply', 'tauri'], {
-        cwd: root, encoding: 'utf8', env: {...process.env, APP_VERSION: '1.2.3'},
-      });
-      assert.equal(alias.status, enabled ? 1 : 0, alias.stderr);
-      if (enabled) assert.match(alias.stderr, /Tauri NSIS requires languages/);
-    }
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
 test('WPF CI accepts only stable .NET 10 SDK and matching publish profiles', {skip: process.platform !== 'win32'}, () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-profile-'));
   const run = (script, overrides = {}) => spawnSync('pwsh', ['-NoProfile', '-File', path.join(root, script)], {
@@ -376,12 +194,19 @@ test('WPF CI accepts only stable .NET 10 SDK and matching publish profiles', {sk
     const writeProject = (tfm) => fs.writeFileSync(project,
       `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>${tfm}</TargetFramework><UseWPF>true</UseWPF></PropertyGroup></Project>`);
     writeProject('net10.0-windows');
-    const writeProfile = (name, rid, selfContained) => fs.writeFileSync(path.join(profiles, `${name}.pubxml`),
-      `<Project><PropertyGroup><RuntimeIdentifier>${rid}</RuntimeIdentifier><SelfContained>${selfContained}</SelfContained></PropertyGroup></Project>`);
+    const writeProfile = (name, rid, selfContained, output = name) => fs.writeFileSync(path.join(profiles, `${name}.pubxml`),
+      `<Project><PropertyGroup><RuntimeIdentifier>${rid}</RuntimeIdentifier><SelfContained>${selfContained}</SelfContained><PublishDir>out/${output}/</PublishDir></PropertyGroup></Project>`);
     for (const rid of ['win-x64', 'win-arm64']) {
       writeProfile(rid, rid, true);
       writeProfile(`${rid}-needs-dotnet10`, rid, false);
     }
+    const check = () => spawnSync('pwsh', ['-NoProfile', '-File', path.join(skill, 'scripts/check-build.ps1'), project, '-Profiles'],
+      {cwd: root, encoding: 'utf8', timeout: 30000});
+    const valid = check();
+    assert.equal(valid.status, 0, valid.error?.message || valid.stderr);
+    writeProfile('win-x64-needs-dotnet10', 'win-x64', false, '../out/win-x64');
+    assert.match(normalizePwshOutput(check().stderr), /share PublishDir/);
+    writeProfile('win-x64-needs-dotnet10', 'win-x64', false);
     for (const job of ['test', 'build-release']) {
       const sdkCheck = workflow.jobs[job].steps.find(step => step.name?.startsWith('Verify the .NET 10 build SDK'));
       fs.writeFileSync(path.join(root, 'sdk.ps1'), `function Get-TestSdk { $global:LASTEXITCODE = 0; $env:TEST_SDK }\n${sdkCheck.run.replace('dotnet --version', 'Get-TestSdk')}`);
@@ -396,16 +221,19 @@ test('WPF CI accepts only stable .NET 10 SDK and matching publish profiles', {sk
     assert.equal(good.status, 0, good.stdout + good.stderr);
     assert.equal(good.stdout.match(/publish accepted/g)?.length, 4);
     writeProfile('win-x64-needs-dotnet10', 'win-x64', true);
+    assert.match(normalizePwshOutput(check().stderr), /SelfContained=False/);
     const mislabeled = run('profiles.ps1');
     assert.notEqual(mislabeled.status, 0);
     assert.match(normalizePwshOutput(mislabeled.stderr), /must target .NET 10 Windows with RID win-x64 and SelfContained=false/);
     writeProfile('win-x64-needs-dotnet10', 'win-x64', false);
     writeProfile('win-arm64', 'win-x64', true);
+    assert.match(normalizePwshOutput(check().stderr), /RuntimeIdentifier=win-arm64/);
     const wrongArchitecture = run('profiles.ps1');
     assert.notEqual(wrongArchitecture.status, 0);
     assert.match(normalizePwshOutput(wrongArchitecture.stderr), /RID win-arm64/);
     writeProfile('win-arm64', 'win-arm64', true);
     writeProject('net11.0-windows');
+    assert.match(normalizePwshOutput(check().stderr), /net11\.0-windows/);
     const wrongFramework = run('profiles.ps1');
     assert.notEqual(wrongFramework.status, 0);
     assert.doesNotMatch(wrongFramework.stdout, /publish accepted/);
@@ -424,7 +252,7 @@ test('WPF package step checks the EXE version, preserves resources and runs the 
   });
   try {
     fs.writeFileSync(path.join(root, 'Xxx.csproj'), '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><UseAppHost>true</UseAppHost></PropertyGroup></Project>');
-    fs.copyFileSync('skills/wpf-desktop/templates/UpdatePackage.cs', path.join(root, 'UpdatePackage.cs'));
+    fs.copyFileSync(sourcePath('UpdatePackage.cs'), path.join(root, 'UpdatePackage.cs'));
     fs.writeFileSync(path.join(root, 'Program.cs'), `
       using System;
       using System.IO;
@@ -466,8 +294,8 @@ test('WPF package step checks the EXE version, preserves resources and runs the 
     }
     const packageStep = workflow.jobs['build-release'].steps.find(step => step.id === 'package');
     fs.mkdirSync(path.join(root, 'tools'));
-    fs.copyFileSync('skills/wpf-desktop/templates/package-release.ps1.txt', path.join(root, 'tools/package-release.ps1'));
-    fs.copyFileSync('skills/wpf-desktop/templates/test-release-smoke.ps1.txt', path.join(root, 'tools/test-release-smoke.ps1'));
+    fs.copyFileSync(path.join(skill, 'templates/package-release.ps1.txt'), path.join(root, 'tools/package-release.ps1'));
+    fs.copyFileSync(path.join(skill, 'templates/test-release-smoke.ps1.txt'), path.join(root, 'tools/test-release-smoke.ps1'));
     fs.copyFileSync(path.join(fixture, 'Xxx.exe'), path.join(root, 'Xxx-v1.2.3-setup.exe'));
     fs.writeFileSync(path.join(root, 'unrelated.zip'), 'not a release asset');
     fs.writeFileSync(path.join(root, 'package.ps1'), '$ErrorActionPreference = "Stop"\n' + packageStep.run.replace('-RequireSigning:', `-SmokeMarker '${markerName}' -NativeLibraries required-native.dll -RequiredFiles Xxx.dll -RequireSigning:`));

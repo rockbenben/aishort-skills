@@ -5,7 +5,7 @@ description: >-
   用于桌面整体验收（含 WPF）和 .NET SDK／TFM 静态审计。
 
 metadata:
-  version: "0.9.74"
+  version: "0.9.75"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"
@@ -13,6 +13,8 @@ metadata:
       bins: ["node"]
     files:
       - scripts/audit.mjs
+      - scripts/check-workflow.mjs
+      - tests/**
       - scripts/core.mjs
       - scripts/app-context.mjs
       - scripts/ci-traps.mjs
@@ -66,6 +68,9 @@ metadata:
 Node.js 22+ 运行 `node "{SKILL_DIR}/scripts/audit.mjs" "<repo>"`，替换为安装目录和仓库根。默认读取 Electron／Tauri 项目及 CI、查询上游，不执行项目代码。
 
 - `--ci-only` 跳过框架版本查询，仍可能联网。禁止联网加 `--offline --json`。
+- CI 可加 `--strict`。采集完整时，未接受的 confirmed P0/P1 使退出码为 3。JSON 的 `blocking` 列出命中项。离线或采集不完整仍退出 2，启发式发现保留人工复核。
+- 对采用随包构建模板的项目，离线运行 `node "{SKILL_DIR}/scripts/check-workflow.mjs" .github/workflows/ci.yml package-lock.json`。发布工作流换成实际文件，加 `--release-electron` 或 `--release-tauri`。[检查范围](references/ci-traps.md#模板工作流检查)
+- 用 Node.js 22.13+ 运行 `node --test "{SKILL_DIR}/tests/*.test.mjs"` 复验随包工具与模板。完整回归使用 npm、Git 和 Bash，Windows 使用 Git for Windows。
 - 在 `ciFindings` 查看 Tauri 基础 JSON／JSON5 中的更新端点与公钥缺失提示，以及 Electron 更新器的 macOS ZIP 目标检查。另行核对平台覆盖、运行时注入、实际签名与更新包。
 - `--dotnet` 查 SDK、TFM 和支持期，实际 SDK 在构建目录核实。混合仓库分别跑两种审计，按应用归并证据。
 - 退出 0 仍需审阅。退出 2 表示不完整，检查 warnings、errors、scan.skipped；其他非零按错误处理。核对[审阅范围与基线](references/report-and-baseline.md#基线策略)，保留旧基线，未覆盖的发现不能算已解决。

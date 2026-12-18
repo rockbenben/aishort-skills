@@ -26,7 +26,7 @@
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { execFileSync } from "node:child_process";
-import { join, relative } from "node:path";
+import { join, matchesGlob, relative } from "node:path";
 import { checkRepository, checkLinks } from "./check-docs.mjs";
 import { checkDeliverables } from "./check-deliverables.mjs";
 import semver from "semver";
@@ -212,8 +212,9 @@ for (const dirent of readdirSync(SKILLS, { withFileTypes: true })) {
   const documents = bundled.filter(f => f.endsWith(".md"));
   for (const file of documents) {
     const source = readFileSync(join(dir, file), "utf8");
-    for (const [, path] of source.matchAll(/(?:\{SKILL_DIR\}|\$SKILL_DIR)\/([\w.\-/]+)/g)) {
+    for (const [, path] of source.matchAll(/(?:\{SKILL_DIR\}|\$SKILL_DIR)\/([\w.\-/*]+)/g)) {
       const target = path.replace(/\.+$/, "");
+      if (target.includes("*") && bundled.some(file => matchesGlob(file, target))) continue;
       if (!target.startsWith("node_modules/") && !ships.has(target))
         fail(skill, file + " points at " + target + " which clawhub never uploads; fix the path or include the file");
     }

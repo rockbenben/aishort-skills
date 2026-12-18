@@ -59,15 +59,9 @@ export async function checkDeliverables(root, changed) {
         if (!result['ship-check']) throw Error('missing ship-check report or code audit summary');
         record('ship-check', [file], result['ship-check']);
       } else if ((kind === 'contrast' && file.endsWith('.json')) || (!reserved && /^contrast(?:-report)?\.json$/i.test(name))) {
-        const samples = JSON.parse(read());
-        if (!Array.isArray(samples) || !samples.length) throw Error('supply at least one measured color pair');
-        for (const [i, sample] of samples.entries()) {
-          const args = [sample?.role, sample?.foreground, sample?.background];
-          if (!args.every(value => typeof value === 'string')) throw Error('sample ' + i + ' needs role, foreground and background');
-          try { checkTool('desktop-app-style/contrast.mjs', ...args); }
-          catch (error) { issues.push(file + '[' + i + '] ' + error.message); }
-          record('contrast', [file]);
-        }
+        if (!stat.isFile()) throw Error('use a regular contrast report');
+        checkTool('desktop-app-style/contrast.mjs', '--file', path);
+        record('contrast', [file], JSON.parse(read().replace(/^\uFEFF/, '')).length);
       } else if ((kind === 'controls' && file.endsWith('.json')) || (!reserved && /^desktop-controls\.json$/i.test(name))) {
         if (!stat.isFile()) throw Error('use a regular controls report');
         checkTool('desktop-app-style/check-controls.mjs', path);

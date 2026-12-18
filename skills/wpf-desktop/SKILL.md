@@ -5,13 +5,15 @@ description: >-
   用于 WPF 原生实现与排障，包括窗口生命周期、多屏 DPI、登录自启、NuGet 和 .NET 10 LTS 发布。
 
 metadata:
-  version: "1.3.82"
+  version: "1.3.83"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
     os: ["win32"]
     files:
       - references/**
+      - scripts/**
+      - tests/**
       - templates/SmokeStartup.cs
       - templates/SettingsFile.cs
       - templates/app.manifest.xml
@@ -35,6 +37,16 @@ metadata:
 # WPF 桌面应用
 
 从应用项目的 WPF 配置、启动入口和实际发布 profile 确定检查对象。新建或整体升级以 `net10.0-windows` LTS、稳定的 10.0.x SDK 和兼容 Desktop Runtime 为基线。对存量项目先核对用户的锁版要求、共享项目和已承诺的平台。
+
+## 在目标项目中检查
+
+把 `{SKILL_DIR}` 换为技能安装目录。在应用仓库根执行，路径也可以用绝对路径。检查失败返回非零。
+
+- Node.js 22+ 运行 `node "{SKILL_DIR}/scripts/check-project.mjs" .` 检查采用[发布模板](templates/ci.yml)的 `.github/workflows/ci.yml`。也可直接传工作流文件。核对测试与烟测、签名顺序、同一提交和构件、ARM64 验证及草稿发布。保留模板的 job 和步骤 ID、脚本名与命令格式，可替换应用名及路径。自建工作流、精简架构或其他签名方案按[发布约定](references/github-actions.md)另验。
+- 普通用户应用用 PowerShell 7 运行 `pwsh -NoProfile -File "{SKILL_DIR}/scripts/check-manifest.ps1" "<app.manifest>"`，检查 asInvoker、uiAccess=false 和优先 PerMonitorV2。实际嵌入内容和窗口 DPI 仍需在目标机验证。
+- 在受信任项目的构建目录运行 `pwsh -NoProfile -File "{SKILL_DIR}/scripts/check-build.ps1" ./src/App/App.csproj`，用当前 SDK 和 MSBuild 求值检查 .NET 10、UseWPF 和 Windows 目标。采用模板的四个发布配置时加 `-Profiles`，检查 RID、自包含模式和输出目录是否互相覆盖。此命令会加载项目及导入文件，不执行发布。
+- 对沿用模板接口与命名空间的受信任项目，运行 `node "{SKILL_DIR}/scripts/test-source.mjs" ./src/SettingsFile.cs`。改过文件名时追加原模板名。支持 `SettingsFile.cs`、`WindowBounds.cs`、`DialogWorkArea.cs`、`ShellFileTypeIcons.cs`、`UpdatePackage.cs` 及 `SmokeStartup.cs` 方法片段。探针在临时目录编译执行指定源码，其他依赖使用随包样例。仅对能单独编译的兼容实现使用，临时目录不隔离系统权限。
+- 在 Windows 安装 .NET 10 SDK 和 PowerShell 7.4+ 后运行 `node --test "{SKILL_DIR}/tests/*.test.mjs"` 回归随包模板。非 Windows 会跳过平台用例。模板通过不能证明目标应用已正确接入。
 
 ## 任务入口
 

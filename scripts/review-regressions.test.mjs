@@ -15,48 +15,13 @@ import { readVersion } from './publish-skill.mjs';
 import { TOOL_VERSION } from '../skills/desktop-app-standard/scripts/core.mjs';
 import { listenOnSafePort } from '../skills/html-shot/lib.mjs';
 import { createHash } from 'node:crypto';
-import { createRequire } from 'node:module';
-import { assertNsisEnglish } from '../skills/desktop-app-standard/scripts/delivery-checks.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 
-test('installer YAML gate uses the application parser for block, flow and aliased configurations', () => {
-  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'installer-yaml-'));
-  assert.equal(path.dirname(temporary), path.resolve(os.tmpdir()));
-  try {
-    // Model a strict dependency layout: js-yaml is private to app-builder-lib.
-    for (const name of ['electron-builder', 'app-builder-lib']) {
-      const directory = path.join(temporary, 'node_modules', name);
-      fs.mkdirSync(directory, {recursive: true});
-      fs.writeFileSync(path.join(directory, 'package.json'), JSON.stringify({name, main: 'index.js'}));
-      fs.writeFileSync(path.join(directory, 'index.js'), 'throw new Error("Do not execute builder code");');
-    }
-    const dependencies = path.join(temporary, 'node_modules/app-builder-lib/node_modules');
-    fs.mkdirSync(dependencies);
-    const require = createRequire(import.meta.url);
-    fs.symlinkSync(path.dirname(require.resolve('js-yaml/package.json')), path.join(dependencies, 'js-yaml'), 'junction');
-    const file = path.join(temporary, 'electron-builder.yml');
-    const block = 'nsis:\n  installerLanguages: [en_US]\n  displayLanguageSelector: false\n';
-    const accepted = [block,
-      block.replace('  installerLanguages', '\n    installerLanguages').replace('  displayLanguageSelector', '    displayLanguageSelector').replace('[en_US]', '[en_US] # English only'),
-      block.replace('[en_US]', '\n    - en_US'),
-      'nsis: {installerLanguages: [en_US], displayLanguageSelector: false}\n',
-      'defaults: &english {installerLanguages: [en_US], displayLanguageSelector: false}\nnsis: *english\n',
-      'defaults: &english {installerLanguages: [en_US]}\nnsis:\n  <<: *english\n  displayLanguageSelector: false\n',
-    ];
-    for (const text of accepted) assertNsisEnglish(file, text);
-    for (const text of [block.replace('[en_US]', '[en_US, zh_CN]'),
-      block.replace('[en_US]', '\n    - en_US\n    - zh_CN'),
-      block.replace('false', 'true'), 'nsis: {installerLanguages: [en_US], displayLanguageSelector: false,']) {
-      assert.throws(() => assertNsisEnglish(file, text));
-    }
-    fs.writeFileSync(file, accepted[3]);
-    const script = path.join(root, 'skills/desktop-app-standard/scripts/delivery-checks.mjs');
-    const result = spawnSync(process.execPath, [script, '--installer', file], {encoding: 'utf8'});
-    assert.equal(result.status, 0, result.stderr);
-    fs.writeFileSync(file, block.replace('false', 'true'));
-    assert.notEqual(spawnSync(process.execPath, [script, '--installer', file]).status, 0);
-  } finally { fs.rmSync(temporary, {recursive: true, force: true}); }
+test('the WPF workflow passes the desktop standard CI audit', async () => {
+  const {runTraps, defaultContext} = await import('../skills/desktop-app-standard/scripts/ci-traps.mjs');
+  const text = fs.readFileSync(path.join(root, 'skills/wpf-desktop/templates/ci.yml'), 'utf8');
+  assert.deepEqual(runTraps([{file: '.github/workflows/ci.yml', text}], defaultContext()), []);
 });
 
 test('CI selects changed Skills independently of publishing and shared tool changes', () => {

@@ -4,9 +4,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
+import {sourcePath} from './source.mjs';
+
+const skill = path.resolve(import.meta.dirname, '..');
 
 test('the disappearing-panel troubleshooting section covers animation and focus-triggered hiding', () => {
-  const guide = fs.readFileSync('skills/wpf-desktop/references/window-lifecycle.md', 'utf8');
+  const guide = fs.readFileSync(path.join(skill, 'references/window-lifecycle.md'), 'utf8');
   const section = guide.split(/^## 面板刚唤出就消失\r?$/m)[1]?.split(/^## /m)[0] ?? '';
   for (const signal of ['Opacity', 'IsVisibleChanged', 'Deactivated', 'Hide()', 'GetForegroundWindow()'])
     assert.ok(section.includes(signal), 'Missing diagnostic in the linked section: ' + signal);
@@ -15,7 +18,7 @@ test('the disappearing-panel troubleshooting section covers animation and focus-
 test('WPF guide measures the initial content and restores a minimized tool window to its prior state', {
   skip: process.platform !== 'win32', timeout: 90000,
 }, t => {
-  const guide = fs.readFileSync('skills/wpf-desktop/references/window-lifecycle.md', 'utf8');
+  const guide = fs.readFileSync(path.join(skill, 'references/window-lifecycle.md'), 'utf8');
   const blocks = [...guide.matchAll(/^```csharp\r?\n([\s\S]*?)^```/gm)].map(match => match[1]);
   const example = signature => {
     const code = blocks.find(block => block.startsWith(signature));
@@ -83,9 +86,9 @@ test('portable WPF startup template passes isolated transaction and UAC regressi
   const artifacts = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-startup-tests-'));
   try {
     const script = path.join(artifacts, 'Test-ElevatedStartup.ps1');
-    fs.copyFileSync('skills/wpf-desktop/templates/test-startup.ps1.txt', script);
+    fs.copyFileSync(path.join(skill, 'templates/test-startup.ps1.txt'), script);
     const result = spawnSync('pwsh', ['-NoProfile', '-File', script, '-TemplateDirectory',
-      path.resolve('skills/wpf-desktop/templates')], {encoding: 'utf8', timeout: 90000});
+      path.join(skill, 'templates')], {encoding: 'utf8', timeout: 90000});
     assert.equal(result.status, 0, result.error?.message || result.stdout + result.stderr);
     assert.match(result.stdout, /isolated startup checks passed; no OS startup state accessed/);
   } finally {
@@ -99,11 +102,11 @@ test('WPF startup examples isolate smoke and forward duplicate launches before n
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-instance-'));
   try {
     function snippet(file, firstLine) {
-      const guide = fs.readFileSync(path.join('skills/wpf-desktop/references', file), 'utf8');
+      const guide = fs.readFileSync(path.join(skill, 'references', file), 'utf8');
       const blocks = [...guide.matchAll(/^```csharp\r?\n([\s\S]*?)^```/gm)];
       return blocks.find(([, code]) => code.startsWith(firstLine))[1];
     }
-    const startup = fs.readFileSync('skills/wpf-desktop/templates/SmokeStartup.cs', 'utf8');
+    const startup = fs.readFileSync(sourcePath('SmokeStartup.cs'), 'utf8');
     const mutex = snippet('window-lifecycle.md', 'private Mutex?').replace('Xxx.App', path.basename(root));
     fs.writeFileSync(path.join(root, 'Probe.csproj'), `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
       <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF>
@@ -159,12 +162,11 @@ test('content-sized WPF dialogs restore design limits and keep actions visible w
 }, () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-dialog-'));
   try {
-    const skill = 'skills/wpf-desktop';
     const guide = fs.readFileSync(path.join(skill, 'references/window-layout.md'), 'utf8');
     const dialog = guide.match(/^```xml\r?\n(<Grid xmlns=[\s\S]*?<\/Grid>)\r?\n```/m);
     assert.ok(dialog, 'dialog layout example is missing');
     fs.writeFileSync(path.join(root, 'dialog.xaml.txt'), dialog[1]);
-    fs.copyFileSync(path.join(skill, 'templates/DialogWorkArea.cs'), path.join(root, 'DialogWorkArea.cs'));
+    fs.copyFileSync(sourcePath('DialogWorkArea.cs'), path.join(root, 'DialogWorkArea.cs'));
     fs.copyFileSync(path.join(skill, 'templates/app.manifest.xml'), path.join(root, 'app.manifest'));
     fs.writeFileSync(path.join(root, 'Probe.csproj'), `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
       <OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF>
@@ -226,7 +228,7 @@ test('WindowBounds clamps into multi-monitor work areas and preserves pre-maximi
 }, t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-bounds-'));
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));
-  fs.copyFileSync('skills/wpf-desktop/templates/WindowBounds.cs', path.join(root, 'WindowBounds.cs'));
+  fs.copyFileSync(sourcePath('WindowBounds.cs'), path.join(root, 'WindowBounds.cs'));
   fs.writeFileSync(path.join(root, 'Probe.csproj'), `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
     <OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF>
     <Nullable>enable</Nullable></PropertyGroup></Project>`);
@@ -331,7 +333,7 @@ test('WindowBounds clamps into multi-monitor work areas and preserves pre-maximi
 test('EnableAntiFlash handles initial show, Hide reuse, re-show, and rapid hide before ContextIdle', {
   skip: process.platform !== 'win32', timeout: 90000,
 }, t => {
-  const guide = fs.readFileSync('skills/wpf-desktop/references/window-lifecycle.md', 'utf8');
+  const guide = fs.readFileSync(path.join(skill, 'references/window-lifecycle.md'), 'utf8');
   const blocks = [...guide.matchAll(/^```csharp\r?\n([\s\S]*?)^```/gm)].map(m => m[1]);
   const antiFlash = blocks.find(b => b.includes('static void EnableAntiFlash('));
   const cloakQuery = blocks.find(b => b.includes('DwmGetWindowAttribute('));
@@ -395,7 +397,7 @@ test('settings preserve unreadable or unsupported files until reload and round-t
 }, () => {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'settings-'));
   try {
-    fs.copyFileSync('skills/wpf-desktop/templates/SettingsFile.cs', path.join(cwd, 'SettingsFile.cs'));
+    fs.copyFileSync(sourcePath('SettingsFile.cs'), path.join(cwd, 'SettingsFile.cs'));
     fs.writeFileSync(path.join(cwd, 'Settings.csproj'), `<Project Sdk="Microsoft.NET.Sdk">
       <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>`);
     fs.writeFileSync(path.join(cwd, 'Program.cs'), `

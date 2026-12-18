@@ -28,14 +28,18 @@
 | desktop-app-style、release-notes、ship-check | 仓库检查实际输入，下游使用相同命令 | 见自动取数表。无测量值、文稿或走查记录时无法判定下游质量 |
 | deepl-translate-node、desktop-app-standard、wpf-desktop | 复核已有 CLI、模板与回归入口 | 沿用下表检查。静态审计的候选发现、真实设备和使用授权仍需复核 |
 
-## 桌面技能追加检查
+## 桌面技能的独立检查
+
+各技能的 `tests/` 与检查程序一同分发。仓库 [安装测试](../scripts/skill-installation.test.mjs) 从 ClawHub 发布清单还原单个技能，在另一个临时项目目录运行随包回归。Windows 作业使用相同入口。下游按各自的 SKILL.md 传入项目文件或测量记录，单跑回归只验证随包工具与模板。
 
 | 入口 | 检查内容与边界 |
 | --- | --- |
 | [桌面审计](../skills/desktop-app-standard/scripts/audit.mjs) | `node skills/desktop-app-standard/scripts/audit.mjs <项目目录> --offline --json` 的 `ciFindings` 标出 Tauri 非 HTTPS 或无效的更新地址、配置了端点却未提供非空公钥，以及 Electron 更新器的 macOS dmg/pkg 目标缺少 ZIP。支持独立的 electron-builder JSON、JSON5 和 YAML。发现项仍需结合最终配置复核，退出码反映采集状态。 |
-| [控件报告](../skills/desktop-app-style/references/appearance.md#控件实测记录) | `npm run validate -- --require controls` 校验宿主提供的记录。测试从隔离安装包运行文档样例。报告只能证明所记录的状态满足约束，仍需实测命令目标、焦点和提示行为。 |
-| [WPF 工作流](../scripts/desktop-release-regressions.test.mjs) | 检查随包模板的最低测试数、烟测、四个应用输出与安装器的签名顺序、打包时的签名要求和上传文件匹配。Windows 测试另用未签名程序验证打包失败。 |
-| [WPF 配置保护](../scripts/wpf-startup-regressions.test.mjs) | Windows 上运行 SettingsFile 模板。读锁冲突、损坏或不支持的配置禁止后续保存，逐字节核对原文件。修复并重读后允许保存。使用扩展字段的模型还要保留未知数据和显式清空的值。 |
+| [构建与发布](../skills/desktop-app-standard/references/ci-traps.md#模板工作流检查) | `check-workflow.mjs` 读取工作流和锁文件。发布模式增加标签定版、提交、草稿、串行发布等检查。`audit.mjs --strict` 采集完整时对未接受、已确认的 P0/P1 退出 3。 |
+| [界面记录](../skills/desktop-app-style/references/checks.md) | `check-controls.mjs` 检查图标、命令、右键选择、重复提交、设置、异步回写、排序、重试、浮层和窗口恢复。`contrast.mjs --file` 批量检查实测颜色。只判定报告中提供的场景。 |
+| [WPF 项目](../skills/wpf-desktop/SKILL.md#在目标项目中检查) | `check-manifest.ps1` 核对 UAC 和 DPI 声明，`check-build.ps1` 求值实际项目与发布配置。`test-source.mjs` 在 Windows 上编译和测试指定的模板兼容源码。 |
+| [WPF 工作流](../skills/wpf-desktop/scripts/check-project.mjs) | 检查目标项目采用的模板工作流。覆盖最低测试数、烟测、四个应用输出与安装器的签名顺序、打包时的签名要求和上传文件匹配。[Windows 测试](../skills/wpf-desktop/tests/release.test.mjs)另用未签名程序验证打包失败。 |
+| [WPF 配置保护](../skills/wpf-desktop/tests/wpf-startup-regressions.test.mjs) | Windows 上运行 SettingsFile 模板或指定的兼容源码。读锁冲突、损坏或不支持的配置禁止后续保存，逐字节核对原文件。修复并重读后允许保存。使用扩展字段的模型还要保留未知数据和显式清空的值。 |
 
 ## 自动取数与缺失输入
 
@@ -87,7 +91,7 @@
 | nextjs-to-tauri，Migration、tauri-files.md | 桌面构建命令、目录 URL、本地脚本 CSP、更新公钥、HTTPS 最新源、权限和单实例插件顺序 | 新增配置和 Rust 模板检查，缺项及错误值反例通过。已有安装测试核对 Cargo 配对 |
 | nextjs-to-tauri，frontend-integration.md、release-workflow.md | web 构建不受影响，语言与地址恢复，更新取消、跳过和清理，草稿与来源、摘要匹配 | 已有 review-regressions 与 release-assets 测试通过。新增工作流冻结安装与签名来源检查通过 |
 | wpf-desktop，references/dev-switches.md、startup*.md、window-layout.md、data-settings.md | 烟测分流、自启回滚、DPI 与窗口边界、首次保存与损坏配置保护 | 已有 wpf-startup-regressions 在 Windows 通过 |
-| wpf-desktop，references/shell-input.md、github-actions.md、packaging-issues.md | 图标缺失可重试、缓存冻结位图，发布版本、SDK、打包和附件核验 | 已有 wpf-file-icons 与 desktop-release-regressions 在 Windows 通过。新增 Windows CI 图标测试入口，避免只在 Linux 跳过 |
+| wpf-desktop，references/shell-input.md、github-actions.md、packaging-issues.md | 图标缺失可重试、缓存冻结位图，发布版本、SDK、打包和附件核验 | 随包 tests/wpf-file-icons.test.mjs 和 tests/release.test.mjs 在 Windows 执行 |
 
 ## 交付物检查
 

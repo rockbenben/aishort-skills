@@ -27,18 +27,6 @@ function check(script, args, status = 0, message) {
   return result.stdout;
 }
 
-test('desktop-app-style/contrast.mjs compares raw ratios for text, large text and controls', () => {
-  const script = 'desktop-app-style/contrast.mjs';
-  assert.match(check(script, ['text', '#000000', '#FFFFFF']), /21\.0000/);
-  check(script, ['text', '#767676', '#ffffff']);
-  check(script, ['text', '#ffffff', '#777777'], 1, /Increase contrast/);
-  for (const role of ['large', 'control']) {
-    check(script, [role, '#949494', '#ffffff']);
-    check(script, [role, '#959595', '#ffffff'], 1, /Increase contrast/);
-  }
-  check(script, ['text', '#00000088', '#ffffff'], 2, /composited/);
-});
-
 test('release-notes/check-locales.mjs detects missing and extra versions and credits', t => {
   const write = temporary(t);
   const original = write('en.md', 'v1.2.3-rc.1 thanks @Contributor, @Contributor and a@example.com');
@@ -150,9 +138,6 @@ function checkBuild(file, workflow, install, signed) {
 }
 
 for (const [file, install, signed] of [
-  ['desktop-app-standard/templates/workflows/ci.yml', 'npm ci'],
-  ['desktop-app-standard/templates/workflows/release-tauri.yml', 'npm ci', true],
-  ['desktop-app-standard/templates/workflows/release-electron.yml', 'npm ci'],
   ['nextjs-to-electron/templates/electron.yml', 'yarn install --frozen-lockfile'],
   ['nextjs-to-tauri/tauri-build.yml', 'yarn install --frozen-lockfile', true],
   ['nextjs-to-tauri/desktop-build.yml', null, true],

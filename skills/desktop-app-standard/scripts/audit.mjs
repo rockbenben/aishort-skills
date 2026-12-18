@@ -11,9 +11,10 @@ import { runTraps, defaultContext, stripComments, TRAPS, workflowCoverage } from
 import { discoverApplications, workflowApplications } from './app-context.mjs';
 import { parseTfms, parseGlobalJson, normalizeMetadata, analyzeDotnet, metadataUrl, tfmInfo, sdkParts } from './dotnet.mjs';
 
-const USAGE = `Usage: node audit.mjs <project-dir> [--offline] [--ci-only] [--dotnet] [--json] [--pages 1..10] [--out <report.json>] [--since-baseline <review.json>]
+const USAGE = `Usage: node audit.mjs <project-dir> [--offline] [--ci-only] [--strict] [--dotnet] [--json] [--pages 1..10] [--out <report.json>] [--since-baseline <review.json>]
        node audit.mjs --list-ci-rules  (offline rule severities and IDs)
   --ci-only   CI & release checks using local stack/lockfile context, without framework release lookups
+  --strict    Exit 3 on unaccepted confirmed P0/P1 findings after complete collection. Incomplete remains 2.
   --dotnet    .NET runtime/SDK audit (TFM support/EOL, global.json pin/rollForward) + CI checks
   --out       Save a JSON report in an existing directory without overwriting a file
 Reads project files without executing project code. Exit: 0 complete within bounds, 2 incomplete/offline, other = failure.`;
@@ -27,9 +28,11 @@ if (args.length === 1 && args[0] === '--list-ci-rules') {
 // (absolute path + source line) reads like a crash in the audit itself.
 const die = msg => { console.error(`desktop-app-standard: ${msg}`); process.exit(1); };
 let root = null, offline = false, json = false, ciOnly = false, dotnet = false, out = null, baselinePath = null, pages = 3;
+let strict = false;
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--offline') offline = true;
+  else if (a === '--strict') strict = true;
   else if (a === '--json') json = true;
   else if (a === '--ci-only') ciOnly = true;
   else if (a === '--dotnet') dotnet = true;
@@ -724,6 +727,12 @@ report.summary = {
   ciAccepted: report.ciFindings.filter(f => f.accepted).length,
 };
 
+if (strict) {
+  report.blocking = [...report.ciFindings, ...report.frameworkFindings]
+    .filter(f => !f.accepted && f.confidence === 'confirmed' && ['P0', 'P1'].includes(f.severity))
+    .map(({id, file, line}) => ({id, file, line}));
+}
+
 // ---------------- output ----------------
 if (out) {
   if (fs.existsSync(out)) die('--out 已存在；拒绝覆盖');
@@ -780,6 +789,7 @@ else {
   if (accepted.length) { L.push('### 已接受的偏离（.desktop-policy.json，不计入 P0/P1/P2）'); for (const f of accepted) L.push(`- [${f.severity}] ${where(f)} ${f.id} · reason: ${f.accepted.reason} · revisitWhen: ${f.accepted.revisitWhen}`); }
   L.push('', '## Heads-up', ...report.warnings.map(x => '- ' + x), ...report.scan.skipped.map(x => '- skipped: ' + x), ...report.errors.map(e => `- ERROR ${e.scope}: ${e.message}`));
   L.push('', 'The audit did not execute project code.', out ? `JSON report saved to: ${out}` : 'Use --json for raw evidence or --out to save a JSON report.');
+  if (strict) L.push('Strict P0/P1: ' + report.blocking.length);
   console.log(L.join('\n'));
 }
-process.exitCode = report.collectionComplete ? 0 : 2;
+process.exitCode = !report.collectionComplete ? 2 : report.blocking?.length ? 3 : 0;

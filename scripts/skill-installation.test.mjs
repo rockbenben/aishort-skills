@@ -25,9 +25,9 @@ for (const skill of skills.filter(skill => selected.includes(skill))) {
     const installed = path.join(temporary, skill);
     const env = {...process.env, NODE_PATH: '', NODE_OPTIONS: ''};
     delete env.NODE_TEST_CONTEXT;
-    const run = (args, expectedStatus = 0, timeout = 60000) => {
+    const run = (args, expectedStatus = 0, timeout = 60000, cwd = installed) => {
       const result = spawnSync(process.execPath, args, {
-        cwd: installed, env, encoding: 'utf8', timeout,
+        cwd, env, encoding: 'utf8', timeout,
       });
       assert.equal(result.status, expectedStatus, result.error?.message || result.stdout + result.stderr);
       return result;
@@ -52,11 +52,17 @@ for (const skill of skills.filter(skill => selected.includes(skill))) {
             assert.ok(packed.has('templates/' + file.split(path.sep).join('/')), file);
         }
       }
-      if (skill === 'desktop-app-standard') {
-        const tests = fs.readdirSync(path.join(installed, 'tests')).filter(file => file.endsWith('.test.mjs')).sort();
-        const result = run(['--test', ...tests.map(file => 'tests/' + file)]);
-        assert.match(result.stdout, /(?:#|ℹ) tests [1-9]\d*/);
-        run(['scripts/audit.mjs', '--help']);
+      if (['desktop-app-standard', 'desktop-app-style', 'wpf-desktop'].includes(skill)) {
+        const tests = fs.readdirSync(path.join(root, 'skills', skill, 'tests')).filter(file => file.endsWith('.test.mjs')).sort();
+        assert.ok(tests.length, skill + ' needs standalone tests');
+        for (const file of tests) assert.ok(packed.has('tests/' + file), file);
+        const project = path.join(temporary, 'target project');
+        fs.mkdirSync(project);
+        const result = run(['--test', ...tests.map(file => path.join(installed, 'tests', file))], 0, 300000, project);
+        assert.match(result.stdout, /(?:#|ℹ) pass [1-9]\d*/);
+        if (skill === 'desktop-app-standard') run(['scripts/audit.mjs', '--help']);
+        if (skill === 'wpf-desktop' && process.platform === 'win32')
+          assert.match(result.stdout, /(?:#|ℹ) skipped 0\b/);
       }
       if (skill === 'md-web') {
         run(['upload.js', '--help']);

@@ -4,12 +4,14 @@ description: >-
   Design, implement or review desktop UI for Electron, Tauri and WPF.
   适用于窗口布局、主题与控件、键盘交互、截图评审和实机界面验收。
 metadata:
-  version: "0.1.63"
+  version: "0.1.64"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-style
     files:
       - contrast.mjs
       - check-controls.mjs
+      - tests/**
+      - references/checks.md
       - references/appearance.md
       - references/shell.md
       - references/commands.md
@@ -39,4 +41,14 @@ metadata:
 
 有实测颜色时，交付前用实际叠加后的前景和背景运行 `node "{SKILL_DIR}/contrast.mjs" text "#222222" "#ffffff"`。大字用 `large`，关键边界用 `control`。
 
-有[图标按钮或命令的实测记录](references/appearance.md#控件实测记录)时，运行 `node "{SKILL_DIR}/check-controls.mjs" desktop-controls.json`。退出 1 表示交互不符合要求，2 表示输入无效。
+## 在目标项目运行
+
+使用 Node.js 22.6+，将 `{SKILL_DIR}` 替换为本技能的安装目录。按实测范围生成[交互与颜色记录](references/checks.md)。各命令独立运行，无需安装 npm 包。
+
+```sh
+node "{SKILL_DIR}/check-controls.mjs" desktop-controls.json
+node "{SKILL_DIR}/contrast.mjs" --file contrast.json
+node --test "{SKILL_DIR}/tests/*.test.mjs"
+```
+
+前两条检查目标项目提供的数据。退出 0 表示所提供的记录通过，1 表示违反规则，2 表示输入无效。第三条只回归检查器本身。CI 中只接入适用的命令，保留其退出码。
