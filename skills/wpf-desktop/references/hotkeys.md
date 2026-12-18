@@ -33,7 +33,28 @@ if (picker.ShowDialog() == true && picker.Result is { } draft)
 
 仅在运行端支持时启用。用 CanHold 过滤 CapsLock、F1–F24。按住 F2 再按 A 与先松 F2 再按 A 语义不同。前缀不能与主键相同。前缀加修饰键加主键、左右独立修饰键都不能直接交给 RegisterHotKey。
 
-模板使用 WPF 前台路由事件。HotkeySession.Receive 也能接收宿主提供的 Key 和按下／释放状态。接入时先传入已按下的键，Receive 返回 true 才拦截。Finished 后检查 Rejected 和 Result，释放会话。不要同时从两条路径送入同一事件。WPF 收不到系统截走的按键，也不能阻止 CapsLock 的系统锁定状态变化。需要系统级抑制时由宿主在当前编辑窗口前台期间接入原生事件源，切换窗口立即停止，失败时保留列表入口。
+模板使用 WPF 前台路由事件。HotkeySession.Receive 也能接收宿主提供的 Key 和按下／释放状态。接入时先传入已按下的键，Receive 返回 true 才拦截。Finished 后检查 Rejected 和 Result，释放会话。不要同时从两条路径送入同一事件。WPF 收不到系统截走的按键，也不能阻止 CapsLock 的系统锁定状态变化。需要系统级抑制时可启用下方模板。
+
+## 可选系统键盘钩子
+
+在原有三个文件旁复制 [HotkeyPickerWindow.Hook.cs](../templates/HotkeyPickerWindow.Hook.cs)，保持同一命名空间。默认禁用。需要录制 CapsLock 前缀或 WPF 收不到的组合时，在创建选择窗口时开启。
+
+```csharp
+var picker = new DesktopInput.HotkeyPickerWindow(current,
+    allowPrefix: true, allowSides: true, suspend: hotkeys.Pause)
+{
+    Owner = this,
+    UseSystemHook = true
+};
+if (picker.ShowDialog() == true && picker.Result is { } draft)
+    ApplyDraft(draft);
+```
+
+示例假定运行端支持前缀和左右修饰键，已有注册由宿主的 Pause 暂停。没有注册时省略 suspend。勾选「录制完整组合」后再按住前缀和主键。钩子只服务于当前选择窗口的一次录制，不提供全局触发或后台输入记录。
+
+- 录制框获得焦点后在独立线程安装 WH_KEYBOARD_LL。安装后采集已按住的键，先前按下的键释放时放行。主线程停止向同一会话重复传递 WPF 事件。前台窗口变化时放行，不读取其他窗口的按键。
+- 钩子线程只处理组合状态，前缀预览与结果异步交给 UI。失焦、停用或关闭结束监听。安装或消息循环失败时显示错误，恢复原有绑定，可继续从列表选择。解除钩子或恢复绑定失败时保留错误并阻止提交。
+- 使用 `node scripts/test-source.mjs templates/HotkeyPickerWindow.Hook.cs` 运行模拟测试。真实桌面检查仅在获准的隔离会话进行，验证锁定键状态、Shift+Tab 后退、切窗后其他应用正常输入、关闭后无残留。系统保留键和更高权限窗口需要另行验证。
 
 ## 验证
 

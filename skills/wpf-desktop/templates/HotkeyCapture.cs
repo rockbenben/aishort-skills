@@ -179,6 +179,21 @@ internal sealed class HotkeySession : IDisposable
         pause = suspend?.Invoke();
     }
 
+    // Called once by the optional hook before its message loop starts.
+    internal void Seed(IEnumerable<Key> keys)
+    {
+        held.Clear();
+        held.UnionWith(keys);
+    }
+
+    internal void CancelWithTab()
+    {
+        swallowed.Add(Key.Tab);
+        finishing = true;
+    }
+
+    internal bool ShiftSuppressed => swallowed.Contains(Key.LeftShift) || swallowed.Contains(Key.RightShift);
+
     internal bool Receive(Key key, bool down)
     {
         if (disposed || Finished) return false;

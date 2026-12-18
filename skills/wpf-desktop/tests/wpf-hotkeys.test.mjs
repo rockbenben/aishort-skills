@@ -7,7 +7,7 @@ import test from 'node:test';
 import {sourcePath} from './source.mjs';
 
 test('WPF hotkey capture and picker share key identity and policy', {
-  skip: process.platform !== 'win32', timeout: 90000,
+  skip: process.platform !== 'win32', timeout: 165000,
 }, t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-hotkeys-'));
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));
@@ -143,12 +143,23 @@ test('WPF hotkey capture and picker share key identity and policy', {
       Check(ui.Error.Text.Contains("resume failed") && ui.ReadDraft() == null);
       ui.Close();
     }
+#if WITH_HOOK
+    PickerHookProbe.Run();
+    Console.WriteLine("Hook simulation passed");
+#endif
     picker.Close();
     prefix.Close();
     }}`);
-  for (const forms of ['true', 'false']) {
-    const result = spawnSync('dotnet', ['run', '-c', 'Release', '-p:UseWindowsForms=' + forms],
+  for (const [forms, hookEnabled] of [['true', false], ['false', false], ['false', true], ['true', true]]) {
+    if (hookEnabled && !fs.existsSync(path.join(root, 'PickerHookProbe.cs'))) {
+      const hook = 'HotkeyPickerWindow.Hook.cs';
+      fs.copyFileSync(sourcePath(hook), path.join(root, hook));
+      fs.copyFileSync(path.join(import.meta.dirname, 'PickerHookProbe.cs'), path.join(root, 'PickerHookProbe.cs'));
+    }
+    const result = spawnSync('dotnet', ['run', '-c', 'Release', '-p:UseWindowsForms=' + forms,
+      ...(hookEnabled ? ['-p:DefineConstants=WITH_HOOK'] : [])],
       {cwd: root, encoding: 'utf8', timeout: 40000});
     assert.equal(result.status, 0, result.error?.message || result.stdout + result.stderr);
+    assert.equal(result.stdout.includes("Hook simulation passed"), hookEnabled);
   }
 });

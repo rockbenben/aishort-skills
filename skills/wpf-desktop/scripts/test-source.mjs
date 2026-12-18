@@ -9,6 +9,7 @@ const cases = new Map([
   ['DialogWorkArea.cs', [startup, 'content-sized WPF dialogs']],
   ['WindowBounds.cs', [startup, 'WindowBounds clamps']],
   ['ShellFileTypeIcons.cs', ['wpf-file-icons.test.mjs', 'WPF file type icons']],
+  ['HotkeyPickerWindow.Hook.cs', ['wpf-hotkeys.test.mjs', 'WPF hotkey capture']],
   ['HotkeyCapture.cs', ['wpf-hotkeys.test.mjs', 'WPF hotkey capture']],
   ['UpdatePackage.cs', ['release.test.mjs', 'WPF package step']],
 ]);

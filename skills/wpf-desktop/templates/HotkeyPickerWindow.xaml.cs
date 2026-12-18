@@ -20,6 +20,8 @@ internal partial class HotkeyPickerWindow : Window
     private readonly bool allowPrefix, allowBare;
     private readonly Func<IDisposable>? suspend;
     private HotkeySession? session;
+    private IDisposable? inputSource = null;
+    partial void StartOptionalInput(HotkeySession active);
     private Sides side;
     private bool loading = true;
     private string? resumeError;
@@ -99,12 +101,14 @@ internal partial class HotkeyPickerWindow : Window
                 .Concat(HotkeyCapture.Groups.SelectMany(g => new[] {g.Left, g.Right}))
                 .Where(Keyboard.IsKeyDown);
             session = new(initial, Full.IsChecked == true, allowPrefix, Separate.IsChecked == true, allowBare, suspend);
+            StartOptionalInput(session);
             Capture.Text = Full.IsChecked == true ? "按下组合键" : "按下主键";
         }
         catch (Exception ex)
         {
+            Stop();
             Main.Focus();
-            Error.Text = ex.Message;
+            Error.Text = resumeError ?? ("录制不可用，请从列表选择。" + ex.Message);
         }
     }
 
@@ -114,6 +118,14 @@ internal partial class HotkeyPickerWindow : Window
         session = null;
         if (old == null) return;
         RefreshKey();
+        var source = inputSource;
+        inputSource = null;
+        try { source?.Dispose(); }
+        catch (Exception ex)
+        {
+            Error.Text = resumeError = "停止录制失败。" + ex.Message;
+            Capture.IsEnabled = false;
+        }
         try { old.Dispose(); }
         catch (Exception ex)
         {
@@ -129,9 +141,15 @@ internal partial class HotkeyPickerWindow : Window
     private void Record(object sender, KeyEventArgs e)
     {
         var active = session;
-        if (active == null) return;
+        if (active == null || inputSource != null) return;
         var key = HotkeyCapture.Resolve(e.Key, e.SystemKey, e.ImeProcessedKey, e.DeadCharProcessedKey);
         e.Handled = active.Receive(key, e.RoutedEvent == Keyboard.PreviewKeyDownEvent);
+        UpdateCapture(active);
+    }
+
+    private void UpdateCapture(HotkeySession active)
+    {
+        if (active != session) return;
         if (!active.Finished)
         {
             Capture.Text = active.Result?.ToString() ?? (active.Prefix == Key.None
