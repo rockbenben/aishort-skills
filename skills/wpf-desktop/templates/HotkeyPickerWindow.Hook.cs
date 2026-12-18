@@ -44,7 +44,8 @@ internal partial class HotkeyPickerWindow
                     Capture.MoveFocus(new TraversalRequest(FocusNavigationDirection.Previous));
                 }
                 else if (update.Done) UpdateCapture(active);
-                else Capture.Text = update.Prefix == Key.None ? "按下组合键" : HotkeyCapture.Token(update.Prefix) + "+…";
+                else Capture.Text = update.Preview?.ToString() ??
+                    (update.Prefix == Key.None ? "按下组合键" : HotkeyCapture.Token(update.Prefix) + "+…");
             }));
         });
         inputSource = hook;
@@ -56,7 +57,7 @@ internal partial class HotkeyPickerWindow
 internal sealed class PickerHook : IDisposable
 {
     internal readonly record struct Update(Key Prefix = Key.None, bool Done = false,
-        bool Back = false, Exception? Error = null);
+        bool Back = false, Exception? Error = null, HotkeyBinding? Preview = null);
     internal delegate nint Callback(int code, nint message, nint data);
     internal interface INative
     {
@@ -76,7 +77,7 @@ internal sealed class PickerHook : IDisposable
     private Dispatcher? pump;
     private Exception? failure, cleanupFailure;
     private volatile bool stopping;
-    private bool started, disposed, backwards, done;
+    private bool started, disposed, done;
 
     internal PickerHook(nint owner, HotkeySession session, INative native, Action<Update> post)
     {
@@ -108,6 +109,8 @@ internal sealed class PickerHook : IDisposable
             if (hook == 0) throw new InvalidOperationException("无法安装键盘钩子。");
             if (native.Foreground() != owner) throw new InvalidOperationException("选择窗口已失去前台焦点。");
             session.Seed(native.Held());
+            if (session.Detached || native.Foreground() != owner)
+                throw new InvalidOperationException("初始化期间录制窗口失去焦点。");
             pump = Dispatcher.CurrentDispatcher;
             ready.Set();
             Dispatcher.Run();
@@ -126,8 +129,8 @@ internal sealed class PickerHook : IDisposable
             }
             GC.KeepAlive(callback);
             ready.Set();
-            if (installed && !stopping)
-                post(new Update(Done: done, Back: backwards, Error: failure));
+            if (installed && !stopping && !session.Detached)
+                post(new Update(Done: done, Back: session.NavigateBack, Error: failure));
         }
     }
 
@@ -141,40 +144,30 @@ internal sealed class PickerHook : IDisposable
 
     private nint Receive(int code, nint message, nint data)
     {
-        if (!stopping && !done && failure == null && pump != null && code == 0 && data != 0 &&
-            message is 0x100 or 0x101 or 0x104 or 0x105)
+        if (!stopping && !session.Detached && !done && failure == null && pump != null &&
+            code == 0 && data != 0 && message is 0x100 or 0x101 or 0x104 or 0x105)
         {
             try
             {
-                // Never read key data for another foreground window.
-                if (native.Foreground() != owner)
+                // A focus transition can race either native query. Never suppress a late edge.
+                if (native.Foreground() != owner || stopping || session.Detached)
+                    return LoseFocus(code, message, data);
+                var key = Translate(Marshal.ReadInt32(data), Marshal.ReadInt32(data, 4), Marshal.ReadInt32(data, 8));
+                if (key != Key.None)
                 {
-                    failure = new InvalidOperationException("选择窗口已失去前台焦点。");
-                    pump.BeginInvokeShutdown(DispatcherPriority.Send);
-                }
-                else
-                {
-                    var key = Translate(Marshal.ReadInt32(data), Marshal.ReadInt32(data, 4), Marshal.ReadInt32(data, 8));
-                    if (key != Key.None)
+                    var prefix = session.Prefix;
+                    var previous = session.Result;
+                    bool swallow = session.Receive(key, message is 0x100 or 0x104, native: true);
+                    if (native.Foreground() != owner || stopping || session.Detached)
+                        return LoseFocus(code, message, data);
+                    if (session.Finished)
                     {
-                        bool down = message is 0x100 or 0x104;
-                        var prefix = session.Prefix;
-                        bool swallow = session.Receive(key, down);
-                        if (key == Key.Tab && down && !swallow && session.ShiftSuppressed)
-                        {
-                            // WPF cannot see the suppressed Shift. Navigate after both releases.
-                            backwards = true;
-                            session.CancelWithTab();
-                            swallow = true;
-                        }
-                        if (session.Finished)
-                        {
-                            done = true;
-                            pump.BeginInvokeShutdown(DispatcherPriority.Send);
-                        }
-                        else if (prefix != session.Prefix) post(new Update(session.Prefix));
-                        if (swallow) return 1;
+                        done = true;
+                        pump.BeginInvokeShutdown(DispatcherPriority.Send);
                     }
+                    else if (prefix != session.Prefix || previous != session.Result)
+                        post(new Update(session.Prefix, Preview: session.Result));
+                    if (swallow && !stopping && !session.Detached) return 1;
                 }
             }
             catch (Exception ex)
@@ -183,6 +176,13 @@ internal sealed class PickerHook : IDisposable
                 pump.BeginInvokeShutdown(DispatcherPriority.Send);
             }
         }
+        return native.Next(code, message, data);
+    }
+
+    private nint LoseFocus(int code, nint message, nint data)
+    {
+        failure = new InvalidOperationException("选择窗口已失去前台焦点。");
+        pump!.BeginInvokeShutdown(DispatcherPriority.Send);
         return native.Next(code, message, data);
     }
 

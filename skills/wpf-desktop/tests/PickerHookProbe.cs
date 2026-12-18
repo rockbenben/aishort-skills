@@ -10,13 +10,20 @@ internal static class PickerHookProbe
     private sealed class Fake : PickerHook.INative
     {
         internal nint Owner = 42;
+        internal Action? DuringForeground;
+        internal Action? DuringSeed;
         internal bool FailInstall, FailSeed, FailRemove, FailRead;
         internal int Installs, Removes, ThreadId;
         internal Key[] Initial = [];
         private PickerHook.Callback callback = null!;
         private Dispatcher dispatcher = null!;
 
-        public nint Foreground() => FailRead ? throw new IOException("foreground") : Owner;
+        public nint Foreground()
+        {
+            var owner = Owner;
+            DuringForeground?.Invoke();
+            return FailRead ? throw new IOException("foreground") : owner;
+        }
 
         public nint Install(PickerHook.Callback proc)
         {
@@ -35,7 +42,11 @@ internal static class PickerHookProbe
             if (FailRemove) throw new IOException("remove");
         }
 
-        public IEnumerable<Key> Held() => FailSeed ? throw new IOException("seed") : Initial;
+        public IEnumerable<Key> Held()
+        {
+            DuringSeed?.Invoke();
+            return FailSeed ? throw new IOException("seed") : Initial;
+        }
         public nint Next(int code, nint message, nint data) => 73;
 
         internal nint KeyEvent(int vk, int message = 0x100, int code = 0, int scan = 0, int flags = 0)
@@ -73,8 +84,59 @@ internal static class PickerHookProbe
         public void Dispose() => Resumed = true;
     }
 
+    private static void CheckFocusLifetime()
+    {
+        var issues = new List<string>();
+        void Focus(HotkeyPickerWindow picker, bool enter)
+        {
+            picker.Capture.RaiseEvent(new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, 0,
+                enter ? null : picker.Capture, enter ? picker.Capture : null)
+                { RoutedEvent = enter ? Keyboard.GotKeyboardFocusEvent : Keyboard.LostKeyboardFocusEvent });
+        }
+        var pause = new Pause();
+        var ui = new HotkeyPickerWindow(suspend: () => pause);
+        Focus(ui, true);
+        ui.Capture.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.FrameworkElement.UnloadedEvent));
+        if (!pause.Resumed) issues.Add("unloaded control retained pause");
+        ui.Close();
+
+        var interrupted = new Pause();
+        ui = new HotkeyPickerWindow(suspend: () => { Focus(ui, false); return interrupted; });
+        Focus(ui, true);
+        if (!interrupted.Resumed) issues.Add("focus lost during suspend left a session alive");
+        ui.Close();
+
+        var native = new Fake { Initial = [Key.Tab] };
+        using (var session = new HotkeySession([], true, true, false, false, null))
+        using (var hook = new PickerHook(42, session, native, _ => {}))
+        {
+            hook.Start();
+            Check(native.KeyEvent(16) == 1);
+            if (native.KeyEvent(9) != 73 || native.KeyEvent(9, 0x101) != 73)
+                issues.Add("previously held Tab became swallowed");
+        }
+        native = new Fake();
+        native.DuringSeed = () => native.Owner = 43;
+        using (var session = new HotkeySession([], true, true, false, false, null))
+        using (var hook = new PickerHook(42, session, native, _ => {}))
+        {
+            try { hook.Start(); issues.Add("foreground lost during seed"); }
+            catch (InvalidOperationException) { Check(native.Removes == 1); }
+        }
+        native = new Fake();
+        using (var session = new HotkeySession([], true, true, false, false, null))
+        using (var hook = new PickerHook(42, session, native, _ => {}))
+        {
+            hook.Start();
+            native.DuringForeground = () => native.Owner = 43;
+            if (native.KeyEvent(0x14) != 73) issues.Add("foreground changed during callback");
+        }
+        if (issues.Count > 0) throw new Exception(string.Join(", ", issues));
+    }
+
     internal static void Run()
     {
+        CheckFocusLifetime();
         var defaultPicker = new HotkeyPickerWindow();
         Check(!defaultPicker.UseSystemHook);
         defaultPicker.Close();
@@ -93,9 +155,10 @@ internal static class PickerHookProbe
         Check(PickerHook.Translate(18, 0, 1) == Key.RightAlt);
         using var completed = new ManualResetEventSlim();
         PickerHook.Update final = default;
+        var previews = new List<PickerHook.Update>();
         void Notify(PickerHook.Update update)
         {
-            if (!update.Done && update.Error == null) return;
+            if (!update.Done && update.Error == null) { previews.Add(update); return; }
             final = update;
             completed.Set();
         }
@@ -129,6 +192,51 @@ internal static class PickerHookProbe
             Check(Wait() is {Done:true, Error:null} && session.Result?.ToString() == "CapsLock+RCtrl+A");
         }
         Check(native.Removes == 1);
+        // The candidate may be previewed, but completion waits for every suppressed release.
+        previews.Clear();
+        native = new Fake { Initial = [Key.RightCtrl] };
+        using (var session = Session())
+        using (var hook = new PickerHook(42, session, native, Notify))
+        {
+            hook.Start();
+            Check(native.KeyEvent(65) == 1 && native.KeyEvent(65) == 1);
+            Check(native.KeyEvent(17, 0x101, flags:1) == 73 && !completed.IsSet);
+            Check(native.KeyEvent(66) == 1 && native.KeyEvent(65, 0x101) == 1 && !completed.IsSet);
+            Check(native.KeyEvent(66, 0x101) == 1 && Wait().Done && session.Result?.ToString() == "RCtrl+A");
+            Check(previews.Count == 1 && previews[0].Preview?.ToString() == "RCtrl+A");
+        }
+        previews.Clear();
+        native = new Fake();
+        using (var session = Session())
+        using (var hook = new PickerHook(42, session, native, Notify))
+        {
+            hook.Start();
+            Check(native.KeyEvent(0x71) == 1 && native.KeyEvent(65) == 1);
+            Check(native.KeyEvent(0x71, 0x101) == 1 && !completed.IsSet);
+            Check(native.KeyEvent(65, 0x101) == 1 && Wait().Done && session.Result?.ToString() == "F2+A");
+            Check(previews.Count == 2 && previews[0].Prefix == Key.F2 && previews[1].Preview?.ToString() == "F2+A");
+        }
+        native = new Fake();
+        using (var session = Session())
+        using (var hook = new PickerHook(42, session, native, Notify))
+        {
+            hook.Start();
+            Check(native.KeyEvent(0x14) == 1 && native.KeyEvent(65) == 1);
+            native.Owner = 43;
+            Check(native.KeyEvent(65, 0x101) == 73);
+            Check(Wait() is { Done:false, Error:not null } && native.Removes == 1);
+        }
+        // A lost-focus notification can arrive before the native hook has been removed.
+        native = new Fake();
+        using (var session = Session())
+        using (var hook = new PickerHook(42, session, native, Notify))
+        {
+            hook.Start();
+            Check(native.KeyEvent(0x14) == 1);
+            session.Detach();
+            Check(native.KeyEvent(0x14, 0x101) == 73 && native.KeyEvent(65) == 73);
+            Check(!completed.IsSet && session.Result == null);
+        }
         native = new Fake { Initial = [Key.LeftCtrl] };
         using (var session = Session())
         using (var hook = new PickerHook(42, session, native, Notify))

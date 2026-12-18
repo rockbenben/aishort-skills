@@ -137,6 +137,13 @@ test('WPF hotkey capture and picker share key identity and policy', {
       Focus(true);
       ui.Close();
       Check(pauses == 0);
+      // A nested focus loss while resuming must invalidate even a completed draft.
+      ui = new HotkeyPickerWindow(b, suspend:() => new Lease(() => Focus(false)));
+      Focus(true);
+      Press(Key.A,true);
+      Press(Key.A,false);
+      Check(ui.ReadDraft() == b);
+      ui.Close();
       ui = new HotkeyPickerWindow(b, suspend:() => new Lease(() => throw new Exception("resume failed")));
       Focus(true);
       Focus(false);

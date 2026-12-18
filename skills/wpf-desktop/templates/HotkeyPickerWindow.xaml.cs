@@ -20,6 +20,7 @@ internal partial class HotkeyPickerWindow : Window
     private readonly bool allowPrefix, allowBare;
     private readonly Func<IDisposable>? suspend;
     private HotkeySession? session;
+    private long generation;
     private IDisposable? inputSource = null;
     partial void StartOptionalInput(HotkeySession active);
     private Sides side;
@@ -45,6 +46,8 @@ internal partial class HotkeyPickerWindow : Window
         Full.IsChecked = Separate.IsChecked;
         Deactivated += (_, _) => Stop();
         Closed += (_, _) => Stop();
+        Capture.Unloaded += (_, _) => Stop();
+        Capture.IsVisibleChanged += (_, _) => { if (!Capture.IsVisible) Stop(); };
         Activated += (_, _) => { if (Capture.IsKeyboardFocused) Start(); };
         var keys = HotkeyCapture.Choices(supported ?? (_ => true)).ToArray();
         Main.ItemsSource = keys;
@@ -94,18 +97,28 @@ internal partial class HotkeyPickerWindow : Window
 
     private void Start()
     {
-        if (session != null || resumeError != null) return;
+        if (session != null || resumeError != null || (IsLoaded && !IsActive)) return;
+        long ticket = ++generation;
         try
         {
             var initial = HotkeyCapture.Choices(_ => true)
                 .Concat(HotkeyCapture.Groups.SelectMany(g => new[] {g.Left, g.Right}))
                 .Where(Keyboard.IsKeyDown);
-            session = new(initial, Full.IsChecked == true, allowPrefix, Separate.IsChecked == true, allowBare, suspend);
-            StartOptionalInput(session);
+            // Pausing host registrations can pump messages and move focus before it returns.
+            var active = new HotkeySession(initial, Full.IsChecked == true, allowPrefix, Separate.IsChecked == true, allowBare, suspend);
+            if (ticket != generation)
+            {
+                Resume(active);
+                return;
+            }
+            session = active;
+            StartOptionalInput(active);
+            if (session != active) return;
             Capture.Text = Full.IsChecked == true ? "按下组合键" : "按下主键";
         }
         catch (Exception ex)
         {
+            if (ticket != generation) return;
             Stop();
             Main.Focus();
             Error.Text = resumeError ?? ("录制不可用，请从列表选择。" + ex.Message);
@@ -114,10 +127,11 @@ internal partial class HotkeyPickerWindow : Window
 
     private void Stop()
     {
+        generation++;
         var old = session;
-        session = null;
         if (old == null) return;
-        RefreshKey();
+        old.Detach();
+        session = null;
         var source = inputSource;
         inputSource = null;
         try { source?.Dispose(); }
@@ -126,6 +140,12 @@ internal partial class HotkeyPickerWindow : Window
             Error.Text = resumeError = "停止录制失败。" + ex.Message;
             Capture.IsEnabled = false;
         }
+        Resume(old);
+        if (session == null) RefreshKey();
+    }
+
+    private void Resume(HotkeySession old)
+    {
         try { old.Dispose(); }
         catch (Exception ex)
         {
@@ -157,9 +177,11 @@ internal partial class HotkeyPickerWindow : Window
                 : HotkeyCapture.Token(active.Prefix) + "+…");
             return;
         }
+        var expected = generation + 1;
         Stop();
+        if (generation != expected || resumeError != null) return;
         Main.Focus();
-        if (resumeError != null) return;
+        if (session != null || resumeError != null) return;
         if (active.Rejected) Error.Text = "请检查修饰键、前缀和系统保留组合。";
         if (active.Result is not { } binding) return;
         if (!Main.Items.Contains(binding.Main) || !Prefix.Items.Contains(binding.Prefix))

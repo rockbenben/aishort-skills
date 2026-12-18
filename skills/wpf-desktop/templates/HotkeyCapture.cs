@@ -163,6 +163,10 @@ internal sealed class HotkeySession : IDisposable
     private readonly bool full, prefixes, sides, bare;
     private IDisposable? pause;
     private bool disposed, finishing;
+    private volatile bool detached;
+    internal bool Detached => detached;
+    internal void Detach() => detached = true;
+    internal bool NavigateBack { get; private set; }
     internal Key Prefix { get; private set; }
     internal HotkeyBinding? Result { get; private set; }
     internal bool Rejected { get; private set; }
@@ -186,17 +190,9 @@ internal sealed class HotkeySession : IDisposable
         held.UnionWith(keys);
     }
 
-    internal void CancelWithTab()
+    internal bool Receive(Key key, bool down, bool native = false)
     {
-        swallowed.Add(Key.Tab);
-        finishing = true;
-    }
-
-    internal bool ShiftSuppressed => swallowed.Contains(Key.LeftShift) || swallowed.Contains(Key.RightShift);
-
-    internal bool Receive(Key key, bool down)
-    {
-        if (disposed || Finished) return false;
+        if (detached || Finished) return false;
         if (!down)
         {
             held.Remove(key);
@@ -213,7 +209,14 @@ internal sealed class HotkeySession : IDisposable
             if (held.Contains(g.Right)) { mods |= g.Mod; mask |= g.R; }
         }
         if (key == Key.Tab && Prefix == Key.None && (!full || (mods & ~ModifierKeys.Shift) == 0))
-            return false;
+        {
+            // Only a fresh Tab can start navigation. Repeats retain the original decision above.
+            if (!native || mods != ModifierKeys.Shift ||
+                !(swallowed.Contains(Key.LeftShift) || swallowed.Contains(Key.RightShift))) return false;
+            NavigateBack = finishing = true;
+            swallowed.Add(key);
+            return true;
+        }
         swallowed.Add(key);
         if (key == Key.Escape) finishing = true;
         else if (full && prefixes && Prefix == Key.None && mods == 0 && HotkeyCapture.CanHold(key))
@@ -231,6 +234,7 @@ internal sealed class HotkeySession : IDisposable
 
     public void Dispose()
     {
+        Detach();
         disposed = true;
         var lease = pause;
         pause = null;
