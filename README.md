@@ -44,7 +44,7 @@ Or clone this repo and copy (or symlink) a skill directory into your agent's ski
 
 ## Repository layout
 
-Each skills/ directory contains its own entry point and resources. Promotional artwork stays in assets/. Run `npm ci`, `npm test` and `npm run validate` from the root. Tests install isolated ClawHub bundles. CI includes browser and Windows checks. PRs validate only. Pushes to main publish changed skills. See [routing cases](docs/skill-routing.md) and [rule coverage](docs/skill-rule-coverage.md).
+Each skills/ directory contains its own entry point and resources. Promotional artwork stays in assets/. Run `npm ci`, `npm test` and `npm run validate` from the root. Tests install isolated ClawHub bundles. CI includes browser and Windows checks. PRs validate only. Pushes to main publish changed skills. CI checks release drafts, review reports and PR descriptions in place. See [routing cases](docs/skill-routing.md) and [rule coverage](docs/skill-rule-coverage.md).
 
 For upload failures compare the CLI, bundle bytes and protocol. For review changes record the version, digest and timestamps of both scan and verify. A passing verdict can coexist with partial parsing.
 

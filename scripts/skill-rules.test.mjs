@@ -487,3 +487,92 @@ test('Tauri checks the pinned source, tracked config and private keys before dra
   git('rm', '--cached', 'src-tauri/tauri.conf.json');
   assert.notEqual(run(sha).status, 0);
 });
+
+test('validation discovers native drafts and reports, and refuses missing required input', t => {
+  const write = temporary(t);
+  const dir = join(write('README.md', '| [fixture](skills/fixture/) | sample |'), '..');
+  write('README.zh.md', '| [fixture](skills/fixture/) | sample |');
+  mkdirSync(join(dir, 'skills/fixture'), {recursive: true});
+  write('skills/fixture/SKILL.md', '---\nname: fixture\ndescription: Check\nversion: "1.0.0"\n---\nRun this.');
+  const validate = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, 'validate-skills.mjs'), ...args], {
+    cwd: dir, encoding: 'utf8', timeout: 30000,
+  });
+  const empty = validate();
+  assert.equal(empty.status, 0, empty.stderr);
+  assert.match(empty.stdout, /NO INPUT.*release-notes/);
+  const required = validate('--require', 'ship-check');
+  assert.equal(required.status, 1, required.stderr);
+  assert.match(required.stderr, /ship-check.*required/);
+  mkdirSync(join(dir, 'reports'));
+  write('reports/ship-check.json', '{"items":[],"confirmed":2,"discarded":0}');
+  write('reports/contrast.json', '[{"role":"text","foreground":"#888888","background":"#ffffff"}]');
+  write('CHANGELOG.md', '1.0.0 @author');
+  write('CHANGELOG.zh-CN.md', '1.0.1 @author');
+  write('post.md-web.md', 'No title');
+  const bad = validate();
+  assert.equal(bad.status, 1);
+  for (const reason of ['set confirmed', 'Increase contrast', 'missing 1.0.0', 'title'])
+    assert.ok(bad.stderr.includes(reason), bad.stderr);
+  write('reports/ship-check.json', '{"items":[],"confirmed":0,"discarded":0}');
+  write('reports/contrast.json', '[{"role":"text","foreground":"#222222","background":"#ffffff"}]');
+  write('CHANGELOG.zh-CN.md', '1.0.0 @author');
+  write('post.md-web.md', '# Title');
+  const good = validate('--require', 'ship-check,contrast,release-notes,md-web');
+  assert.equal(good.status, 0, good.stderr);
+  assert.match(good.stdout, /release-notes.*1/);
+  write('reports/ship-check.json', '{"items":[],"confirmed":0,"discarded":0,"mode":"invalid"}');
+  assert.equal(validate().status, 1);
+});
+
+test('PR and release descriptions are checked without files in deliverables', t => {
+  const write = temporary(t);
+  const workflow = load(read('../.github/workflows/check-submission.yml'));
+  for (const event of ['pull_request','release']) assert.ok(workflow.on[event].types.includes('edited'));
+  const step = workflow.jobs['check-description'].steps.at(-1);
+  assert.equal(step.run, 'node scripts/check-submission.mjs');
+  const submit = (body, event = 'pull_request') => spawnSync(process.execPath, [join(import.meta.dirname, 'check-submission.mjs')], {
+    encoding: 'utf8', timeout: 10000,
+    env: {...process.env, GITHUB_EVENT_PATH: write('event.json', JSON.stringify({[event]: {body}}))},
+  });
+  const unrelated = submit('Unrelated\n~~~md\n## English\n## 中文\n~~~');
+  assert.equal(unrelated.status, 0);
+  assert.match(unrelated.stdout, /NO INPUT/);
+  const audit = '## 发版前体检\n- save.js:12 · 空标题 · 数据丢失 · 禁止空标题\n本轮新确认 1、证伪丢弃 0、累计 1';
+  const good = submit(audit);
+  assert.equal(good.status, 0, good.stderr);
+  assert.match(good.stdout, /ship-check 1 checked/);
+  assert.match(submit(audit.replace('数据丢失', '')).stderr, /effect/);
+  assert.match(submit('## Ship check\n').stderr, /requires/);
+  assert.match(submit('~~~ship-check ux\n{}\n~~~').stderr, /items array/);
+  assert.match(submit('~~~json\n{"items":[],"confirmed":1,"discarded":0}\n~~~').stderr, /set confirmed/);
+  assert.match(submit('~~~ship-check\n{').stderr, /unclosed/);
+  assert.match(submit('', 'release').stderr, /empty/);
+  const bilingual = '# Change\n## English\nv1.0.0 @Author\n## 中文\n1.0.0 @author';
+  assert.match(submit(bilingual.replace('@author', '@someone'), 'release').stderr, /missing @author/);
+  const versions = submit(bilingual + '\n' + bilingual.replaceAll('1.0.0','2.0.0'), 'release');
+  assert.equal(versions.status, 0, versions.stderr);
+  assert.match(versions.stdout, /release-notes 2 checked/);
+});
+
+test('a historical ship-check report cannot satisfy an explicit requirement for new evidence', t => {
+  const write = temporary(t);
+  const dir = join(write('README.md', '| [fixture](skills/fixture/) | sample |'), '..');
+  write('README.zh.md', '| [fixture](skills/fixture/) | sample |');
+  mkdirSync(join(dir, 'skills/fixture'), {recursive: true});
+  write('skills/fixture/SKILL.md', '---\nname: fixture\ndescription: Check\nversion: "1.0.0"\n---\nRun this.');
+  const report = '{"items":[],"confirmed":0,"discarded":0}';
+  write('ship-check.code.json', report);
+  for (const args of [['init','-q'], ['add','.'], ['-c','user.name=Fixture','-c','user.email=test@example.invalid',
+    '-c','commit.gpgsign=false','commit','-qm','Initial']]) {
+    const git = spawnSync('git', args, {cwd: dir, encoding: 'utf8'});
+    assert.equal(git.status, 0, git.stderr);
+  }
+  const run = () => spawnSync(process.execPath, [join(import.meta.dirname, 'validate-skills.mjs'),
+    '--changed-since','HEAD','--require','ship-check'], {cwd: dir, encoding: 'utf8', timeout: 15000});
+  const old = run();
+  assert.equal(old.status, 1, old.stderr);
+  assert.match(old.stderr, /required input missing in this change/);
+  write('ship-check.code.json', report.replace('discarded":0','discarded":1'));
+  const fresh = run();
+  assert.equal(fresh.status, 0, fresh.stderr);
+});

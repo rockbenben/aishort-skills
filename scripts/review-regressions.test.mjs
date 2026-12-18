@@ -62,7 +62,7 @@ test('installer YAML gate uses the application parser for block, flow and aliase
 test('CI selects changed Skills independently of publishing and shared tool changes', () => {
   const workflow = yaml.load(fs.readFileSync(path.join(root, '.github/workflows/publish-clawhub.yml'), 'utf8'));
   for (const event of ['push', 'pull_request']) {
-    for (const file of ['docs/**', 'README.md', 'README.zh.md', 'assets/**', 'deliverables/**']) assert.ok(workflow.on[event].paths.includes(file), event + ' ' + file);
+    for (const file of ['docs/**', 'README.md', 'README.zh.md', 'assets/**', 'deliverables/**', '**/*.md', '**/*.json']) assert.ok(workflow.on[event].paths.includes(file), event + ' ' + file);
   }
   const step = workflow.jobs.detect.steps.find(step => step.id === 'list');
   const code = step.run.match(/<<'NODE'\n([\s\S]*?)\nNODE/)[1];
@@ -74,7 +74,7 @@ test('CI selects changed Skills independently of publishing and shared tool chan
     return result.stdout.trim();
   };
   try {
-    const all = ['deepl-translate-node', 'html-shot', 'wpf-desktop'];
+    const all = ['deepl-translate-node', 'desktop-app-style', 'html-shot', 'wpf-desktop'];
     for (const skill of all) {
       fs.mkdirSync(path.join(temporary, 'skills', skill), {recursive: true});
       fs.writeFileSync(path.join(temporary, 'skills', skill, 'SKILL.md'), 'fixture');
@@ -106,6 +106,8 @@ test('CI selects changed Skills independently of publishing and shared tool chan
     assert.deepEqual(select({REF: 'refs/heads/feature'}), {publish: [], tests: ['deepl-translate-node']});
     assert.deepEqual(select({EVENT: 'pull_request'}), {publish: [], tests: ['deepl-translate-node']});
     assert.deepEqual(select({EVENT: 'workflow_dispatch', INPUT_SKILL: 'wpf-desktop'}), {publish: ['wpf-desktop'], tests: ['wpf-desktop']});
+    assert.deepEqual(select({EVENT: 'workflow_dispatch', INPUT_SKILL: 'desktop-app-style'}),
+      {publish: ['desktop-app-style'], tests: ['desktop-app-style','html-shot']});
     assert.deepEqual(select({EVENT: 'workflow_dispatch'}), {publish: all, tests: all});
     select({EVENT: 'workflow_dispatch', INPUT_SKILL: '../html-shot'}, false);
     select({EVENT: 'pull_request', PR_BASE: 'invalid-base'}, false);
@@ -189,7 +191,7 @@ for (const historicalFormat of ['legacy', 'nested']) {
       fs.mkdirSync(path.join(temporary, 'scripts'));
       fs.mkdirSync(path.join(temporary, 'skills/fixture'), {recursive: true});
       fs.symlinkSync(path.join(root, 'node_modules'), path.join(temporary, 'node_modules'), 'junction');
-      for (const name of ['validate-skills.mjs', 'skill-metadata.mjs', 'check-docs.mjs', 'check-deliverables.mjs']) {
+      for (const name of ['validate-skills.mjs', 'skill-metadata.mjs', 'check-docs.mjs', 'check-deliverables.mjs', 'check-submission.mjs']) {
         fs.copyFileSync(path.join(root, 'scripts', name), path.join(temporary, 'scripts', name));
       }
       const skillFile = path.join(temporary, 'skills/fixture/SKILL.md');
@@ -270,7 +272,7 @@ test('bundle validation uses publisher ignores and checks installed Markdown ref
     for (const name of ['README.md', 'README.zh.md']) {
       fs.writeFileSync(path.join(temporary, name), '| [fixture](skills/fixture/) | sample |');
     }
-    for (const name of ['validate-skills.mjs', 'skill-metadata.mjs', 'check-docs.mjs', 'check-deliverables.mjs']) {
+    for (const name of ['validate-skills.mjs', 'skill-metadata.mjs', 'check-docs.mjs', 'check-deliverables.mjs', 'check-submission.mjs']) {
       fs.copyFileSync(path.join(root, 'scripts', name), path.join(temporary, 'scripts', name));
     }
     fs.writeFileSync(path.join(fixture, 'SKILL.md'), '---\nname: fixture\ndescription: Fixture\nmetadata:\n  version: "1.0.0"\n  openclaw:\n    files: [resource.md]\n---\n[resource](resource.md)\n');

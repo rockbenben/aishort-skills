@@ -8,10 +8,12 @@ on:
         required: false
         default: ""
   pull_request:
-    paths: ["assets/**", "deliverables/**", "docs/**", "README.md", "README.zh.md", "skills/**", "scripts/**", ".github/workflows/**", "package.json", "package-lock.json"]
+    paths: ["**/*.md", "**/*.json", "assets/**", "deliverables/**", "docs/**", "README.md", "README.zh.md", "skills/**", "scripts/**", ".github/workflows/**", "package.json", "package-lock.json"]
   push:
     branches: ['**']
     paths:
+      - "**/*.md"
+      - "**/*.json"
       - "assets/**"
       - "deliverables/**"
       - "docs/**"
@@ -81,7 +83,7 @@ jobs:
           if (EVENT === 'workflow_dispatch') {
             if (INPUT_SKILL && !all.includes(INPUT_SKILL)) throw new Error('skill must name an existing skill directory under skills/');
             publish = INPUT_SKILL ? [INPUT_SKILL] : all;
-            tests = publish;
+            tests = [...publish];
           } else {
             if (EVENT === 'pull_request') {
               base = PR_BASE;
@@ -98,6 +100,7 @@ jobs:
             tests = shared ? all : [...skills];
             if (changed.some(file => file.startsWith('assets/')) && !tests.includes('html-shot')) tests.push('html-shot');
           }
+          if (tests.includes('desktop-app-style') && !tests.includes('html-shot')) tests.push('html-shot');
           fs.appendFileSync(process.env.GITHUB_OUTPUT,
             `skills=${JSON.stringify(publish)}\ntest-skills=${JSON.stringify(tests)}\nbase=${base}\n`);
           console.log('Test:', tests, 'Publish:', publish);
@@ -110,11 +113,11 @@ jobs:
       # changed without a version bump, which ClawHub refuses.
       - name: Validate skills
         env:
-          BASE: ${{ steps.list.outputs.base }}
+          DELIVERABLE_BASE: ${{ steps.list.outputs.base }}
         run: |
           # Feature branches may have several commits per version. Compare the PR as a whole.
-          if [ -n "$BASE" ] && { [ "$GITHUB_EVENT_NAME" = pull_request ] || [ "$GITHUB_REF" = refs/heads/main ]; }; then
-            node scripts/validate-skills.mjs --changed-since "$BASE"
+          if [ -n "$DELIVERABLE_BASE" ] && { [ "$GITHUB_EVENT_NAME" = pull_request ] || [ "$GITHUB_REF" = refs/heads/main ]; }; then
+            node scripts/validate-skills.mjs --changed-since "$DELIVERABLE_BASE"
           else
             node scripts/validate-skills.mjs
           fi

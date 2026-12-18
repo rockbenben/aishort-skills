@@ -25,22 +25,39 @@
 | nextjs-to-electron，Migration | [模板工作流](../skills/nextjs-to-electron/templates/electron.yml) | 未跟踪图标、测试失败或零通过时停止。只有版本标签 push 才进入发布，手动选择标签也只生成构件 |
 | nextjs-to-tauri，tauri-files.md | [build:tauri 命令](../skills/nextjs-to-tauri/tauri-files.md)在 Next 导出后调用 [check-export.cjs](../skills/nextjs-to-tauri/templates/src-tauri/check-export.cjs) | 拒绝缺少主窗口目录页、静态资源、CSP 或不完整的更新配置。允许同时关闭更新构件并删除更新插件配置 |
 | nextjs-to-tauri，release-workflow.md | 草稿及复用构建先执行 [check-source.sh](../skills/nextjs-to-tauri/ci/check-source.sh) | 拒绝短 SHA、提交错配、未跟踪的配置和跟踪中的 src-tauri 私钥。发布构建在 checkout 前还要求完整 SHA 和数字草稿 ID |
-| desktop-app-style、release-notes、ship-check | 仓库检查实际输入，下游使用相同命令 | 见交付物目录表。无测量值、文稿或走查记录时无法判定下游质量 |
+| desktop-app-style、release-notes、ship-check | 仓库检查实际输入，下游使用相同命令 | 见自动取数表。无测量值、文稿或走查记录时无法判定下游质量 |
 | deepl-translate-node、desktop-app-standard、wpf-desktop | 复核已有 CLI、模板与回归入口 | 沿用下表检查。静态审计的候选发现、真实设备和使用授权仍需复核 |
 
-## 交付物目录
+## 自动取数与缺失输入
 
-`npm run validate` 按类别打印输入计数。零表示没有输入。仓库已有 3 张卡片、1 份本轮代码复审记录。对比度、多语文稿和待发布 Markdown 使用正反例验证了目录到检查器的完整链路，目前仓库中没有这些类别的实际交付物。
+`deliverables/` 仍可用。日常提交无需另存副本。仓库校验、浏览器测量和事件正文各自报告结果，单个渠道的计数只代表该渠道。
 
-| 路径 | 自动检查内容 |
-| --- | --- |
-| `assets/**/social-card*.png` 等上述命名 | 实际文件字节数。改动 assets 时还会在隔离安装中运行 inspect 解码检查，单改图片不触发 Skill 发布 |
-| `deliverables/contrast/*.json` | 非空测量数组，如 `[{"role":"text","foreground":"#222222","background":"#ffffff"}]`。按每对颜色检查 |
-| `deliverables/release-notes/<版本>/*.md` | 每组至少两份独立 UTF-8 多语稿。按组比较版本与署名 |
-| `deliverables/ship-check/<模式>/*.json` | code、ux、product 三种[记录格式](../skills/ship-check/references/report.md)，每轮一个文件 |
-| `deliverables/md-web/*.md` | 对已提交、允许入库的文档执行离线预检。私密草稿留在仓库外，本地运行检查 |
+| 规则 | 当前直接检查的输入 | 何时失败 |
+| --- | --- | --- |
+| 卡片 | `assets/` 下按上述命名的图片。修改 assets 也在隔离安装中运行 inspect 解码 | 超限或解码失败 |
+| 对比度 | [浏览器检查](../scripts/check-card-contrast.mjs)读取 assets 下同类命名的 HTML 和实际本地 CSS。静态文件检查另识别任意目录的 `contrast.json`、`contrast-report.json` | 可测文字不达标、样式表加载失败、没有卡片源或某一页没有可测文字。空测量数组和无效颜色也失败 |
+| 多语发布说明 | 同目录 `CHANGELOG.md`、`CHANGELOG.zh-CN.md` 等语言版本，`release-notes` 或 `RELEASE_NOTES` 同样适用。也识别 `releases/<版本>/en.md`、`release-notes/<版本>/zh.md` 等，以及同一篇中的同级语言标题 | 多语版本号或 @账号不一致、空稿。单语稿提示没有可比对象，不强制增加翻译 |
+| 体检 | `ship-check.json`、`ship-check.code.json`、`ship-check.ux.json`、`ship-check.product.json`，以及 `ship-check.md` 或 `ship-check.code.md`。无模式后缀按 mode、walkthrough、counts 或默认 code 识别 | 缺字段、模式矛盾、计数不符、指定的报告文件中没有可识别的记录 |
+| MD Web | upload.js 对所有待上传文件执行预检。仓库额外识别 `*.md-web.md` | 正文违反上表的上传规则。私密草稿留在仓库外 |
 
-deliverables 为专用目录，未知布局会报错。外部自由文本、未提交的文件和其他目录不受目录检查。以上检查不要求每次改动都提交一套交付物。
+[正文工作流](../.github/workflows/check-submission.yml)直接读取 PR 新建、更新、重新打开及编辑事件和 GitHub Release 发布、编辑事件。使用只读权限，不写回正文。Release 事件属于事后检查，发布前可在 PR 正文或仓库文稿中检查。空 Release 正文失败。普通 PR 无关内容只产生提示。
+
+- 用 `## English` 和 `## 中文` 等同级标题分隔多语内容。按父标题分组，代码围栏里的标题不参与分组。比较范围仅限三段版本号和账号，不能证明正文语义一致。
+- 可直接粘贴 code-audit 原有格式的 `文件:行号 · 输入 · 后果 · 修复` 和 `本轮新确认 N、证伪丢弃 M、累计 X`。三种模式也支持 [JSON 记录](../skills/ship-check/references/report.md)，放在 json 或 ship-check 代码围栏中。声明 `## Ship check` 或 `## 发版前体检` 后缺少可判定记录会失败。任意自由文本和聊天中的报告无法自动读取。
+- 浏览器检查复用 html-shot 的隔离安装，在 assets、desktop-app-style、html-shot 或共享工具变动时执行。本地配置 HTML_SHOT_EXECUTABLE 后运行 `npm test`。本轮在 3 个真实卡片源中测得 31 个含字母或数字的文本元素；仅检查静态页面、纯色背景和不透明文字。复杂背景提示人工复核，图像内文字、控件边界和下游桌面窗口仍需单独测量。
+
+### 缺失输入
+
+`npm run validate` 检查工作区文件。`npm run validate -- --changed-since HEAD` 同时列出本次变动涉及的输入，包含 Git 未忽略的新文件。CI 使用 PR 基线或 push 前的提交。历史文件仍验证，但不能满足本次新增证据的要求。没有输入时终端和 Actions 显示 `NO INPUT`，不将该类别计为已验。
+
+需要强制提供某类文件时运行 `npm run validate -- --changed-since HEAD --require ship-check,release-notes`。可选项为 `cards`、`contrast`、`release-notes`、`ship-check`、`md-web`。缺任一项或填写未知项返回非零。该开关只针对文件输入，浏览器及 PR 正文结果独立检查。本仓库有 3 张卡片、1 份历史体检记录，没有现成多语发布稿、对比度 JSON 或待发布 Markdown。
+
+### 兼容原目录
+
+- `deliverables/contrast/*.json` 使用非空数组，例如 `[{"role":"text","foreground":"#222222","background":"#ffffff"}]`。
+- `deliverables/release-notes/<版本>/*.md` 每组至少两份独立 UTF-8 稿。
+- `deliverables/ship-check/<模式>/*.json` 每轮一个文件，模式为 code、ux 或 product。
+- `deliverables/md-web/*.md` 使用离线预检。专用目录下未知布局会报错。
 
 ## 仓库检查
 
@@ -87,7 +104,7 @@ deliverables 为专用目录，未知布局会报错。外部自由文本、未�
 | MD Web | 公开授权、隐私、复杂 HTML、嵌套或跨行 Markdown 和行内数学需复核。预检只识别表中语法，行号按去前言后的正文计算 |
 | Next.js 两套模板 | 导出内容能否启动、签名是否匹配历史密钥与语言回退、离线启动、系统 WebView、安装后升级和远端交付需目标应用及平台。模板检查不覆盖任意改写 |
 | Release Notes | 基线选择、撤销项、用户影响、语言顺序例外、平台及迁移含义、署名真实性和写入授权需历史与上下文。包名和示例可能也含 @ 或版本号 |
-| Ship Check | 真实可达性、用户观察、证伪证据、优先级、授权、反馈菜单和连续两轮无新增的真实性依赖实际走查。自由文本不强制转换为 JSON |
+| Ship Check | 真实可达性、用户观察、证伪证据、优先级、授权、反馈菜单和连续两轮无新增的真实性依赖实际走查。可识别的代码体检行可直接验证 |
 
 ## 审计文件清单
 

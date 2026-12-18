@@ -1,3 +1,4 @@
+import { checkCardContrast } from './check-card-contrast.mjs';
 import { checkLinks } from './check-docs.mjs';
 import * as yaml from 'js-yaml';
 import test from 'node:test';
@@ -156,8 +157,20 @@ for (const skill of skills.filter(skill => selected.includes(skill))) {
           .map(name => path.join(assets, name));
         if (cards.length) run(['inspect.mjs', '--github-card', ...cards]);
         assert.match(run(['--test', 'test/unit.test.mjs']).stdout, /(?:#|ℹ) tests [1-9]\d*/);
-        if (process.env.CI === 'true') {
+        if (process.env.CI === 'true' || env.HTML_SHOT_EXECUTABLE) {
           if (!env.HTML_SHOT_EXECUTABLE) run(['node_modules/playwright/cli.js', 'install', 'chromium'], 0, 120000);
+          const sources = fs.readdirSync(assets, {recursive: true})
+            .filter(name => /\.html$/i.test(name) && isCard(name.replace(/\.html$/i, '.png')))
+            .map(name => path.join(assets, name));
+          await checkCardContrast(installed, assets, sources);
+          const probe = path.join(temporary, 'check.html');
+          const measure = () => checkCardContrast(installed, temporary, [probe]);
+          fs.writeFileSync(probe, '<body style="color:#ddd;background:#fff">Unreadable text</body>');
+          await assert.rejects(measure(), /Increase contrast/);
+          fs.writeFileSync(probe, '<body><img alt="No measurable text"></body>');
+          await assert.rejects(measure(), /NO INPUT/);
+        } else console.log('NO INPUT for browser contrast: set HTML_SHOT_EXECUTABLE or run in CI');
+        if (process.env.CI === 'true') {
           assert.match(run(['--test', '--test-concurrency=1', 'test/integration.test.mjs'], 0, process.platform === 'win32' ? 360000 : 180000).stdout, /(?:#|ℹ) tests [1-9]\d*/);
         }
       }

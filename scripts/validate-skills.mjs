@@ -24,6 +24,7 @@
  * metadata.openclaw block. A plain scalar holding ": " is enough to trigger it.
  */
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
+import { parseArgs } from "node:util";
 import { execFileSync } from "node:child_process";
 import { join, relative } from "node:path";
 import { checkRepository, checkLinks } from "./check-docs.mjs";
@@ -39,9 +40,24 @@ const { parseSkillMetadata, getSkillVersion } = await import("./skill-metadata.m
 
 const ROOT = process.cwd();
 const SKILLS = join(ROOT, "skills");
-const since = process.argv.includes("--changed-since")
-  ? process.argv[process.argv.indexOf("--changed-since") + 1]
-  : null;
+const usage = "node scripts/validate-skills.mjs [--changed-since ref] [--require cards,contrast,release-notes,ship-check,md-web]";
+let options;
+try {
+  options = parseArgs({options: {
+    "changed-since": {type: "string"},
+    require: {type: "string", multiple: true, default: []},
+    help: {type: "boolean", short: "h"},
+  }}).values;
+} catch (error) {
+  console.error(error.message, usage);
+  process.exit(2);
+}
+if (options.help) {
+  console.log(usage);
+  process.exit(0);
+}
+const since = options["changed-since"];
+const required = new Set(options.require.flatMap(value => value.split(",").map(key => key.trim())));
 
 // From the clawhub CLI: per-file and per-bundle publish caps, and the file-count ceiling.
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -83,9 +99,31 @@ const versionAt = (ref, relPath) => {
 };
 
 for (const issue of checkRepository(ROOT)) fail("docs", issue);
-const deliveries = await checkDeliverables(ROOT);
+const inputBase = since || process.env.DELIVERABLE_BASE;
+let changedInputs;
+if (inputBase) {
+  const names = args => execFileSync('git', args, {encoding: 'utf8', maxBuffer: 16 * 1024 * 1024}).split('\0');
+  changedInputs = new Set([
+    ...names(['diff', '--name-only', '-z', '--end-of-options', inputBase, '--']),
+    ...names(['ls-files', '-z', '--others', '--exclude-standard']),
+  ]);
+}
+const deliveries = await checkDeliverables(ROOT, changedInputs);
 for (const issue of deliveries.issues) fail("deliverables", issue);
 console.log("  deliverables", deliveries.counts);
+if (inputBase) console.log("  changed inputs", deliveries.current);
+for (const kind of required)
+  if (!Object.hasOwn(deliveries.current, kind)) fail("deliverables", "unknown required input " + JSON.stringify(kind));
+for (const [kind, count] of Object.entries(deliveries.current)) {
+  if (count) continue;
+  const scope = inputBase ? ' in this change' : '';
+  if (required.has(kind)) fail(kind, 'required input missing' + scope);
+  else deliveries.notices.push('NO INPUT' + scope + ' for ' + kind + ' (file checks only)');
+}
+for (const message of deliveries.notices) {
+  const safe = message.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+  console.log(process.env.GITHUB_ACTIONS ? '::notice::' + safe : '  notice  ' + message);
+}
 
 for (const dirent of readdirSync(SKILLS, { withFileTypes: true })) {
   if (!dirent.isDirectory()) continue;

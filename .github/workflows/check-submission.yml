@@ -1,0 +1,23 @@
+name: Check PR and release descriptions
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+  release:
+    types: [published, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  check-description:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+      - run: node scripts/check-submission.mjs
