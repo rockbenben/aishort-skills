@@ -16,7 +16,7 @@ Replace `<App Title>` and `<AppName>` in `tauri-build.yml` and `ci/prepare-porta
 
 ## Workflow responsibilities
 
-Keep the local reusable workflow at the same commit. Both draft preparation and building run [check-source.sh](ci/check-source.sh) against the checkout. Manual dispatch keeps the committed version and produces artifacts only, even on a tag. A tag push prepares an unpublished draft and passes its ID, source SHA and version to each target. Serialize targets because latest.json is shared. Verify the full asset set, checksums and attestation before **manual publication**. Drafts cannot serve releases/latest. Never replace a public release.
+Keep the local reusable workflow at the same commit. Both draft preparation and building run [check-source.sh](ci/check-source.sh) against the checkout. On a tag push, prepare the draft and pass its ID, source SHA and version to each target. Each target sets the package version from the tag before `update-version` copies it into `tauri.conf.json`. Manual builds skip draft preparation and copy the committed package version. Serialize targets because latest.json is shared. Verify the full asset set, checksums and attestation before **manual publication**. Drafts cannot serve releases/latest. Never replace a public release.
 
 ## Operations and safety checks
 
@@ -26,6 +26,6 @@ Keep asset patterns, platform targets, verifier expectations and feed URLs align
 
 ## Before publishing a draft
 
-On tag push, set the package version before propagating it to `tauri.conf.json`. Keep `releaseAssetNamePattern` aligned with each platform and use the built appVersion for the portable EXE.
+Keep `releaseAssetNamePattern` aligned with each platform and use the built appVersion for the portable EXE.
 
 Recheck the tag SHA and each target’s evidence against the same run. A retry regenerates SHA256SUMS after checking the exact asset list, digests and merged latest.json. Investigate stale assets before retrying. Feed consistency alone cannot establish signature trust. After publication, check the actual download channel and follow [upgrade validation](SKILL.md#verification--delivery).

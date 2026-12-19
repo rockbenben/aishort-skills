@@ -1,9 +1,10 @@
 # Artifact checks
 
-Run these commands from the target project after installing the skill dependencies.
+Run from the project after installing dependencies. GitHub cards must be smaller than 1,000,000 bytes. Both tools enforce this for `social-card` and `github-card` (optional locale suffix, PNG/JPEG/WebP). For other names use `--github-card` on both commands. To preserve a previous card through visual review, render to a fresh path, check the exit status and inspect that same file before replacing the original. Match the requested format and dimensions.
 
 ```bash
-node "$SKILL_DIR/inspect.mjs" --size 1280x640 --format png --opacity opaque --github-card "public/share.png"
+node "$SKILL_DIR/render.mjs" "public/share.html" "share-new.webp" --github-card
+node "$SKILL_DIR/inspect.mjs" --size 1280x640 --format webp --opacity opaque --github-card "share-new.webp"
 node "$SKILL_DIR/inspect.mjs" --format png --opacity transparent "public/badge.png"
 node "$SKILL_DIR/inspect.mjs" --icon "public/favicon.ico" "public/apple-touch-icon.png" "public/icon-192.png" "public/icon-512.png"
 node "$SKILL_DIR/check-contrast.mjs" "public/share.html"

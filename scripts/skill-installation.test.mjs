@@ -175,9 +175,12 @@ for (const skill of skills.filter(skill => selected.includes(skill))) {
       fs.mkdirSync(project);
       const standalone = tests.filter(file => skill !== 'html-shot' || file !== 'integration.test.mjs');
       assert.ok(standalone.length, skill + ' needs standalone tests');
-      const result = run(['--test', ...standalone.map(file => path.join(installed, directory, file))], 0, 300000, project);
+      // Concurrent WPF fixtures compile separate .NET projects within per-process deadlines.
+      const windowsWpf = skill === 'wpf-desktop' && process.platform === 'win32';
+      const concurrency = windowsWpf ? ['--test-concurrency=2'] : [];
+      const result = run(['--test', ...concurrency, ...standalone.map(file => path.join(installed, directory, file))], 0, 300000, project);
       assert.match(result.stdout, /(?:#|ℹ) pass [1-9]\d*/);
-      if (skill === 'wpf-desktop' && process.platform === 'win32')
+      if (windowsWpf)
         assert.match(result.stdout, /(?:#|ℹ) skipped 0\b/);
       for (const resource of metadata.metadata?.openclaw?.files ?? []) {
         assert.ok(files.some(file => resource.endsWith('/**')

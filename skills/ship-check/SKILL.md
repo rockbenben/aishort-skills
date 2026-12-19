@@ -4,7 +4,7 @@ description: >-
   Use when a tool or app has just been built, rebuilt, or changed significantly and needs pre-release quality verification: hunting reproducible code bugs, dogfooding as a first-time user to fix UX friction, or producing prioritized product and UX proposals.
   新建或翻新工具后的发版前体检：对抗性查真 bug、以普通新用户视角真实走查并修复体验卡点，或输出带点菜菜单的功能与交互改进建议。
 metadata:
-  version: "1.0.9"
+  version: "1.0.10"
   author: rockbenben
   dated: "2026-12-09"
   openclaw:
@@ -21,7 +21,7 @@ metadata:
 
 # 发版前体检
 
-单点故障直接定位，指定模式只做该项。全面体检按下列顺序进行，每阶段用用户语言分别汇报确认与证伪数量。只读或仅建议时，所有模式均跳过修改，报告复现证据和建议。
+单点故障直接定位，指定模式只做该项。全面体检按下列顺序进行，每阶段用用户语言分别汇报确认与证伪数量。只读或仅建议时均不修改，复现证据按[走查笔记](references/report.md#走查笔记)记录。`ux` 已确认问题的修复字段填 `仅建议`，未验证项只进走查。
 
 1. [code](references/code-audit.md) 逐文件检查，用正常路径、具体输入和可观察后果证伪猜想，最小修复并复验。
 2. [ux](references/new-user-walkthrough.md) 从新用户入口实际操作，沿原设计修复文案、默认值、反馈与局部交互。

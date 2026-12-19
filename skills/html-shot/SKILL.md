@@ -4,7 +4,7 @@ description: >-
   Render trusted HTML, SVG or web pages to PNG/JPEG/WebP, or generate favicon,
   PWA and desktop icon sets from local artwork. HTML 转图片、网页截图、SVG 转 PNG、应用图标。
 metadata:
-  version: "1.3.2"
+  version: "1.3.3"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/html-shot
     emoji: "📸"
@@ -66,4 +66,4 @@ For dynamic pages, set `--wait-for` to a visible readiness marker. Reduce area o
 
 From the target project, run [image and icon assertions](references/inspect.md) on the generated files. Review contrast, clipping and glyphs at delivery size. Check icon art at 16/32px and GitHub cards at 360px wide. Report limits.
 
-Keep GitHub cards below 1,000,000 bytes. Rendering and inspection enforce this limit for `social-card.png` and `github-card.png` (including locale suffixes, JPEG and WebP). For custom filenames, pass `--github-card` when rendering to protect the previous file, and when inspecting to verify the delivered size.
+For GitHub cards use the [size guard and delivery checks](references/inspect.md) at both rendering and inspection.

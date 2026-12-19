@@ -107,8 +107,12 @@ test('read walkthrough text, derive totals and distinguish unverified cases',t=>
   check('collect.mjs',args,1,/unverified/);
   put('walk.md',ux.replace('点击 · 已验证','点击 · 绕过验证'));
   check('collect.mjs',args,1,/uncovered/);
-  const product = entry+'S1 · ❌ · 颜色 · 偏好';
+  const product = read('references/report.md').match(/```text\r?\n([^`]*?^S1 · ❌[^`]*)```/m)?.[1];
+  assert.ok(product, 'missing standalone product walkthrough');
   const data = JSON.parse(check('collect.mjs',['--notes','product',put('p.md',product)]));
   assert.deepEqual(data.rounds[0].counts,[0,0,1]);
+  assert.equal(data.rounds[0].clean, 0);
+  assert.equal(data.rounds[0].discarded, 0);
+  check('collect.mjs',['--notes','product',put('p.md',product.replace('S1','建议 · S1'))],1,/unexpected product row/);
   check('collect.mjs',['--notes','product',put('p.md',product.replace('S1','S3'))],1,/expected S1/);
 });

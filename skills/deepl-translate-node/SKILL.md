@@ -5,7 +5,7 @@ description: >-
   a mistranslation has material consequences. 指定使用 DeepL 翻译，或核对高风险歧义译法。
 
 metadata:
-  version: "1.1.24"
+  version: "1.1.25"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/deepl-translate-node
     emoji: "🔤"
@@ -29,7 +29,7 @@ metadata:
 
 For an explicit DeepL request translate the selected passage. For a terminology check send only the disputed wording and necessary context. Routine translation or validating UI keys need no external call. Before any live request, confirm external processing is allowed for the selected text. Preserve placeholders, figures, negations and line breaks.
 
-The CLI sends text and DEEPL_API_KEY via HTTPS. Keep the key out of chat and logs. Check the destination before sending. Use api-free.deepl.com by default or DEEPL_API_HOST=api.deepl.com for Pro (bare hostname).
+The CLI sends text and the key over HTTPS. Read `DEEPL_API_KEY` from the environment only. Never hardcode it or expose it in chat or logs. Check the destination before sending. Use api-free.deepl.com by default or DEEPL_API_HOST=api.deepl.com for Pro (bare hostname).
 
 ## Translate
 
@@ -49,7 +49,7 @@ node "{SKILL_DIR}/translate.mjs" --source JA --target EN-US --text "持分会社
 
 ## Check the translation
 
-From the target project, run `node "{SKILL_DIR}/check-translation.mjs" source.txt translation.txt` on the actual UTF-8 files. The offline check normalizes CRLF/CR to LF and ignores one final newline. It checks line count, blank lines and per-line counts of literal numbers and placeholders, regardless of order.
+From the target project, run `node "{SKILL_DIR}/check-translation.mjs" source.txt translation.txt` on the actual UTF-8 files. The offline check normalizes CRLF/CR to LF and ignores one final newline. It checks line count and blank lines first. Fix any mismatch and rerun to check per-line counts of numbers and placeholders, regardless of order.
 
 Review meaning, negation, units, terminology, intentional number formatting and token placement manually. Recognized placeholders include `{name}`, `{{name}}`, `${name}`, `%s`, `%1$d`, `<ID>` and `%ID%`. Check custom forms yourself. Resolve disagreements against the source and domain terminology, and flag residual ambiguity.
 

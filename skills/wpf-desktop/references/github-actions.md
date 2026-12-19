@@ -12,7 +12,7 @@
 
 ## 共用打包入口
 
-将[打包脚本](../templates/package-release.ps1.txt)和[烟测脚本](../templates/test-release-smoke.ps1.txt)一起复制到 `tools/`，去掉 `.txt` 后缀。已有打包脚本的项目升级时也同步这两个文件。使用 PowerShell 7.4+。打包脚本核对四个 ZIP 的文件，只启动解包后的 x64 应用。ARM64 和安装版按[产物验证](#产物验证)另跑。构建 profile 和安装器后运行，例如：
+将[打包脚本](../templates/package-release.ps1.txt)和[烟测脚本](../templates/test-release-smoke.ps1.txt)一起复制到 `tools/`，去掉 `.txt` 后缀。已有打包脚本的项目升级时也同步这两个文件。使用 PowerShell 7.4+。四个 ZIP 的文件检查与[实际运行](#产物验证)分别记录。构建 profile 和安装器后运行，例如：
 
 ```powershell
 ./tools/package-release.ps1 -AppName Xxx -Tag v1.2.3 -PublishRoot src/Xxx.App/bin/Release -Installer artifacts/Xxx-v1.2.3-setup.exe -OutputDirectory artifacts/release -NativeLibraries e_sqlite3.dll
@@ -39,7 +39,7 @@ GitHub 托管 ARM64 Windows 上即使能找到任务栏窗口，也可能拒绝�
 | 阶段 | 检查与证据边界 |
 | --- | --- |
 | 脚本回归 | 用临时目录调用同一打包入口，覆盖缺安装器、缺外置资源、架构或 EXE 产品版本错误，以及要求签名却签名无效；安装器编译覆盖带空格路径。控制台夹具只证明打包与进程启动。 |
-| 发布包运行 | 从独立解包目录运行 x64 自包含／框架依赖包，smoke 实际读取资源并完成 WPF 窗口布局。ARM64 用可用 runner／设备验证启动、原生库与更新；沿用对应构建的原生运行结果。需要验证新包而缺环境时，注明缺少的设备证据。 |
+| 发布包运行 | `package-release.ps1` 只从独立解包目录启动 x64 自包含和框架依赖包，smoke 应实际读取资源并完成 WPF 窗口布局。ARM64 用可用 runner／设备验证启动、原生库与更新；沿用对应构建的原生运行结果。需要验证新包而缺环境时，注明缺少的设备证据。 |
 | GitHub 送达 | 公开后从干净目录下载实际资产，核对 Latest、资产清单和 SHA256。下载件与已烟测产物逐字节相同时，引用该批产物的运行记录。需要验证浏览器下载后的系统提示或实际客户端升级时，从相应入口实测。 |
 | 安装与更新 | 按[项目约定的向导语言](project-setup.md#inno-setup-6-最佳实践配置要点)核验安装和卸载，再执行下文升级卸载或应用内更新检查。 |
 

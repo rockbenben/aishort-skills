@@ -65,7 +65,7 @@ and note the ordering, because `!build/icon.png` under a plain `/build` rule doe
 
 ## CI
 
-Keep the workflow on the default branch for dispatch and in every tagged commit. The [single-app workflow](templates/electron.yml) uploads an unpacked artifact on manual dispatch, even when a tag is selected. Only a `v*` tag push sets the release version from the tag and publishes after verifying the draft ZIP and SHA256. Pin the source SHA. Retry interrupted uploads only on a draft. Once published, fix forward with a new tag.
+Keep the workflow on the default branch for dispatch and in every tagged commit. The [single-app workflow](templates/electron.yml) uploads an unpacked artifact on both triggers. Only a `v*` tag push sets the version from the tag and publishes after verifying the draft ZIP and SHA256. Pin the source SHA. Retry interrupted uploads only on a draft. Once published, fix forward with a new tag.
 
 ### Building code maintained on a side branch
 

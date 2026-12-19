@@ -5,7 +5,7 @@ description: >-
   with native packaging and optional updates. 将 Next.js 静态导出迁移到 Tauri 2。
 
 metadata:
-  version: "1.1.34"
+  version: "1.1.35"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/nextjs-to-tauri
     emoji: "🦀"
@@ -44,7 +44,7 @@ yarn tauri icon public/logo.png
 ```
 
 4. Adapt [native files](tauri-files.md), CSP, WebView2 mode, binary name and permissions. Mount [client hooks](frontend-integration.md) under their providers. The optional updater downloads before asking to install. For apps without updates follow the [full checklist](tauri-files.md#optional-updater-keep-the-layers-consistent), including verifier changes.
-5. Wire the [version script](tauri-files.md#update-versioncjs). Preserve project release policy. The bundled [workflows and helpers](release-workflow.md) prepare a verified draft for manual publication.
+5. Wire the [version script](tauri-files.md#update-versioncjs). Preserve project release policy. With the bundled [workflows](release-workflow.md#workflow-responsibilities), manual dispatch keeps the committed version and builds artifacts only, even on a tag. Only a `v*` tag push prepares a draft for manual publication.
 
 ## Gotchas
 
@@ -58,9 +58,9 @@ yarn tauri icon public/logo.png
 8. Portable EXEs still need WebView2 and may require manual upgrades.
 9. Preserve the app’s language policy. The sample only offers the detected system locale.
 10. Match external links to opener permission scopes.
-11. Use [soft navigation](frontend-integration.md) and keep persisted language optional.
+11. Use [soft navigation](frontend-integration.md). Without a saved choice, keep the current deep link.
 12. Diagnose [Linux blank windows](tauri-files.md#linux-egl-与-appimage-兼容性) before changing libraries.
-13. Tag a commit containing CI. Inject tag version before update-version, keep v__VERSION__ and preserve full source SHAs on retries.
+13. Tag a commit containing CI. Keep `v__VERSION__` in the release tag pattern and preserve full source SHAs on retries.
 
 ## Verification & Delivery
 
