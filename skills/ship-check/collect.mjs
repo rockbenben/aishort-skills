@@ -123,7 +123,8 @@ function rounds(files, root, complete, notes) {
       const cumulative = (prior?.cumulative ?? 0) + data.items.length;
       if ((prior || complete) && data.cumulative !== undefined && data.cumulative !== cumulative)
         throw Error('incorrect cumulative for '+mode);
-      const clean = data.items.length ? 0 : (prior?.clean ?? 0)+1;
+      const blocked = mode !== 'code' && data.walkthrough?.every(step => step.evidence === '未验证');
+      const clean = data.items.length || blocked ? 0 : (prior?.clean ?? 0)+1;
       if (complete && prior?.clean >= 2) throw Error('extra round after convergence');
       const result = {mode,confirmed:data.items.length,discarded:data.discarded,cumulative:data.cumulative ?? cumulative,clean};
       if (mode === 'ux') result.fixed = data.fixed;

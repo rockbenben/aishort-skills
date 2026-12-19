@@ -1,13 +1,25 @@
 # Artifact checks
 
-Run from the project after installing dependencies. GitHub cards must be smaller than 1,000,000 bytes. Both tools enforce this for `social-card` and `github-card` (optional locale suffix, PNG/JPEG/WebP). For other names use `--github-card` on both commands. To preserve a previous card through visual review, render to a fresh path, check the exit status and inspect that same file before replacing the original. Match the requested format and dimensions.
+Run from the project after installing dependencies. Render to a fresh path and check that same file against the requested format, dimensions and opacity. Replace the original only after both commands succeed and visual review passes.
 
 ```bash
-node "$SKILL_DIR/render.mjs" "public/share.html" "share-new.webp" --github-card
-node "$SKILL_DIR/inspect.mjs" --size 1280x640 --format webp --opacity opaque --github-card "share-new.webp"
+node "$SKILL_DIR/render.mjs" "public/poster.html" "poster-new.webp"
+node "$SKILL_DIR/inspect.mjs" --format webp "poster-new.webp"
+```
+
+For [GitHub social previews](templates.md#social-card-templates), both tools enforce a limit below 1,000,000 bytes automatically for `social-card` and `github-card` (optional locale suffix, PNG/JPEG/WebP). Use `--github-card` on both commands for custom names. This checks byte size only. Choose PNG or JPEG for upload. The dimensions and opacity below match the card template.
+
+```bash
+node "$SKILL_DIR/render.mjs" "public/share.html" "share-new.png" --github-card
+node "$SKILL_DIR/inspect.mjs" --size 1280x640 --format png --opacity opaque --github-card "share-new.png"
+node "$SKILL_DIR/check-contrast.mjs" "public/share.html"
+```
+
+For badges and icons:
+
+```bash
 node "$SKILL_DIR/inspect.mjs" --format png --opacity transparent "public/badge.png"
 node "$SKILL_DIR/inspect.mjs" --icon "public/favicon.ico" "public/apple-touch-icon.png" "public/icon-192.png" "public/icon-512.png"
-node "$SKILL_DIR/check-contrast.mjs" "public/share.html"
 ```
 
 The inspector reads the indicated files and prints one JSON record per passing file.

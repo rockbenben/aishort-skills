@@ -96,6 +96,23 @@ test('audit source positions, actual Git state, test output and saved files',t =
   check('collect.mjs',rounds,1,/cumulative/);
 });
 
+test('blocked walkthroughs cannot establish two consecutive clean rounds', t => {
+  const put = temporary(t);
+  for (const mode of ['ux', 'product']) {
+    const note = (name, steps) => put(name + '.md',
+      '入口 · 工作区\n用户 · 作者\n任务 · 编辑\n' + steps +
+      (mode === 'ux' ? '\n回归 · 只读未修改' : ''));
+    const first = note('first', '走查 · 编辑标题 · 已验证');
+    const blocked = note('blocked', '走查 · 添加附件 · 未验证 · 重连 · 无权限 · 授权后重试');
+    const last = note('last', '走查 · 编辑正文 · 绕过验证 · 未覆盖系统输入法');
+    const args = ['--notes', mode];
+    const {rounds} = JSON.parse(check('collect.mjs', [...args, first, blocked, last]));
+    assert.deepEqual(rounds.map(row => row.clean), [1, 0, 1]);
+    check('collect.mjs', [...args, '--complete', first, blocked], 1, /two consecutive/);
+    check('collect.mjs', [...args, '--complete', blocked, first, last]);
+  }
+});
+
 test('read walkthrough text, derive totals and distinguish unverified cases',t=>{
   const put = temporary(t);
   const entry = '入口 · 编辑页\n用户 · 新用户\n任务 · 保存\n走查 · 点击 · 已验证\n';
