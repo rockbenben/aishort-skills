@@ -85,8 +85,8 @@ Main-document HTTP errors are fatal. HTTP subresource errors, failed requests, b
 images and uncaught page JS errors print notes and exit nonzero. If a capture is available,
 the CLI reports the diagnostic image path. It uses the requested path when it is free
 and the filesystem supports atomic creation by hard link. Otherwise it writes a unique
-`*.incomplete-*.png` sibling (or the corresponding JPEG or WebP extension). Pass
-`--allow-missing` to accept the incomplete capture at the requested path with exit code 0.
+`*.incomplete-*.png` sibling (or the corresponding JPEG or WebP extension). For an explicitly requested partial image, `--allow-missing` writes the incomplete
+capture at the requested path and exits 0.
 The browser's own missing `/favicon.ico` tab-icon request is ignored. Network-idle warnings
 do not alone make the run fail.
 

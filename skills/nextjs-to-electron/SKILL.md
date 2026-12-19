@@ -5,7 +5,7 @@ description: >-
   offline targets without WebView2. 将 Next.js 静态导出打包为 Windows 桌面应用。
 
 metadata:
-  version: "1.1.27"
+  version: "1.1.28"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/nextjs-to-electron
     emoji: "⚛️"
@@ -28,7 +28,7 @@ For a first shell with bundled Chromium, including machines without WebView2. Ex
 2. Check target Windows and architecture against supported Electron and builder versions. Add both as dev dependencies. Merge [package scripts and CommonJS scope](electron-files.md#packagejson-additions), including binary installation when needed. Start the Next dev server separately.
 3. Install the complete skill, then copy the [shell, tests and builder](electron-files.md#layout). Adapt placeholders. Register scheme privileges before ready, protocol.handle after ready. Keep contextIsolation and sandbox enabled, nodeIntegration disabled.
 4. Check out/ for _next/ and the actual start page. For locale-only exports set `DEFAULT_LOCALE` in constants.js and populate LOCALES from routes. Preserve [existing state](electron-files.md#existing-installations).
-5. Adapt [CI](electron-files.md#ci) to the same export command, frozen lockfile and cache. Examples assume Yarn Classic. Pin Active LTS Node in CI, derive engines from actual tool support. Manual runs produce artifacts. Tag runs publish after draft verification. Use the coordinator for multiple apps.
+5. Adapt [CI](electron-files.md#ci) to the same export command, frozen lockfile and cache. Examples assume Yarn Classic. Pin Active LTS Node in CI, derive engines from actual tool support. Keep the workflow on the default branch for dispatch and in the tagged commit. For multiple apps use one release coordinator.
 
 ## Gotchas
 
@@ -41,9 +41,7 @@ For a first shell with bundled Chromium, including machines without WebView2. Ex
 7. Bundle runtime fonts. Google fonts may require network during build.
 8. Retain Tray, app.isQuitting and a failed-tray exit path.
 9. Lock single instance and restore/show/focus on relaunch.
-10. Keep workflow on default branch for dispatch and in the tagged commit.
-11. Ship the full unpacked dir as ZIP. Portable extracts each launch.
-12. Pin source SHA, derive version from tag and verify ZIP and SHA256 before publication.
+10. Ship the full unpacked directory as a ZIP. Portable extracts each launch.
 
 ## Verification & Delivery
 

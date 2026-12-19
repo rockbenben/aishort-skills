@@ -111,7 +111,7 @@ Enter credentials directly in your local file or environment. Keep secrets out o
 | bucket      | Yes      | Bucket name                                                               | `md-web`                              |
 | public_url  | Yes      | Public access URL (custom domain recommended)                             | `https://pub-XXXX.r2.dev`             |
 | region      | No       | S3 region (`auto` for R2, actual region for AWS S3, e.g., `us-east-1`)   | `auto`                                |
-| expire_days | No       | Auto-delete uploaded files after N days. Unset = this skill never touches the bucket's lifecycle (default) | `30` |
+| expire_days | No       | [Expiry at setup](#auto-expiry-expire_days) — positive days set the rule, zero removes it, omission preserves policy | `30` |
 
 > **Tip**: R2.dev URLs have rate limits. For production use, bind a custom domain to your bucket and use that as `public_url`.
 
@@ -172,7 +172,7 @@ A warning means retention needs verification; the viewer can still be used.
 
 ## Security
 
-- **Anything you upload is publicly accessible** at the returned URL, and there is no un-publish step (unless `expire_days` is set, which auto-deletes the uploaded file after N days) — never upload secrets, API keys, PII, or other sensitive content.
+- **Anything you upload is publicly accessible** at the returned URL, and there is no un-publish step — never upload secrets, API keys, PII, or other sensitive content.
 - Credentials live in **plaintext** in `~/.md-web/config.json`, or in `MD_WEB_ACCESS_KEY` / `MD_WEB_SECRET_KEY` if you prefer to keep them out of a file. On macOS and Linux the script tightens the config file to owner-only access; protect it either way — don't commit it or share it.
 - **No elevated privileges.** That owner-only tightening is the only permission change the skill makes: a user-scoped change to a file in your own home directory, made by the script running as you. It never asks for root, never runs an elevated command, and touches no file outside your home directory and the bucket you configured.
 - **Use a dedicated bucket.** Uploads and any expiry rule are namespaced under `md-web/`, but a dedicated bucket keeps this skill's bucket-administration rights away from anything you actually care about.

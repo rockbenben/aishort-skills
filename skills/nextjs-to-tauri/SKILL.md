@@ -5,7 +5,7 @@ description: >-
   with native packaging and optional updates. 将 Next.js 静态导出迁移到 Tauri 2。
 
 metadata:
-  version: "1.1.32"
+  version: "1.1.33"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/nextjs-to-tauri
     emoji: "🦀"
@@ -29,7 +29,7 @@ metadata:
 
 Use for the first App Router shell. For existing shells see desktop-app-standard. Read-only assessments stop at blockers and proposed checks. Secrets, platform signing and public release require explicit scope.
 
-**Existing updater users trust the installed public key.** Reuse that key pair and feed. Never overwrite keys with `-f`. Generate keys only for an unconfigured app. Follow [signing setup](tauri-files.md#updater-signing-keys) for the public config and private CI secrets.
+When shipping updates, follow [signing setup](tauri-files.md#updater-signing-keys). Preserve the installed clients’ key pair and feed. Never overwrite keys with `-f`.
 
 ## Migration
 
@@ -54,7 +54,7 @@ yarn tauri icon public/logo.png
 4. Detect the runtime synchronously, independent of API imports.
 5. Register desktop single-instance first and verify refocus.
 6. Latest excludes drafts and prereleases. Fix published builds with a new version.
-7. Commit only the public key. Keep TAURI_SIGNING_PRIVATE_KEY and optional password in secrets. Treat leaks as a trust migration.
+7. Commit only the public key. Treat leaks as a trust migration.
 8. Portable EXEs still need WebView2 and may require manual upgrades.
 9. Respect saved language, supported system locale and app fallback in policy order.
 10. Match external links to opener permission scopes.
@@ -66,4 +66,4 @@ yarn tauri icon public/logo.png
 
 Run regular web and desktop exports. Run the [project checker](tauri-files.md#check-a-target-project) against the desktop export.
 
-Use Rust and platform libraries or a CI artifact to test startup, tray, locale and a signed upgrade from an installed release. Report sizes, offline limits, platform signing separately from updater signing, pending publication and untested devices.
+Test startup, tray and locale with a native build or CI artifact. With updates enabled, test a signed upgrade from an installed release. If no prior release exists, report that check as pending. Report sizes, offline limits, platform signing separately from updater signing, pending publication and untested devices.

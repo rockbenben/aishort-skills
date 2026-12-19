@@ -5,7 +5,7 @@ description: >-
   用于 WPF 原生实现与排障，包括窗口生命周期、多屏 DPI、热键录制与选择、可选键盘钩子、登录自启、NuGet 和 .NET 10 LTS 发布。
 
 metadata:
-  version: "1.3.93"
+  version: "1.3.94"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
@@ -44,7 +44,7 @@ metadata:
 
 ## 任务入口
 
-- **只读评估**只查仓库文件、已有产物、日志和包源，保持项目、构建产物和系统状态原样。仅查 SDK／TFM 时可用 `desktop-app-standard` 的 `audit.mjs <repo> --dotnet`，或[手工核对基线](references/upgrade-dependencies.md#对齐技能指定的大版本)。
+- **只读评估**只查仓库文件、已有产物、日志和包源，保持项目、构建产物和系统状态原样。下文涉及构建、启动、安装和登录的步骤仅列为待验。仅查 SDK／TFM 时可用 `desktop-app-standard` 的 `audit.mjs <repo> --dotnet`，或[手工核对基线](references/upgrade-dependencies.md#对齐技能指定的大版本)。
 - **只报告**可在获准的本地环境复验。用户同时要求只读时，遵守只读限制。
 - **允许修改**时，先核对锁版要求和共享项目，按[依赖升级](references/upgrade-dependencies.md)处理已采用的建议依赖与必要迁移。局部修复不自动扩大到框架迁移。
 
@@ -93,7 +93,7 @@ metadata:
 
 ## 验证与交付
 
-首次接入从应用正常入口验证。已有记录须覆盖当前实现、配置和场景。核对实际执行的用例数，区分[发布件烟测](templates/test-release-smoke.ps1.txt)、真实控件操作和[实际登录触发](references/startup.md#验证结果)。
+复用本地或 CI 记录时，逐项核对源码（含未提交改动）、还原结果、SDK、目标框架、发布配置和场景。按[任务入口](#任务入口)的权限补验缺失或输入已变的部分。首次接入从应用正常入口验证。核对实际执行的用例数，区分[发布件烟测](templates/test-release-smoke.ps1.txt)、真实控件操作和[实际登录触发](references/startup.md#验证结果)。
 
 常规界面走查可按 `desktop-app-style` 选择代表窗口，用项目主语言和一组常用显示条件检查视觉与键盘操作。需要多场景截图时查[批量截图](references/screenshots.md)。布局或交互修复在真实 Windows 窗口按出问题的屏幕、缩放和输入方式复验。
 

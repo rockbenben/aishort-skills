@@ -5,7 +5,7 @@ description: >-
   a mistranslation has material consequences. 指定使用 DeepL 翻译，或核对高风险歧义译法。
 
 metadata:
-  version: "1.1.22"
+  version: "1.1.23"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/deepl-translate-node
     emoji: "🔤"
@@ -27,7 +27,7 @@ metadata:
 
 ## Guardrails & Data Flow
 
-For an explicit DeepL request translate the selected passage. For a terminology check send only the disputed wording and necessary context. Routine translation or validating UI keys need no external call. Confirm external processing is allowed before sending restricted material. Keep placeholders, figures, negations and line breaks intact. Resolve disagreements against the source and domain terminology, and flag residual ambiguity.
+For an explicit DeepL request translate the selected passage. For a terminology check send only the disputed wording and necessary context. Routine translation or validating UI keys need no external call. Before any live request, confirm external processing is allowed for the selected text. Preserve placeholders, figures, negations and line breaks.
 
 The CLI sends text and DEEPL_API_KEY via HTTPS. Keep the key out of chat and logs. Check the destination before sending. Use api-free.deepl.com by default or DEEPL_API_HOST=api.deepl.com for Pro (bare hostname).
 
@@ -51,7 +51,9 @@ node "{SKILL_DIR}/translate.mjs" --source JA --target EN-US --text "持分会社
 
 From the target project, run `node "{SKILL_DIR}/check-translation.mjs" source.txt translation.txt` on the actual UTF-8 files. The offline check compares line and blank-line positions and the literal placeholder and numeric tokens on each line, including repeated tokens. It accepts CRLF and LF and treats one final newline as a file terminator.
 
-Read the source and translation together to check meaning, negation, terminology, units, intentional number-format changes, and placeholders outside the supported forms (`{name}`, `{{name}}`, `${name}`, `%s`, and uppercase angle or percent tokens). Decide whether external processing is authorized before any live request. Run the package regressions without an API key using `node --test "{SKILL_DIR}/tests/translation.test.mjs"`.
+Read the source and translation together to check meaning, negation, terminology, units, intentional number-format changes, and placeholders outside the supported forms (`{name}`, `{{name}}`, `${name}`, `%s`, and uppercase angle or percent tokens). Resolve disagreements against the source and domain terminology, and flag residual ambiguity.
+
+Run the package regressions without an API key using `node --test "{SKILL_DIR}/tests/translation.test.mjs"`.
 
 ## Language Codes & Error Triage
 

@@ -65,7 +65,7 @@ and note the ordering, because `!build/icon.png` under a plain `/build` rule doe
 
 ## CI
 
-The [single-app workflow](templates/electron.yml) publishes automatically after draft verification. Retry interrupted uploads only on a draft. Once published, fix forward with a new tag.
+The [single-app workflow](templates/electron.yml) uploads an unpacked artifact on manual dispatch, even when a tag is selected. Only a `v*` tag push sets the release version from the tag and publishes after verifying the draft ZIP and SHA256. Pin the source SHA. Retry interrupted uploads only on a draft. Once published, fix forward with a new tag.
 
 ### Building code maintained on a side branch
 
@@ -100,7 +100,7 @@ workflow uses the `tauri` field.
         with:
           ref: ${{ steps.source.outputs.commit }}
       - name: Set the release version from the tag
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         shell: bash
         run: npm pkg set version="${GITHUB_REF_NAME#v}"
 ```

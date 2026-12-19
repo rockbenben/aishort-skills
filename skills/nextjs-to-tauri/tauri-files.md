@@ -78,13 +78,13 @@ For the example updater, the checker looks for permission to check, download and
 
 The source checks recognize the build commands, Rust layout and JSON capabilities in this guide. Review dynamic configuration, platform-specific overlays and custom capability scopes directly. Run the installed regression with `node --test "/path/to/nextjs-to-tauri/tests/check-project.test.mjs"`. It exercises passing and broken target files with and without updates.
 
-Build and launch the app to verify runtime behavior, opener URL scopes, WebView2 deployment and locale state. Use [draft verification](release-workflow.md#before-publishing-a-draft) for release assets. Test updater signature trust by upgrading an installed previous version.
+Build and launch the app to verify runtime behavior, opener URL scopes, WebView2 deployment and locale state. Use [draft verification](release-workflow.md#before-publishing-a-draft) for release assets. For upgrade testing, see [verification and delivery](SKILL.md#verification--delivery).
 
 ## Updater signing keys
 
 Read only when shipping updates. Reuse the existing key and client trust chain; generate a new key only for an unconfigured application:
 ```bash
-yarn tauri signer generate --ci -p "" -w src-tauri/app.key   # private key — gitignore it, NEVER commit (gotcha #7)
+yarn tauri signer generate --ci -p "" -w src-tauri/app.key   # private key — gitignore it, NEVER commit
 cat src-tauri/app.key.pub   # paste this base64 into tauri.conf.json plugins.updater.pubkey
 ```
 > **Signing secrets the release workflow needs:** the private key has to be stored as a
