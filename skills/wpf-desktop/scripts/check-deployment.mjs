@@ -1,4 +1,4 @@
-import {readFileSync, statSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {basename, win32} from 'node:path';
 import {isDeepStrictEqual as same} from 'node:util';
@@ -6,7 +6,11 @@ import {isDeepStrictEqual as same} from 'node:util';
 const read = file => readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
 const json = file => JSON.parse(read(file));
 const text = s => typeof s === 'string' && s.trim().length > 0;
-const digest = file => createHash('sha256').update(readFileSync(file)).digest('hex');
+function digest(file) {
+  const bytes = readFileSync(file);
+  require(bytes.length, 'empty package');
+  return createHash('sha256').update(bytes).digest('hex');
+}
 const hash = value => typeof value === 'string' && /^[a-f\d]{64}$/i.test(value);
 const count = n => Number.isSafeInteger(n) && n >= 0;
 const list = a => Array.isArray(a) && a.length > 0;
@@ -122,7 +126,7 @@ function update(s, archiveOnly = false) {
 }
 
 function cache(s) {
-  require(list(s.events) && s.events.every(text), 'cache events');
+  require(list(s.events) && s.events.every(event => text(event) && !/\s/.test(event)), 'cache events');
   const paths = s.events.join(' ');
   require([
     'download verified extracted executable marker commit',

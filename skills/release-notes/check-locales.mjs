@@ -1,7 +1,7 @@
 import {readFileSync, realpathSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 
-const VERSION = /(?<![\w.])[vV]?(\d+\.\d+\.\d+(?:-[\w.-]*[\w])?(?:\+[\w.-]*[\w])?)(?!\w)/g;
+const VERSION = /(?<![\w.])[vV]?(\d+\.\d+\.\d+(?:-[\w.-]*[\w-])?(?:\+[\w.-]*[\w-])?)(?!\w|\.\d)/g;
 const HANDLE = /(?<![\w.+-])@[a-z\d]+(?:-[a-z\d]+)*(?![\w-])/gi;
 const LANGUAGES = new Map(Object.entries({
   english: 'en', 中文: 'zh', 简体中文: 'zh-hans', 繁體中文: 'zh-hant', 繁体中文: 'zh-hant',

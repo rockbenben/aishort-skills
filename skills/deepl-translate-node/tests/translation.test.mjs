@@ -101,6 +101,17 @@ test('translation failures emit no result or credential', t => {
   assert.match(removed.stderr, /removed the entire translation/);
 });
 
+test('printf tokens can touch units without becoming numeric text', t => {
+  const cwd = fixture(t);
+  writeFileSync(join(cwd, 'source.txt'), '50%discount: %1$dkg / %sGB');
+  for (const [text, status] of [['%1$d 千克 / %s GB', 0], ['1 千克 / GB', 1], ['%1$dkg / GB', 1]]) {
+    writeFileSync(join(cwd, 'translation.txt'), '折扣 50% ' + text);
+    const result = spawnSync(process.execPath, [checker, 'source.txt', 'translation.txt'], {cwd, encoding: 'utf8'});
+    assert.equal(result.status, status, result.stderr);
+    if (status) assert.match(result.stderr, /placeholder tokens/);
+  }
+});
+
 test('checks line structure, literal tokens and their multiplicity in actual target files', t => {
   const cwd = fixture(t);
   writeFileSync(join(cwd, 'source.txt'), 'Give {name} 2 × 2 and 12.5%.\r\n\r\nUse {{item}} %s.\r\n');

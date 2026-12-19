@@ -1,4 +1,4 @@
-import {closeSync, openSync, readFileSync, readSync, realpathSync, statSync} from 'node:fs';
+import {closeSync, fstatSync, openSync, readFileSync, readSync, realpathSync, statSync} from 'node:fs';
 import {relative, isAbsolute, join, sep} from 'node:path';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual as same} from 'node:util';
@@ -23,6 +23,7 @@ function sha(file) {
   const chunk = Buffer.alloc(1024 * 1024);
   const fd = openSync(regular(file), 'r');
   try {
+    need(fstatSync(fd).size > 0, 'empty artifact');
     let size;
     while ((size = readSync(fd, chunk))) hash.update(chunk.subarray(0, size));
     return hash.digest('hex');
@@ -92,6 +93,9 @@ const rules = {
     strings(r, 'sha builtSha publishedSha version installed manifest feed arch downloadedArch');
     need(/^[a-f\d]{40}$/i.test(r.sha) && r.sha === r.builtSha && r.sha === r.publishedSha &&
       [r.installed,r.manifest,r.feed].every(v => v === r.version) && r.arch === r.downloadedArch, 'delivery identity mismatch');
+    const local = statSync(r.local, {bigint:true});
+    const download = statSync(r.download, {bigint:true});
+    need(local.dev !== download.dev || local.ino !== download.ino, 'expected independent download');
     need(sha(r.download) === sha(r.local), 'download differs');
   },
   electron(r) {

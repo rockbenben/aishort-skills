@@ -34,7 +34,7 @@ node "{SKILL_DIR}/scripts/check-deployment.mjs" trace deployment-trace.json
 
 ## 实测记录
 
-将下面的数组保存为 `deployment-trace.json`，用实际记录替换样例，交给 `check-deployment.mjs trace`。只提交已采集场景，使用 UTF-8 和非空数组。按从零开始的记录编号定位失败。资产路径相对执行目录，仅传受信记录。界面记录使用[另一套字段和检查器](coverage.md#实测输入)。更多正反例见[部署测试](../tests/deployment.test.mjs)。
+将下面的数组保存为 `deployment-trace.json`，用实际记录替换样例，交给 `check-deployment.mjs trace`。只提交已采集场景，使用 UTF-8 和非空数组。按从零开始的记录编号定位失败。资产文件须非空，路径相对执行目录，仅传受信记录。界面记录使用[另一套字段和检查器](coverage.md#实测输入)。更多正反例见[部署测试](../tests/deployment.test.mjs)。
 
 ```json
 [
@@ -48,7 +48,7 @@ node "{SKILL_DIR}/scripts/check-deployment.mjs" trace deployment-trace.json
 | --- | --- |
 | startup | 从同一控件或命令调用取状态 pending、unknown、failed、writing、uncertain 或 confirmed，动作 edit、save、repair、other 或 data。mode 为草稿或已确认的 plain、admin、off。记录实际后端操作序列和 helper 次数。无写入请求时提供 writes、preferenceBefore/After，有草稿时另给 draftAfter.mode 和 delay。成功时比较回读和偏好，失败时比较前后偏好，Uncertain 另查 retryEnabled、restored。 |
 | update、archive | 两者都要提供稳定版本 local、remote 和架构 arch。`update` 需要布尔值 prompt，同版和降版不能提示更新。`archive` 必须有新版资产。只要提供 asset，就要同时传 app 和可信 sha256，按 `应用名-v版本-win-架构.zip` 核对自包含包名和本地字节。 |
-| cache | 记录关键事件，提交路径为 download verified extracted executable marker commit，已有缓存为 marker verified executable hit。失败路径见 [检查器](../scripts/check-deployment.mjs)。非命中时提供 stage、destination 的盘符绝对路径。仅核对事件顺序和盘符，真实挂载点及目录原子移动需实测。 |
+| cache | 每个事件单独占一个数组元素。提交路径为 download verified extracted executable marker commit，已有缓存为 marker verified executable hit。失败路径见 [检查器](../scripts/check-deployment.mjs)。非命中时提供 stage、destination 的盘符绝对路径。仅核对事件顺序和盘符，真实挂载点及目录原子移动需实测。 |
 | uninstall | 对 fresh、覆盖升级分别取样。result 为 cancel、removed 或 cleanupFailed。userFiles 记录哨兵 before/after SHA256，managed 记录 path、present，foreignBefore/After 为其他副本的启动项清单。取消时记录 cleanupCalls，移除后记录 registration 是否残留。 |
 | winget | 记录清单 url、实际 assetUrl、下载 file、清单 sha256、scope 与 installedScope（user 或 machine）、静默安装参数数组 args 和 exitCode。 |
 

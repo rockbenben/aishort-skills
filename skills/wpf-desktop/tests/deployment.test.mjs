@@ -92,6 +92,11 @@ test('startup dispatch, protected data, update cache and package delivery', t =>
     [{...removed,userFiles:[{before:sha256,after:null}]},/user file/],[{},/unknown/],
   ]) check('trace',[row],why);
   check('trace',[],/empty/);
+  check('trace',[{...cache,events:[cache.events.join(' ')]}],/cache/);
+  write(file,'');
+  const emptyHash = createHash('sha256').digest('hex');
+  for (const row of [update, {...update,kind:'archive'}, winget])
+    check('trace',[{...row,sha256:emptyHash}],/empty/);
 });
 
 test('evaluated SDK, manifest, app icon, MTP and unsafe publishing properties', {skip: process.platform !== 'win32'}, t => {

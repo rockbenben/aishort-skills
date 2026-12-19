@@ -128,7 +128,7 @@ const rules = new Map([
   ['activation', {
     fields: {original: ids, current: ids, permitted: flag, mouse: ids, keyboard: ids, assistive: ids, enabled: flag, after: flag},
     check(s, fail) {
-      const available = s.permitted && s.original.every(id => s.current.includes(id));
+      const available = s.permitted && s.original.length > 0 && s.original.every(id => s.current.includes(id));
       for (const method of ['mouse','keyboard','assistive'])
         if (!sameIds(s[method], available ? s.original : [])) fail(method + ' targeted stale or unauthorized items');
       if (s.enabled !== available || s.after !== available) fail('availability disagrees with current context');

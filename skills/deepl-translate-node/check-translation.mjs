@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import {readFileSync, realpathSync} from 'node:fs';
 
-const PLACEHOLDER = /\{\{\s*[\w.-]+\s*\}\}|\$?\{[\w.-]+\}|%(?:\d+\$)?[sdif](?!\w)|<[A-Z][A-Z_\d]*>|%[A-Z_][A-Z_\d]*%/g;
+const PLACEHOLDER = /\{\{\s*[\w.-]+\s*\}\}|\$?\{[\w.-]+\}|%\d+\$[sdif]|(?<!\p{Nd})%[sdif]|%[sdif](?!\w)|<[A-Z][A-Z_\d]*>|%[A-Z_][A-Z_\d]*%/gu;
 const NUMBER = /[+\-−]?\p{Nd}+(?:[.,]\p{Nd}+)*(?:[%％])?/gu;
 
 function document(path) {

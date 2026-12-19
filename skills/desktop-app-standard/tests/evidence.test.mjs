@@ -36,6 +36,13 @@ test('target observations check every documented scenario and reject drift', t =
   run(rows,2,'--require','unknown');
   for (const invalid of [[],[null],[{kind:'unknown',id:'s'}],{},'bad']) run(invalid,2);
   const sample = kind => rows.find(r => r.kind === kind);
+  const delivery = sample('delivery');
+  fs.linkSync(join(cwd,delivery.local),join(cwd,'alias.bin'));
+  for (const download of [delivery.local, 'alias.bin'])
+    assert.match(run([{...delivery,download}],1), /independent/);
+  write('blank.bin','');
+  write('empty.bin','');
+  assert.match(run([{...delivery,local:'blank.bin',download:'empty.bin'}],1), /empty/);
   const changes = {
     storage:{plaintextWrites:1}, capability:{window:'settings'}, noUpdate:{feedback:'error'},
     handoff:{pendingEdits:1}, lock:{write:3},

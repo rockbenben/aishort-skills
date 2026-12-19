@@ -26,6 +26,12 @@ test('desktop controls accept named icons and consistently enabled or disabled c
 });
 
 const observations = JSON.parse(readFileSync(join(import.meta.dirname, '../references/observations.json'), 'utf8'));
+test('targeted commands stay disabled without an original selection', t => {
+  const empty = {...observations.find(s => s.kind === 'activation'), original: [], permitted: true};
+  run(t, [empty], 0, '--require', 'activation');
+  assert.match(run(t, [{...empty, enabled: true, after: true}], 1), /availability/);
+});
+
 test('every extended observation rejects each mutated field and identifies the failing sample', t => {
   run(t, observations, 0, '--require', observations.map(s => s.kind).join(','));
   const mutations = {

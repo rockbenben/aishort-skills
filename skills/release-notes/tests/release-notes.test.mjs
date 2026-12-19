@@ -107,7 +107,16 @@ test('release check reads the tagged revision, explicit baseline, current draft 
   const empty = run(release, '--target', 'v1.1.0', '--assets', 'final assets', 'release.md');
   assert.equal(empty.status, 1, empty.stderr);
   assert.match(empty.stderr, /empty or changed release asset/);
-  write('release.md', 'v1.0.0 First release.');
+  git('tag', 'v1.0.0-rc-', base);
+  write('release.md', 'Preview v1.0.0-rc-.');
+  assert.equal(run(release, '--target', 'v1.0.0-rc-', 'release.md').status, 0);
+  for (const other of ['1.0.0.12', 'v1.0.0-rc.1', 'v1.0.0+build.3']) {
+    write('release.md', 'Version ' + other);
+    const mismatch = run(release, '--target', 'v1.0.0', 'release.md');
+    assert.equal(mismatch.status, 1, other);
+    assert.match(mismatch.stderr, /missing target version/);
+  }
+  write('release.md', 'First release v1.0.0.');
   const first = run(release, '--target', 'v1.0.0', 'release.md');
   assert.equal(first.status, 0, first.stderr);
   assert.match(first.stdout, /First public version/);
