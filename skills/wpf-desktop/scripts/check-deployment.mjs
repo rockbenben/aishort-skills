@@ -14,7 +14,7 @@ function digest(file) {
 const hash = value => typeof value === 'string' && /^[a-f\d]{64}$/i.test(value);
 const count = n => Number.isSafeInteger(n) && n >= 0;
 const list = a => Array.isArray(a) && a.length > 0;
-const stable = v => typeof v === 'string' && /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(v);
+const stable = v => typeof v === 'string' && /^v?((?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2})$/.exec(v)?.[1];
 
 function require(ok, message) {
   if (!ok) throw Error(message);
@@ -112,14 +112,15 @@ function startup(s) {
 }
 
 function update(s, archiveOnly = false) {
-  require(stable(s.local) && stable(s.remote) && ['x64','arm64'].includes(s.arch), 'versions and architecture');
-  const parts = s.local.split('.'), latest = s.remote.split('.');
+  const local = stable(s.local), remote = stable(s.remote);
+  require(local && remote && ['x64','arm64'].includes(s.arch), 'versions and architecture');
+  const parts = local.split('.'), latest = remote.split('.');
   const index = parts.findIndex((part,i) => part !== latest[i]);
   const newer = index !== -1 && BigInt(latest[index]) > BigInt(parts[index]);
   if (archiveOnly) require(text(s.asset), 'missing archive');
   else require(typeof s.prompt === 'boolean' && (!s.prompt || newer), 'prompt for non-newer version');
   if (s.asset !== undefined) {
-    require(newer && text(s.app) && basename(s.asset) === s.app + '-v' + s.remote + '-win-' + s.arch + '.zip',
+    require(newer && text(s.app) && basename(s.asset) === s.app + '-v' + remote + '-win-' + s.arch + '.zip',
       'wrong update asset');
     require(hash(s.sha256) && digest(s.asset) === s.sha256.toLowerCase(), 'archive SHA256 mismatch');
   }
@@ -136,9 +137,12 @@ function cache(s) {
     'download verified extracted executable marker commitFailed restored cleanup'
   ].includes(paths), 'cache sequence');
   if (!s.events.includes('hit')) {
-    require(text(s.stage) && text(s.destination) && /^[a-z]:\\/i.test(s.stage) &&
-      s.stage.slice(0,3).toLowerCase() === s.destination.slice(0,3).toLowerCase() &&
-      win32.resolve(s.stage).toLowerCase() !== win32.resolve(s.destination).toLowerCase(), 'distinct same-volume staging');
+    const dirs = [s.stage, s.destination];
+    require(dirs.every(p => text(p) && /^[a-z]:[\\/]/i.test(p)), 'expected absolute drive paths');
+    const [stage, destination] = dirs.map(p => win32.resolve(p));
+    // Siblings on one drive require a parent step in either direction.
+    require(win32.relative(stage, destination).startsWith('..\\') &&
+      win32.relative(destination, stage).startsWith('..\\'), 'distinct same-volume staging');
   }
 }
 

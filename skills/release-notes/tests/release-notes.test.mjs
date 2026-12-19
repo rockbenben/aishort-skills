@@ -34,6 +34,12 @@ test('locale comparisons retain the positional file interface and compare real d
     if (message) assert.match(result.stderr, message);
   }
   assert.match(run(locales, 'en.md', './en.md').stderr, /distinct file/);
+  write('en.md', 'v4.0.0..v4.0.1');
+  write('zh.md', 'v4.0.0..v4.0.2');
+  assert.equal(run(locales, 'en.md', 'zh.md').status, 1);
+  write('en.md', 'v4.0.0-rc.1...v4.0.0');
+  write('zh.md', 'v4.0.0-rc.1 → v4.0.0');
+  assert.equal(run(locales, 'en.md', 'zh.md').status, 0);
 });
 
 test('single-file checks compare peer locales within their release and skip fenced examples', t => {

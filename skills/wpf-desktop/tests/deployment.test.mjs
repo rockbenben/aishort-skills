@@ -79,6 +79,11 @@ test('startup dispatch, protected data, update cache and package delivery', t =>
   const removed = {kind:'uninstall',result:'removed',userFiles:[{before:sha256,after:sha256}],
     managed:[{path:'app.exe',present:false}],registration:false,foreignBefore:['other'],foreignAfter:['other']};
   check('trace',[pending,saved,repair,uncertain,update,cache,winget,removed]);
+  check('trace',[{...update,remote:'v1.10.0'}, {...cache,stage:'c:/cache-new'}]);
+  check('trace',[{...update,local:'v1.10.0'}],/non-newer/);
+  check('trace',[{...cache,stage:'C:/'}],/volume/);
+  check('trace',[{...cache,stage:'C:\\CACHE\\temp'}],/volume/);
+  check('trace',[{...cache,destination:'C:\\tmp\\sub'}],/volume/);
   for (const [row,why] of [
     [{...pending,repairEnabled:true},/repair availability/],[{...pending,delay:301},/fields/],
     [{...pending,writes:1},/startup write/],[{...pending,draftAfter:null},/draft/],

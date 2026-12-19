@@ -7,7 +7,7 @@ node "$SKILL_DIR/render.mjs" "public/poster.html" "poster-new.webp"
 node "$SKILL_DIR/inspect.mjs" --format webp "poster-new.webp"
 ```
 
-For [GitHub social previews](templates.md#social-card-templates), both tools enforce a limit below 1,000,000 bytes automatically for `social-card` and `github-card` (optional locale suffix, PNG/JPEG/WebP). Use `--github-card` on both commands for custom names. This checks byte size only. Choose PNG or JPEG for upload. The dimensions and opacity below match the card template.
+For [GitHub social previews](templates.md#social-card-templates), both tools enforce a limit below 1,000,000 bytes automatically for `social-card` and `github-card` (PNG/JPEG/WebP, optionally one dot-separated suffix of letters, digits, `_` or `-`). Use `--github-card` on both commands for custom names. This checks byte size only. Choose PNG or JPEG for upload. The dimensions and opacity below match the card template.
 
 ```bash
 node "$SKILL_DIR/render.mjs" "public/share.html" "share-new.png" --github-card

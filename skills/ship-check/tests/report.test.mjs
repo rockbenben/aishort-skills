@@ -98,6 +98,10 @@ test('audit source positions, actual Git state, test output and saved files',t =
 
 test('blocked walkthroughs cannot establish two consecutive clean rounds', t => {
   const put = temporary(t);
+  const legacy = JSON.stringify({counts:[0,0,0],items:[],confirmed:0,discarded:0});
+  const files = [put('old.json',legacy),put('other.json',legacy)];
+  check('collect.mjs',files);
+  check('collect.mjs',['--complete',...files],1,/two consecutive/);
   for (const mode of ['ux', 'product']) {
     const note = (name, steps) => put(name + '.md',
       '入口 · 工作区\n用户 · 作者\n任务 · 编辑\n' + steps +
@@ -110,6 +114,7 @@ test('blocked walkthroughs cannot establish two consecutive clean rounds', t => 
     assert.deepEqual(rounds.map(row => row.clean), [1, 0, 1]);
     check('collect.mjs', [...args, '--complete', first, blocked], 1, /two consecutive/);
     check('collect.mjs', [...args, '--complete', blocked, first, last]);
+    check('collect.mjs', [...args, '--complete', first, first], 1, /duplicate report/);
   }
 });
 

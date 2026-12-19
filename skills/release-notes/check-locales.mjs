@@ -16,7 +16,9 @@ export function readDraft(file) {
 }
 
 export function versions(text) {
-  return new Set([...text.matchAll(VERSION)].map(([, version]) => version));
+  // Git ranges separate two versions, including tags with dotted prerelease suffixes.
+  const separated = text.replace(/\.{2,}/g, ' ');
+  return new Set([...separated.matchAll(VERSION)].map(([, version]) => version));
 }
 
 function identifiers({text, label}) {

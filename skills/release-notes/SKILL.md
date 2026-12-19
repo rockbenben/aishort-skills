@@ -4,7 +4,7 @@ description: >-
   Draft or review GitHub Release notes from tags, diffs, PRs or an existing draft.
   起草或审阅面向使用者的 GitHub 发布说明、版本更新说明。
 metadata:
-  version: "1.5.16"
+  version: "1.5.17"
   author: rockbenben
   dated: "2026-12-03"
   openclaw:

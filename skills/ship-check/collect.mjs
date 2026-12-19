@@ -103,7 +103,12 @@ function sourceLines(root, items) {
 function rounds(files, root, complete, notes) {
   const results = [];
   const totals = new Map();
+  const seen = new Set();
   for (const file of files) {
+    const {dev, ino} = statSync(file, {bigint:true});
+    const id = dev + ':' + ino;
+    if (seen.has(id)) throw Error('duplicate report file: ' + file);
+    seen.add(id);
     const body = read(file);
     let reports;
     if (notes) {
@@ -123,7 +128,7 @@ function rounds(files, root, complete, notes) {
       const cumulative = (prior?.cumulative ?? 0) + data.items.length;
       if ((prior || complete) && data.cumulative !== undefined && data.cumulative !== cumulative)
         throw Error('incorrect cumulative for '+mode);
-      const blocked = mode !== 'code' && data.walkthrough?.every(step => step.evidence === '未验证');
+      const blocked = mode !== 'code' && !data.walkthrough?.some(step => step.evidence !== '未验证');
       const clean = data.items.length || blocked ? 0 : (prior?.clean ?? 0)+1;
       if (complete && prior?.clean >= 2) throw Error('extra round after convergence');
       const result = {mode,confirmed:data.items.length,discarded:data.discarded,cumulative:data.cumulative ?? cumulative,clean};

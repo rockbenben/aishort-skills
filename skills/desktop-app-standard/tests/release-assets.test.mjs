@@ -17,6 +17,9 @@ test('prepublication checks accept only drafts and enforce full feed and digest 
     await assert.rejects(verifyPublicRelease(options), /public stable/);
     await assert.rejects(verifyDraftRelease({...options, release: {...release, draft: false}}), /unpublished draft/);
     await assert.rejects(verifyDraftRelease({...options, platforms: ['linux-aarch64']}), /Missing updater target/);
+    const empty = path.join(data.directory, 'empty.zip');
+    fs.writeFileSync(empty, '');
+    await assert.rejects(hashFile(empty), /Empty release asset/);
     fs.appendFileSync(path.join(data.directory, data.names[0]), 'tampered');
     await assert.rejects(verifyDraftRelease(options), /digest mismatch/);
   } finally { fs.rmSync(data.directory, {recursive: true, force: true}); }
