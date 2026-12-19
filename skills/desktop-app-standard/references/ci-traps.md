@@ -17,6 +17,8 @@
 
 此检查适用于直接采用模板步骤的项目。它不执行命令、不解析复用工作流中的外部配置，也不核验锁文件内容和依赖是否一致。矩阵表达式、复合命令或自定义安装参数请结合实际构建复核。
 
+Web/main 同步到桌面分支时，按[干净安装验收](upgrade-dependencies.md#webmain-同步到桌面分支)实际验证锁文件和桌面构建。
+
 ## 分发回归检查
 
 源文件项由 delivery-checks.mjs 读取 C#、发布脚本与安装器配置生成候选，随 audit.mjs 的 ciFindings 输出。规则只识别已知写法，未命中不代表更新与发布已经正确；发布模板的真实资产验证和设备验收继续执行。静态审计不加载应用依赖，Electron YAML 与 Tauri JSON5/TOML 配置标为 `notice` / `unknown`，不据排版判定语言错误。`--installer` 在应用构建环境中校验生效的 Electron 或 Tauri JSON 配置；包含继承或 hook 的项目先导出/核对实际合并的 JSON，不能用无关文件替代。
