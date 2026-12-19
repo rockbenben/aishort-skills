@@ -37,9 +37,7 @@
 
 ## 自动更新
 
-Tauri updater 的更新签名不能关闭；更新公钥、私钥与 OS 代码签名是不同信任层。`bundle.createUpdaterArtifacts` 控制产物生成；在使用官方 action 时还需核验它实际收集和上传的文件。[Tauri 更新器](https://v2.tauri.app/plugin/updater/)
-
-v2 项目启用在线更新时设置 `createUpdaterArtifacts: true`。仍有 v1 用户时，按所用打包器和 Action 验证 `v1Compatible` 过渡包及已安装客户端的 feed 和签名。`tauri-action` v1 使用 `uploadUpdaterJson`，明确支持稳定 Tauri 2。在新旧 Windows 安装格式并存时核对 `os-arch-installer` 键和客户端选择，使用这些键需 updater 插件 2.10+。用已发版客户端实际下载测试 Action 生成的 GitHub 资产 URL。[Action 发布记录](https://github.com/tauri-apps/tauri-action/releases)
+Tauri 2 在线更新必须[签名](house-style.md#签名)，与 OS 代码签名分开验证。纯 v2 客户端设 `bundle.createUpdaterArtifacts: true`，核实 Action 实际收集和上传的[更新产物](https://v2.tauri.app/plugin/updater/)。仍有 v1 用户时，按所用打包器和 Action 验证 `v1Compatible` 过渡包及已安装客户端的 feed 和签名。`tauri-action` v1 使用 `uploadUpdaterJson`，明确支持稳定 Tauri 2。在新旧 Windows 安装格式并存时核对 `os-arch-installer` 键和客户端选择，使用这些键需 updater 插件 2.10+。用已发版客户端实际下载测试 Action 生成的 GitHub 资产 URL。[Action 发布记录](https://github.com/tauri-apps/tauri-action/releases)
 
 Windows 安装器默认可联网获取 WebView2。面向离线部署时选择 `offlineInstaller` 并在干净目标机验收。应用依赖较新的 WebView2 功能时设置 `minimumWebview2Version`，测试安装和升级两条路径。[Windows 安装指南](https://v2.tauri.app/distribute/windows-installer/)
 
@@ -47,8 +45,7 @@ Windows 安装器默认可联网获取 WebView2。面向离线部署时选择 `o
 - 静态 JSON 核验 `version`、`platforms[os-arch].url`、`signature`；signature 是 `.sig` 内容，不是链接。检查所有已列平台，不只本机平台。
 - 安装包、updater payload 与 updater `.sig` 分清。Windows 常复用 NSIS/MSI，macOS updater 常为 `.app.tar.gz`，Linux 常为 AppImage；按目标版本官方文档确认。
 - 动态服务可返回 204 表示无更新；不要把 204 判成失败。自定义平台/渠道以应用配置为准，不强制名为 latest.json。
-- 不自行轮换或覆盖更新密钥；评估旧安装版信任的公钥和桥接升级方案。
-- 旧用户的信任链按 [发布验收](bootstrap.md#发布验收) 从实际安装版核实。
+- 按[发布验收](bootstrap.md#发布验收)核实旧安装版信任的公钥和 feed。不得自行轮换或覆盖密钥，需要换钥时先验证桥接升级。
 - Windows 安装更新可能导致应用退出；先处理未保存数据，不盲目自动重启。
 
 ## 多平台构建（house style）

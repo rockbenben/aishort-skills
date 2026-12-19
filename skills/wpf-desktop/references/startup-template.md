@@ -8,9 +8,9 @@
 
 模板只支持请求者本人的管理员账户同账户 UAC；helper 在写入前拒绝其他账户。账户资格的前置判断见 [账户资格与当前权限](startup.md#账户资格与当前权限)。
 
-任务、Run 值和 Startup 快捷方式在同一事务内完成变更。普通模式在当前用户进程中处理，修改管理员任务时复用同账户提权 helper。先读取旧值，验证任务注册或删除后再更新普通启动项。失败时恢复并回读旧状态，回滚不完整单独报告。操作锁按应用和用户隔离，跨进程和会话，仅允许当前用户访问（.NET 10 `NamedWaitHandleOptions`）。
+按[注册事务](startup.md#注册交互式管理员任务)先验证任务变更，再更新 Run 值和 Startup 快捷方式。普通模式在当前用户进程处理，修改管理员任务才调用同账户提权 helper。操作锁按应用和用户隔离，跨进程和会话，仅允许当前用户访问（.NET 10 `NamedWaitHandleOptions`）。
 
-管理员自启的 `Repair` 会创建或修复计划任务，将任务指向当前 `Environment.ProcessPath`，配置当前用户登录触发、`InteractiveToken`、`HighestAvailable`、独立工作目录、允许电池运行、无执行时限和忽略重复实例。它不会启动任务、安装钩子、退出旧驻留实例或迁移配置。旧版无归属标记／不同名称的任务，需要调用方验证旧动作和账户后按迁移规则备份处理，不能只凭名称认领。
+`Repair` 按当前 `Environment.ProcessPath` 创建或修复任务，使用当前用户登录触发、`InteractiveToken`、`HighestAvailable`、独立工作目录，允许电池运行、无执行时限并忽略重复实例。它不启动任务、安装钩子、退出驻留实例或迁移配置。旧任务无归属标记或名称不同时，先验证动作和账户，按迁移规则备份，不能只凭名称认领。
 
 ### 状态、归属与移动修复
 
@@ -99,7 +99,7 @@ Run、旧 Run 和快捷方式在任何写入前核对目标和参数，即使没
 | Run 命令行长度 | 超过 260 字符时在写入前拒绝并保留原状态。可选较短路径，或另行设计普通权限登录任务后端；写注册表成功不保证登录执行。[微软 Run 文档](https://learn.microsoft.com/windows/win32/setupapi/run-and-runonce-registry-keys)。 |
 | `UseStartupShortcut` | 默认 `false`，普通自启使用 HKCU Run。设为 `true` 时在当前用户的启动文件夹写入 `.lnk`，适用于便携单文件。模式切换会清理本应用使用的其他启动项；快捷方式仍留在本机，移动应用后需要修复或移除。 |
 | 自定义 `IStartupStore` | 实现 `ReadShortcut`／`WriteShortcut`，读写程序路径、参数和工作目录，并按适配器能力完整恢复原内容。回读只有确认不存在时才返回 `null`，其他错误向上传播。原生适配器使用 `FileContentsBase64` 保存原始 `.lnk`，单文件上限为 1 MiB。 |
-| 系统禁用状态 | 实现 ReadApproval 和 WriteApproval，第二个参数 true 代表启动文件夹，false 代表 Run。用 `ElevatedStartup.ApprovalEnabled(store.ReadApproval(options.AppId, options.UseStartupShortcut))` 判断普通入口是否被禁用。异常保留未知，只有用户明确操作才执行 Plain。 |
+| 系统禁用状态 | 实现 ReadApproval 和 WriteApproval，第二个参数 true 代表启动文件夹，false 代表 Run。用 `ElevatedStartup.ApprovalEnabled(store.ReadApproval(options.AppId, options.UseStartupShortcut))` 判断普通入口是否被禁用。读写与恢复遵循[禁用状态规则](startup.md#系统禁用与回滚边界)。 |
 | 任务权限 | 实现 `ReadTaskDacl` 和 `RestoreTask`，按[系统禁用与回滚边界](startup.md#系统禁用与回滚边界)恢复并核对旧任务。 |
 
 ## 隔离验证
@@ -122,4 +122,4 @@ pwsh -NoProfile -File tools/Test-ElevatedStartup.ps1 -TemplateDirectory $templat
 | `-ValidateXml` | 使用 TaskScheduler 包创建**未注册** TaskDefinition 解析 XML，并只读查询随机名称的缺失任务；不注册、删除任务或访问 Run。 |
 | `-PublishSingleFile` | 在本机架构发布框架依赖及自包含单文件，执行同一隔离回归；路径用例使用真实 `Environment.ProcessPath`。与 `-ValidateXml` 合用时也运行已发布程序的任务库适配器检查。需要可还原对应运行时包。 |
 
-这些测试不证明真实注册、任务 DACL 生效、UAC 交互、登录触发或管理员进程已通过。实际集成验收及证据分级见 [验证结果](startup.md#验证结果)；应用本身仍需 WPF 发布与窗口测试。
+隔离结果不证明任务 DACL 生效。按[证据层级](startup.md#验证结果)另验真实注册、登录提权及 WPF 发布件窗口。

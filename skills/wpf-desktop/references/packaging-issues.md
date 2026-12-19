@@ -22,7 +22,7 @@ WPF 项目保留裁剪关闭，不用 NativeAOT 解决包体积问题。先评�
 
 先区分日常构建的项目版本和[本次 CI 定版](github-actions.md#ci-决定版本)。默认模板无需查 Git 历史。已有版本工具依赖历史时，保留它需要的 checkout 深度，只让一个入口负责发布版本。
 
-`git describe --tags --abbrev=0` 可能返回祖先提交上的 tag。遇到版本错位，先核对本次发布提交与传给 publish 的值，再看最终 EXE 的产品版本。共用打包脚本会在生成 ZIP 前检查每个 profile 的 EXE，并在解包后做同一检查。项目使用独立产品版本格式时，见[打包参数](github-actions.md#共用打包入口)。[Git describe](https://git-scm.com/docs/git-describe) · [.NET SDK 源修订号](https://learn.microsoft.com/en-us/dotnet/core/project-sdk/msbuild-props#includesourcerevisionininformationalversion)
+`git describe --tags --abbrev=0` 可能返回祖先提交上的 tag。遇到版本错位，先核对本次发布提交与传给 publish 的值，再看最终 EXE 的产品版本。对照[打包参数 `ExpectedProductVersion`](github-actions.md#共用打包入口)，分别核实各 profile 打包前及解包后的 EXE。[Git describe](https://git-scm.com/docs/git-describe) · [.NET SDK 源修订号](https://learn.microsoft.com/en-us/dotnet/core/project-sdk/msbuild-props#includesourcerevisionininformationalversion)
 
 ## XAML 写错了却一路带到发版
 

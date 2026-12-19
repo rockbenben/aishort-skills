@@ -24,7 +24,7 @@ The sample assumes `next build` produces `out/`. If the web build needs its serv
 
 **Runtime installation:** When the selected Electron package omits the postinstall download, use its supported installer after dependency installation. For packages shipping `install.js`, use `node node_modules/electron/install.js`; Yarn Classic projects may also expose `yarn run install-electron`. Populate the binary cache while the build environment has network access if it will later run offline.
 
-The sample test script lists files explicitly for shell portability. A project may use another discovery command if its Node version and CI shell support it; confirm that tests actually run.
+The explicit test list avoids shell glob differences. If you change discovery, keep the CI check for a nonzero pass count and match its reporter.
 
 ## Check a target project
 
@@ -35,17 +35,17 @@ node "/path/to/nextjs-to-electron/scripts/check-project.mjs"
 node "/path/to/nextjs-to-electron/scripts/check-project.mjs" --unpacked "dist-electron/win-unpacked"
 ```
 
-Use `--project "path/to/app"` to select another project. Use `--source-only` before building. The checker reads the Next export and image options, package scripts, main process, protocol, locale constants, builder resource mappings and icon. The default run also checks the actual start page and nonempty `_next` assets. The unpacked check looks for a Windows EXE and compares each exported file and the tray icon with the source build by SHA-256. It does not launch the EXE or verify the signature. The checker exits nonzero when a rule fails. It performs local reads and does not execute target source.
+Use `--project "path/to/app"` to select another project. Before building use `--source-only` alone. After packaging, `--unpacked` includes the export checks and resolves the directory relative to the project. The checker reads the Next export and image options, package scripts, main process, protocol, locale constants, builder resource mappings and icon. The default run also checks the actual start page and nonempty `_next` assets. The unpacked check looks for a Windows EXE and compares each exported file and the tray icon with the source build by SHA-256. It does not launch the EXE or verify the signature. The checker exits nonzero when a rule fails. It performs local reads and does not execute target source.
 
 The source checks recognize the shell layout in this guide and the shown builder YAML or `package.json` configuration. Review custom Electron wrappers and builder formats directly. Run the installed regression with `node --test "/path/to/nextjs-to-electron/tests/check-project.test.mjs"`. It uses temporary targets to exercise both passing and broken files.
 
-Launch the real application to verify runtime isolation, navigation, locale and window state, duplicate launches and tray recovery. Use the ZIP and draft verification in [CI](#ci) to check release assets, digests and source identity.
+Follow [runtime verification](SKILL.md#verification--delivery) and [release checks](#ci) separately.
 
 ## Existing installations
 
 Keep the existing userData path, app identity and state keys. The [store](templates/electron/store.js) has a single writer in the main process. It defaults on missing state and blocks autosaves after read or parse errors. Repair a damaged file explicitly and reopen. A false result from set means the change was not persisted.
 
-Test a clean launch and one with prior app-state.json in an isolated profile. Move the window, switch languages and quit via the tray before relaunching. Check both the saved locale and window bounds. Test the packaged ZIP offline so a running development server cannot mask missing resources.
+Compare isolated clean and prior `app-state.json` profiles. Move the window, switch languages and quit via the tray before relaunching. Check both the saved locale and window bounds.
 
 ## Packaging
 
@@ -65,13 +65,11 @@ and note the ordering, because `!build/icon.png` under a plain `/build` rule doe
 
 ## CI
 
-The [single-app workflow](templates/electron.yml) uploads an unpacked artifact on manual dispatch, even when a tag is selected. Only a `v*` tag push sets the release version from the tag and publishes after verifying the draft ZIP and SHA256. Pin the source SHA. Retry interrupted uploads only on a draft. Once published, fix forward with a new tag.
+Keep the workflow on the default branch for dispatch and in every tagged commit. The [single-app workflow](templates/electron.yml) uploads an unpacked artifact on manual dispatch, even when a tag is selected. Only a `v*` tag push sets the release version from the tag and publishes after verifying the draft ZIP and SHA256. Pin the source SHA. Retry interrupted uploads only on a draft. Once published, fix forward with a new tag.
 
 ### Building code maintained on a side branch
 
-Tag the exact commit containing the Electron code and workflow. Keep the workflow in that
-commit, and let checkout use the triggering tag for releases. For a manual run, select that
-same tag in GitHub's workflow UI. Record the resolved commit SHA in the run summary.
+Tag the exact Electron source commit. Select the same tag for manual rebuilds and record the resolved SHA in the run summary.
 
 ### Variant: two desktop apps in one repo, released by one tag
 
@@ -116,4 +114,3 @@ single-app verifier intentionally rejects another application's unrecorded asset
 The coordinator must compare the tag's current SHA to the tagged source-map commit,
 and each build's SHA to its own entry in that map, rather than comparing both to one SHA.
 For manual rebuilds, select the release tag so the source map also comes from that tag.
-Keep a workflow copy in every commit that may itself receive a triggering tag.

@@ -5,7 +5,7 @@ description: >-
   or set up its shared viewer, on explicit request. 发布 Markdown 公开链接、初始化或更新查看器。
 
 metadata:
-  version: "1.3.23"
+  version: "1.3.24"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/md-web
     emoji: "🌐"
@@ -48,7 +48,7 @@ This uploads only Markdown to a new randomized key under `md-web/`. It leaves re
 node "{SKILL_DIR}/upload.js" --setup --confirm-shared-writes
 ```
 
-Omit `expire_days` to preserve policy. Positive days set expiry for `md-web/` only. Zero removes that rule. Changes need lifecycle permissions. For `SETUP_CONFLICT` or lifecycle warnings, follow [upgrade and recovery](README.md#viewer-upgrades-and-recovery). Verify the remote viewer and any requested policy before retrying a pending authorized document. Report the viewer address and warnings.
+Check [expiry settings and permissions](README.md#auto-expiry-expire_days) before setup. For `SETUP_CONFLICT` or lifecycle warnings, follow [upgrade and recovery](README.md#viewer-upgrades-and-recovery). Verify the remote viewer and any requested policy before retrying a pending authorized document. Report the viewer address and warnings.
 
 ## Configuration
 

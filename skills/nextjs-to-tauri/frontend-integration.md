@@ -26,7 +26,7 @@ The example uses a global link delegate. Retain an existing link component when 
 
 ## `desktop/updater.ts` — check + download (defer install)
 
-By default the hook checks `plugins.updater.endpoints` after 3 seconds and every 24 hours. **It downloads before asking to install**, except for a skipped version. To disable requests, remove the hook and updater configuration.
+By default the hook checks `plugins.updater.endpoints` after 3 seconds and every 24 hours. **It downloads before asking to install**, except for a skipped version. To omit updates, follow the [no-updater checklist](tauri-files.md#optional-updater-keep-the-layers-consistent).
 
 [templates/desktop/updater.ts](templates/desktop/updater.ts)
 
@@ -40,36 +40,13 @@ By default the hook checks `plugins.updater.endpoints` after 3 seconds and every
 
 ## next-intl i18n — switching, and (optionally) remembering the language
 
-**Switch locales with plain soft navigation (`router.push`).** It's client-side RSC
-routing that never touches the webview's asset protocol, so it just works in Tauri —
-exactly as on the web. **Do NOT hard-navigate** (`window.location`) for a switch: a hard
-reload remounts the `[locale]` layout subtree, which resets `useRef` guards and re-fires
-any startup redirect — the bounce that makes switching look broken (gotcha #11).
+Use `router.push` for locale switches. Hard navigation reloads the WebView and can repeat startup redirects. Match `DEFAULT_LOCALE` to the window entry URL. Without cross-launch memory, the router alone suffices.
 
-Preserve the application’s language policy. Set the default in the window entry URL and keep `DEFAULT_LOCALE` aligned. Without a saved choice, preserve the current route, including localized deep links. Wait for a pathname before switching. Test query strings, hashes, removed locales and layout remounts. If the product uses system-language detection, validate the result against supported locales and fall back safely; keep an existing saved choice ahead of detection.
+For optional language memory:
 
-Remembering the language across launches is **optional**. If you add it, two rules keep
-the launch-time redirect from fighting the switcher:
-
-1. The "redirect once per session" guard must be a **MODULE-LEVEL variable, not a
-   `useRef`** — a locale switch remounts the hook's host, resetting a ref and re-running
-   the redirect every switch.
-2. Persist the preference in the **switcher** (explicit user action), NOT in a navigation
-   effect — an effect races the startup redirect and can save the entry locale over the
-   saved one.
-
-`desktop/useLanguagePreference.ts` (self-contained; Tauri-only so the web build is untouched):
-
-[templates/desktop/useLanguagePreference.ts](templates/desktop/useLanguagePreference.ts)
-
-**Language switcher** — plain soft nav, and save the choice here (not in an effect):
-
-[templates/language-switcher.fragment.ts](templates/language-switcher.fragment.ts)
-
-> Cross-launch language memory is optional. Applications without it can use
-> the router directly for locale switching.
-
----
+1. In the [Tauri-only hook](templates/desktop/useLanguagePreference.ts), wait for a supported locale in the pathname. Keep the once-per-session guard at module scope because `[locale]` remounts reset refs. Use `router.replace` only for a different, supported saved choice. Otherwise preserve the current route, including deep links.
+2. Save explicit choices in the [switcher](templates/language-switcher.fragment.ts). A navigation effect can overwrite the saved language during startup. Offer only supported system locales and honor the saved choice first.
+3. Test query strings, hashes, removed locales and layout remounts. Confirm the web build is unaffected.
 
 ## Mount point — one client component inside your providers
 

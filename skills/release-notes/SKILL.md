@@ -4,7 +4,7 @@ description: >-
   Draft or review GitHub Release notes from tags, diffs, PRs or an existing draft.
   起草或审阅面向使用者的 GitHub 发布说明、版本更新说明。
 metadata:
-  version: "1.5.14"
+  version: "1.5.15"
   author: rockbenben
   dated: "2026-12-03"
   openclaw:
@@ -25,7 +25,7 @@ metadata:
 
 ## 核对本地草稿
 
-在目标项目按草稿形式选择多文件或单篇多语检查，单语稿跳过语言对照。有本地 tag 再做发布检查。将 `{SKILL_DIR}` 换为技能安装目录。
+在项目根运行，`{SKILL_DIR}` 换为安装目录。使用非空 UTF-8 草稿。按需要选命令，单语稿跳过语言对照。
 
 ```bash
 node "{SKILL_DIR}/check-locales.mjs" original.md translation.md
@@ -33,10 +33,8 @@ node "{SKILL_DIR}/check-locales.mjs" --sections release.md
 node "{SKILL_DIR}/check-release.mjs" --base v1.4.0 --target v1.5.0 --assets dist release.md
 ```
 
-多文件检查对照三段版本号和 @账号集合。单篇检查对照同一个父标题下的同级语言章节，例如 `## English` 和 `## 中文`。跳过围栏代码后，每个可比章节须有正文。
-
-`check-release.mjs` 验证 tag、基线祖先关系和草稿中的目标版本号。检查输出包含该区间提交和变化文件。首次发布省略 `--base`，命令读取目标 tag 的历史和文件树。提供 `--assets` 时读取目录中的顶层常规文件，报告文件名、字节数和 SHA-256。草稿和源码目录都可用相对路径。
-
-脚本只核对本地数据。上述选版、用户影响和各语言的语义一致性仍需人工判断。逐项对照产物清单核实平台、包名、签名、下载链接与校验步骤。
+- 多文件按全文比较三段版本号（含预发布和构建后缀）与 @账号集合。单篇多语用 `--sections`，必须识别同一父标题下至少两个同级语言标题（如 `## English` 和 `## 中文`），排除围栏代码后各节须有正文。
+- 有本地 tag 时用 `check-release.mjs`。传入多份草稿已含文件对照，也会核对已识别的语言组，但不保证识别出分组。只有从 tag 解析出版本时才检查各稿是否包含它。
+- `--base` 须为目标的不同祖先提交，输出区间提交与变更路径。首次发布省略它，读取目标历史和文件树。`--assets` 列出顶层常规文件的名称、字节数和 SHA-256。人工核实用户影响、译文含义、包名、签名与下载链接。
 
 用 `node --test "{SKILL_DIR}/tests/release-notes.test.mjs"` 运行随包回归。

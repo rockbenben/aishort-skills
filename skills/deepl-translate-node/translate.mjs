@@ -1,24 +1,5 @@
 #!/usr/bin/env node
-/**
- * Translate text via the DeepL API (Free tier by default, Pro via DEEPL_API_HOST). Cross-platform (Node 18+).
- *
- * Reads the auth key from the DEEPL_API_KEY environment variable (never hardcode).
- * Prints ONLY the translated text on stdout; on failure prints a line starting with
- * "ERROR:" to stderr and exits non-zero. Newlines / paragraphs are preserved.
- * Always terminates: the request is capped at 60s, so an endpoint that connects and
- * then never answers fails loudly instead of hanging the caller forever.
- *
- * Usage:
- *   node translate.mjs --target ZH --text "Hello world"
- *   node translate.mjs --target EN-US --source JA --text "持分会社"
- *   node translate.mjs --target ZH --glossary "API=接口;token=令牌" --text "..."
- *
- * Flags: --text/-t (required) · --target (required) · --source (optional,
- *        auto-detect if omitted) · --glossary "a=b;c=d" (optional; a literal,
- *        case-sensitive replace of each pair over the returned text).
- * For DeepL Pro, set DEEPL_API_HOST=api.deepl.com (default is api-free.deepl.com).
- */
-
+// See SKILL.md for credentials, CLI examples and offline translation checks.
 const host = (process.env.DEEPL_API_HOST || "api-free.deepl.com").toLowerCase();
 
 function fail(msg) {

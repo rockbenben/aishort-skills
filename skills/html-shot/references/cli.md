@@ -63,13 +63,7 @@ and gradients since an average score can hide local changes.
 
 Infer PNG/JPEG/WebP from output extension, or select explicitly with `--format`. Be deliberate
 if extension and encoded format differ. PNG/WebP can retain alpha; JPEG is flattened on white.
-Try palette only for flat artwork and inspect small type/gradients after conversion. For photos,
-start with WebP quality 82 or JPEG quality 90 instead of reduced-colour PNG.
-
-Use `inspect.mjs`: it reports dimensions, format, alpha-channel presence, and pixel opacity.
-A rounded badge should have non-opaque pixels; an apple-touch icon must be fully opaque.
-
-See [artifact checks](inspect.md) for image and icon validation.
+For photos, start with WebP quality 82 or JPEG quality 90. Use [artifact checks](inspect.md) to verify format, size and pixel opacity.
 
 ## Readiness and failures
 
@@ -87,14 +81,9 @@ the CLI reports the diagnostic image path. It uses the requested path when it is
 and the filesystem supports atomic creation by hard link. Otherwise it writes a unique
 `*.incomplete-*.png` sibling (or the corresponding JPEG or WebP extension). For an explicitly requested partial image, `--allow-missing` writes the incomplete
 capture at the requested path and exits 0.
-The browser's own missing `/favicon.ico` tab-icon request is ignored. Network-idle warnings
-do not alone make the run fail.
+Network-idle warnings alone do not fail a run. Request diagnostics skip `/favicon.ico`, including real assets at that path. A broken `<img>` still fails decoding, but a missing CSS background can go unnoticed. Verify such backgrounds separately and avoid interception that hides the icon.
 
-Playwright can omit network events for `/favicon.ico`. A broken `<img>` still fails the decoded-image check. A missing CSS-only favicon background can go undetected. Avoid interception that hides real favicon images.
-
-A temporary image is encoded beside the target and published only after successful encoding.
-Expected failures close Chromium and the local server. Do not expect guaranteed cleanup after
-SIGKILL, a machine crash, or an OS/filesystem failure.
+Encoding finishes in a sibling temporary file before publication. Normal failures close Chromium and the local server. A forced kill, crash or filesystem failure can prevent cleanup.
 
 ## Examples
 

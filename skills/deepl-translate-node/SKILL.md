@@ -5,7 +5,7 @@ description: >-
   a mistranslation has material consequences. 指定使用 DeepL 翻译，或核对高风险歧义译法。
 
 metadata:
-  version: "1.1.23"
+  version: "1.1.24"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/deepl-translate-node
     emoji: "🔤"
@@ -44,14 +44,14 @@ node "{SKILL_DIR}/translate.mjs" --source JA --target EN-US --text "持分会社
 
 - Pass the text itself with `--text` or `-t`. To translate a literal flag, use an attached value such as `--text=-t` or `--text=--help`. Whitespace-only input is rejected before sending. Other text goes to DeepL with its original spacing.
 - Set `--target` / `--target-lang` to the requested language. Omit `--source` / `--source-lang` for auto-detection.
-- **Output & timeout:** Stdout outputs only the translation with paragraphs preserved; failures print `ERROR:` to stderr and exit non-zero. Requests time out at 60s (respect shorter task deadlines).
+- **Output & timeout:** Stdout contains only translated text with a final newline. Failures write `ERROR:` to stderr and exit nonzero. Requests time out at 60s (respect shorter task deadlines).
 - **Optional `--glossary 'term=translation;term=translation'`:** Performs literal, case-sensitive substring replacement on **DeepL's output** (not DeepL's Glossary API). Example: `API=接口` also rewrites `APIs`. Avoid `;` inside terms; pairs without `=` are skipped with a stderr warning.
 
 ## Check the translation
 
-From the target project, run `node "{SKILL_DIR}/check-translation.mjs" source.txt translation.txt` on the actual UTF-8 files. The offline check compares line and blank-line positions and the literal placeholder and numeric tokens on each line, including repeated tokens. It accepts CRLF and LF and treats one final newline as a file terminator.
+From the target project, run `node "{SKILL_DIR}/check-translation.mjs" source.txt translation.txt` on the actual UTF-8 files. The offline check normalizes CRLF/CR to LF and ignores one final newline. It checks line count, blank lines and per-line counts of literal numbers and placeholders, regardless of order.
 
-Read the source and translation together to check meaning, negation, terminology, units, intentional number-format changes, and placeholders outside the supported forms (`{name}`, `{{name}}`, `${name}`, `%s`, and uppercase angle or percent tokens). Resolve disagreements against the source and domain terminology, and flag residual ambiguity.
+Review meaning, negation, units, terminology, intentional number formatting and token placement manually. Recognized placeholders include `{name}`, `{{name}}`, `${name}`, `%s`, `%1$d`, `<ID>` and `%ID%`. Check custom forms yourself. Resolve disagreements against the source and domain terminology, and flag residual ambiguity.
 
 Run the package regressions without an API key using `node --test "{SKILL_DIR}/tests/translation.test.mjs"`.
 

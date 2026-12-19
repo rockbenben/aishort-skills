@@ -41,31 +41,10 @@ it needs; use whichever path your agent documents.
 
 ## What this touches
 
-The complete list of what this skill does. Nothing outside it happens.
-
-- **Publishing one document** writes **exactly one object** — `md-web/<timestamp>-<slug>-<suffix>.md`
-  — under the `md-web/` prefix of your bucket. It writes nothing else and deletes nothing.
-- **Provisioning the viewer** (`--setup --confirm-shared-writes`) is a **separate command**, never a side effect of
-  publishing. It uploads `assets/<bundle-hash>/`, updates root `README.md`, then
-  conditionally replaces root `index.html`. These are shared viewer files; old
-  assets remain available to cached pages and existing document URLs stay unchanged.
-- **`expire_days`** is the only bucket administration, and it is **off unless you set it**.
-  With it set, the setup step **reads** your bucket's lifecycle configuration and writes
-  back **one rule of its own**, scoped to the `md-web/` prefix; `0` removes that rule
-  again. Every other rule and every bucket-wide setting is preserved, and the uploads
-  under that prefix are **auto-deleted after N days**.
-- **Local files:** it reads `~/.md-web/config.json` (your credentials and bucket settings)
-  and writes `~/.md-web/.deployed` (a deploy fingerprint hint). Before publishing,
-  it also reads remote `index.html` through your configured S3 endpoint.
-- **Nothing else.** No other bucket, no other key prefix, no other skill's files, no
-  startup entry, no scheduled job, no background service, no third-party service, no
-  telemetry.
-
-Scope in one line: it runs `node` locally, reads `~/.md-web/config.json` (or
-`MD_WEB_ACCESS_KEY` / `MD_WEB_SECRET_KEY`), makes HTTPS requests **only** to the S3
-endpoint you configured, writes the uploaded `.md` plus the viewer assets, may write one
-lifecycle rule scoped to the `md-web/` prefix, creates and deletes at most one temporary
-file, touches no other skill, and installs nothing.
+- Publishing checks the remote `index.html` and writes one new `md-web/<timestamp>-<slug>-<suffix>.md` object. It never provisions the viewer or changes retention.
+- `--setup --confirm-shared-writes` updates shared viewer files in [deployment order](#viewer-upgrades-and-recovery) and applies [configured expiry](#auto-expiry-expire_days). Existing document URLs stay unchanged.
+- The local Node CLI reads `~/.md-web/config.json` and optional credential environment variables. It can migrate legacy credentials and cache a deployment hint in `~/.md-web/.deployed`. Keep temporary publication copies private and remove them after use.
+- Uploads use HTTPS to the configured S3 endpoint only. No installation, startup entry, scheduled job, background service, telemetry or changes to other skills.
 
 A request for a public share link authorizes uploading that document. Each publish run
 generates a new key, so check an uncertain write before retrying. The AI explains
@@ -111,7 +90,7 @@ Enter credentials directly in your local file or environment. Keep secrets out o
 | bucket      | Yes      | Bucket name                                                               | `md-web`                              |
 | public_url  | Yes      | Public access URL (custom domain recommended)                             | `https://pub-XXXX.r2.dev`             |
 | region      | No       | S3 region (`auto` for R2, actual region for AWS S3, e.g., `us-east-1`)   | `auto`                                |
-| expire_days | No       | [Expiry at setup](#auto-expiry-expire_days) — positive days set the rule, zero removes it, omission preserves policy | `30` |
+| expire_days | No       | [Document expiry at setup](#auto-expiry-expire_days) | `30` |
 
 > **Tip**: R2.dev URLs have rate limits. For production use, bind a custom domain to your bucket and use that as `public_url`.
 
@@ -151,18 +130,9 @@ The command reads local files. Verify Windows ACLs, live bucket access, actual e
 
 ## Auto-expiry (`expire_days`)
 
-Left unset, this skill never sends a bucket-level request — an **Object Read & Write**
-token is all you need, and your bucket's lifecycle configuration is untouched.
+Document uploads never change retention. For viewer setup on R2, **Object Read & Write** suffices when `expire_days` is omitted. Setting it requires **Admin Read & Write** to manage the `md-web/` rule. Positive days expire documents, `0` removes only this rule, and omission preserves the current policy. Other rules can still expire documents.
 
-Set a number of days and the skill maintains exactly one rule, scoped to the `md-web/`
-key prefix; set `0` and it removes that rule again. Either way the viewer files at the
-bucket root and any unrelated object are never touched, and **rules you set yourself are
-preserved**: the script reads the bucket's lifecycle configuration, drops only its own
-rule, and writes the rest back unchanged.
-
-Managing it needs an **Admin Read & Write** token. With a narrower token the setup
-step still succeeds and a warning goes by in the output — set the rule in the dashboard
-instead. Re-run the one-time setup step after changing it.
+After changing the setting, rerun authorized setup. If access is denied, verify the actual policy in the dashboard before making manual changes.
 
 Lifecycle changes must be serialized with other administrators: S3 replaces the whole
 configuration and offers no atomic per-rule update. Setup checks for concurrent edits
@@ -185,7 +155,7 @@ Local credentials and deployment state live in `~/.md-web/`. The viewer shares i
 
 ## Viewer upgrades and recovery
 
-- **SETUP_REQUIRED** means the document was not uploaded. The local deployment hint and remote index must match the installed viewer. Moving from flat assets requires an authorized setup. It uploads versioned assets and replaces the shared README before switching index.html. Keep old assets for cached links.
+- **SETUP_REQUIRED** means the document was not uploaded. The local deployment hint and remote index must match the installed viewer. Moving from flat assets requires an authorized setup. It uploads versioned assets to `assets/<bundle-hash>/` and replaces the shared README before switching index.html. Keep old assets for cached links.
 - **SETUP_CONFLICT** means the entry changed or conditional updates failed. Inspect the active viewer and provider support for ETag, If-Match and If-None-Match. Check both an existing link and a new one after recovery. Avoid unconditional overwrites.
 - **Lifecycle warning** can occur after the viewer is live. Coordinate changes with other administrators because a lifecycle update replaces the whole policy. Read it back before retrying. Omitting expire_days leaves it untouched.
 

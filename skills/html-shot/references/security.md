@@ -35,18 +35,9 @@ Control browser build, fonts, locale/language, source assets and output settings
 pixels matter. Bundled Chromium plus an npm lockfile pins the engine/dependencies, not the
 OS font rasteriser or all external content. Installed Chrome can update independently.
 
-Set the HTML `lang` attribute when you know the content's language. It is optional, and
-any BCP-47 tag is accepted (`zh-CN`, `zh-TW`, `ja`, `ko`, `en`); omit it and the renderer
-uses the host default. The skill does not impose a language. A system font stack depends
-on fonts installed on the host; Chinese,
-Japanese and Korean glyph variants can differ. If licensing permits, package required fonts in
-an asset-only directory. `document.fonts.ready` settles font loading but does not prove that
-the chosen face loaded or that every glyph exists; inspect CJK, emoji and mixed-script output.
+Set `lang` for [language-specific glyphs](templates.md#social-card-templates). Where licensing permits, package fonts in an asset-only directory. `document.fonts.ready` can settle after a failed load. Inspect the rendered face, CJK variants, emoji and mixed scripts.
 
-Animations are settled; random JavaScript, timers, canvas, video and live remote data are not
-frozen. Provide deterministic source data and an explicit visible readiness marker. Full-page
-capture does not guarantee that lazy resources below the viewport have loaded. Make those
-resources eager in a controlled capture source, or capture sections with verified readiness.
+Use deterministic inputs and follow the [capture sequence](cli.md#readiness-and-failures) for dynamic pages.
 
 ## Limits and errors
 
@@ -56,12 +47,7 @@ encoding time, total icon fan-out or disk use. The renderer deadline bounds brow
 sharp encoding and dependency installation remain outside that browser deadline.
 Use external job/resource limits for unattended services.
 
-Normal failures use nonzero status, close the browser/server and avoid partially encoded
-single-image targets. Failed subresources can produce an image for diagnosis. The exception
-is explicit `--allow-missing`; do not use it in release CI unless intentional. Only the
-browser's own /favicon.ico tab-icon request is exempt; an `<img>` pointing at a missing
-favicon.ico fails. Icon generation stages outputs and attempts rollback; it cannot promise
-atomic recovery across a crash or concurrent writers.
+A nonzero exit can leave a [diagnostic capture](cli.md#readiness-and-failures). Keep partial captures out of release CI unless explicitly requested. For icon sets, follow the [rollback procedure](icons.md#output-transaction).
 
 ## Environment-specific execution
 

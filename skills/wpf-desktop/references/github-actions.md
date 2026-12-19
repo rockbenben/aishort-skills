@@ -12,7 +12,7 @@
 
 ## 共用打包入口
 
-将[打包脚本](../templates/package-release.ps1.txt)和[烟测脚本](../templates/test-release-smoke.ps1.txt)一起复制到 `tools/`，去掉 `.txt` 后缀。已有打包脚本的项目升级时也同步这两个文件。构建产物、安装版和解包后的 ZIP 都通过 `test-release-smoke.ps1` 启动，要求 PowerShell 7.4+。构建 profile 和安装器后运行，例如：
+将[打包脚本](../templates/package-release.ps1.txt)和[烟测脚本](../templates/test-release-smoke.ps1.txt)一起复制到 `tools/`，去掉 `.txt` 后缀。已有打包脚本的项目升级时也同步这两个文件。使用 PowerShell 7.4+。打包脚本核对四个 ZIP 的文件，只启动解包后的 x64 应用。ARM64 和安装版按[产物验证](#产物验证)另跑。构建 profile 和安装器后运行，例如：
 
 ```powershell
 ./tools/package-release.ps1 -AppName Xxx -Tag v1.2.3 -PublishRoot src/Xxx.App/bin/Release -Installer artifacts/Xxx-v1.2.3-setup.exe -OutputDirectory artifacts/release -NativeLibraries e_sqlite3.dll
@@ -71,11 +71,11 @@ GitHub 托管 ARM64 Windows 上即使能找到任务栏窗口，也可能拒绝�
 
 ### 卸载时清理自启
 
-按用户安装且已有按安装路径清理的应用入口时，复制 [per-user-uninstall.isi](../templates/per-user-uninstall.isi) 到安装脚本目录，在 `[Code]` 中定义 `#define CleanupExe "MyApp.exe"`、`#define CleanupArgs "--prepare-uninstall"` 并 `#include "per-user-uninstall.isi"`。该参数应指向项目已有的清理命令。模板在确认后调用它，失败时保留安装以便重试，主程序缺失时提示可能残留的集成项并继续卸载。全用户安装沿用卸载器内置的受保护清理实现。兼容两种安装范围时，在 include 前定义 `DispatchCleanupByScope`。从 `CurUninstallStepChanged` 按 `IsAdminInstallMode` 分派，当前用户安装调用 `CleanPerUserIntegration(Step)`，全用户安装调用内置清理。
-
+- **按用户安装**：仅原账户非提权卸载可调用应用清理入口。把 [per-user-uninstall.isi](../templates/per-user-uninstall.isi) 放到安装脚本目录，在 `[Code]` 中定义 `#define CleanupExe "MyApp.exe"` 和 `#define CleanupArgs "--prepare-uninstall"`，再 `#include "per-user-uninstall.isi"`。参数须对应已有的按路径清理命令。程序存在时，提权运行、启动失败或非零返回均会中止卸载，保留安装供重试。
+- **全用户安装**：仅用卸载器内置或受保护的清理组件。兼容两种范围时在 include 前定义 `DispatchCleanupByScope`，从 `CurUninstallStepChanged` 按 `IsAdminInstallMode` 分派，仅当前用户安装调用 `CleanPerUserIntegration(Step)`。
 - 用户确认卸载后、安装文件移除前，再清理本次安装的自启项。Inno Setup 的 `InitializeUninstall` 先于内置确认框执行。需要在文件移除前清理时，可用 `CurUninstallStepChanged(usUninstall)`。 [Inno Setup 卸载流程源码](https://github.com/jrsoftware/issrc/blob/is-6_7_3/Projects/Src/Setup.Uninstall.pas#L678-L725)
 - 明确清理涉及哪些账户，并按 SID、应用归属和目标路径核对 Run 项、启动快捷方式和计划任务。全用户卸载可能使用另一账户的管理员凭据，`Exec` 继承卸载器的身份，`ExecAsOriginalUser` 在卸载时不可用。若只检查已加载的用户配置，应告知注销账户中可能留下的条目。 [Inno Setup Exec](https://jrsoftware.org/inno-setup/documentation/topic_isxfunc_exec.htm) · [ExecAsOriginalUser](https://jrsoftware.org/inno-setup/documentation/topic_isxfunc_execasoriginaluser.htm)
-- 由卸载器或受保护的组件执行清理。提权卸载避免运行可由普通用户替换的安装目录代码。主程序缺失时仍应允许移除受管文件和卸载登记。清理未完成时记录具体失败。交互卸载给出提示，静默卸载保留可查日志。
+- 提权卸载不得运行普通用户可替换的安装目录代码。主程序缺失时仍应允许移除受管文件和卸载登记。清理未完成时记录具体失败。交互卸载给出提示，静默卸载保留可查日志。
 - 用隔离安装验证确认框选「否」后启动项仍在，主程序缺失时仍能卸载，指向另一副本的启动项和用户数据保留。使用含空格及非 ASCII 字符的路径。跨账户 UAC 用标准用户发起、另一管理员账户授权的双账户环境单独验收。
 
 ### 修了卸载规则，旧版升级后仍会删除用户文件

@@ -56,7 +56,7 @@
 | macOS | arm64、x64（Tauri 分架构；Electron 同一 job 双架构） | dmg；更新载体 Tauri `.app.tar.gz` / Electron zip | — |
 | Linux | x64、arm64 | AppImage（自动更新载体）+ deb + rpm | Flathub/Snap 按需另议 |
 
-- 默认覆盖全部 6 个目标。runner 不可用（如私有仓库没有 arm runner）时用交叉编译或在 policy 中声明偏离，不静默缩减。
+- 默认覆盖全部 6 个目标。runner 不可用（如私有仓库没有 arm runner）时，仅在依赖支持且能验证目标产物时交叉编译。含原生模块的 Electron 项目按[多平台打包](electron.md#多平台打包house-style)重建。无法覆盖的目标在 policy 中声明偏离。
 - Linux 构建用 ubuntu-22.04（较旧 glibc，兼容面更广）；只有依赖要求时才升级。
 - 安装包是正式产物；portable 只是便利。updater 指向的必须是可被替换的安装产物。
 - **安装包界面语言。** 安装和卸载向导默认使用英文。用户或项目明确指定其他语言时，两个向导和自定义文案均遵循该约定。保留单一语言并关闭语言选择器。Tauri 在 `bundle.windows.nsis.languages` 指定打包器语言名（默认 `["English"]`、`displayLanguageSelector` 默认 `false`，英文可省略），electron-builder 显式设置 `nsis.installerLanguages`（默认 `["en_US"]`）和 `displayLanguageSelector: false`，Inno Setup 配置见 `wpf-desktop`。明确指定其他语言时，在应用根目录的 `.desktop-policy.json` 声明 `installerLanguage`（`tauri`、`electron`、`innoMessagesFile` 对应各自目标语言，如 `{"electron": "zh_CN"}`），配置检查、工作流与审计均按该值核验。先确认安装器遇到已有安装时会显示向导还是直接升级。只需预览且启动可能触发升级或卸载时，在可还原的系统环境中打开实际产物，分别核对首次安装和已有安装的路径、自定义页面、按钮和提示。应用的临时数据目录无法隔离安装目录和注册表。系统和应用的界面语言可以独立切换。[Tauri 配置](https://v2.tauri.app/reference/config/#nsisconfig)、[electron-builder NSIS 配置](https://www.electron.build/docs/api/app-builder-lib.interface.nsisoptions/)
@@ -66,9 +66,7 @@
 
 - **Node**：当前 Active LTS（按 nodejs/Release 官方 schedule 判定，不写死 major）。
   - CI 钉具体 major 以便复现；`audit.mjs` 会在该线进入 maintenance/EOL、落后于最新 LTS 时报出来。**不要写 `node`/`latest`**：那会跟到非 LTS 的 Current 线。
-  - `engines.node` 与 CI 钉版是**两件事，不要混**：`engines` 表达「这段代码最低能在什么 Node 上跑」，CI 钉版表达「这次发版用什么版本构建」。`engines` 的下限应当**从工具链自己的 `engines` 约束里取**（如 ESLint 10 要求 `^20.19.0 || ^22.13.0 || >=24`、Vite 8 要求 `^20.19.0 || >=22.12.0`，取其交集并排除已 EOL 的线），而不是抄 CI 的 major——照抄会声明一个根本装不起来的下限（Vite 8 装不上 Node 18），也会让 Node 20 这类已 EOL 的线继续被声称支持。
-  - `.nvmrc` / `.node-version` 是**可选**的便利件，给本地开发指个版本用；它不是契约，也不必与 `engines` 一致。**少一处要同步的东西。**
-  - Node 只是构建工具，不是应用运行时（Electron 内置 Node，版本由 Electron major 决定）。
+  - `engines.node` 取各工具支持范围的交集，保留最低补丁要求并排除 EOL 版本。CI 的构建版本、可选的 `.nvmrc` / `.node-version` 和 Electron 内置的 Node 各有用途，不能直接作为工具链下限。
 - **npm**：默认包管理器。CI 用 `npm ci`（锁文件入库，按 `integrity` 校验），本地用 `npm i`。锁文件是唯一事实来源。
   - Yarn / pnpm / bun 项目不强迁：脚本照样能读它们的锁文件。存量 Yarn 1 项目 CI 必须 `--frozen-lockfile`；需要迁移包管理器时，独立验证安装、缓存和锁文件行为。
 - **Rust（Tauri）**：stable toolchain；Cargo.lock 入库；遵守目标 crate 的 MSRV。
@@ -80,7 +78,7 @@
 
 ## 版本与发布
 
-GitHub 发布默认由维护者打 tag，工作流在同一提交上先验证再打包，资产通过门禁后自动公开。按 [发布流程](bootstrap.md#发布入口) 适配渠道、手动发布、重跑与多应用发布。
+GitHub 发布默认由维护者打 tag，按[发布流程](bootstrap.md#发布入口)在同一提交上先验证再打包。
 
 ## 签名
 

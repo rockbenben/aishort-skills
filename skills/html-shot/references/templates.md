@@ -50,12 +50,7 @@ To use a custom font, set the body's `font-family` to that font's family name an
 Put the font file in the project's `public/fonts/` — the site-absolute `/fonts/...` path
 resolves there — or next to the HTML file and reference it relatively.
 
-The `lang` attribute is optional. Set it to the content's language when you know it; any
-BCP-47 tag is accepted (`zh-CN`, `zh-TW`, `ja`, `ko`, `en`). Leave it off and the renderer
-uses the host default. It is not just markup: when the font stack does not pin a CJK
-family, it decides which one the browser falls back to, and 骨 / 直 / 今 are drawn
-differently for zh-CN, zh-TW, ja and ko. Leaving it off makes the output depend on the
-locale of whatever machine renders the card.
+Use an optional BCP-47 `lang` tag matching the content (`zh-CN`, `zh-TW`, `ja`, `ko`, `en`). Otherwise host defaults can affect fallback glyphs such as 骨 / 直 / 今. See [font checks](security.md#readiness-and-determinism).
 
 ## Card layouts & thumbnail readability
 
@@ -134,8 +129,7 @@ node "$SKILL_DIR/inspect.mjs" icon.png
 `"opaque":false` means the file really has transparent pixels; `"hasAlpha":true` on its
 own only says the channel exists.
 
-One thing transparency does **not** survive: apple-touch-icon. iOS composites alpha onto
-black, so that one file must be flattened — `icons.mjs` does it for you, onto `--bg`.
+For Apple touch icons, [icons.mjs flattens the image onto `--bg`](icons.md#icon-parameters). Choose an opaque fill to avoid black backgrounds.
 
 The shape in the template is a generic rounded mark, not a guaranteed match for any OS
 icon mask. For Apple delivery, set `border-radius: 0` on a dedicated full-bleed copy so

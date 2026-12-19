@@ -4,7 +4,7 @@ description: >-
   Render trusted HTML, SVG or web pages to PNG/JPEG/WebP, or generate favicon,
   PWA and desktop icon sets from local artwork. HTML 转图片、网页截图、SVG 转 PNG、应用图标。
 metadata:
-  version: "1.3.1"
+  version: "1.3.2"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/html-shot
     emoji: "📸"
@@ -62,7 +62,7 @@ node "{SKILL_DIR}/icons.mjs" "mark.svg" "public" --only ico
 node "{SKILL_DIR}/inspect.mjs" "preview.png"
 ```
 
-Wait for a readiness marker with `--wait-for`. Reduce area or density on budget errors. Check the exit status even when the target exists. A failed render can leave a diagnostic image or a previous output. Use `--allow-missing` only when the user explicitly accepts a partial single image.
+For dynamic pages, set `--wait-for` to a visible readiness marker. Reduce area or density on budget errors. Check the exit status even when the target exists. A failed render can leave a diagnostic image or a previous output. Use `--allow-missing` only when the user explicitly accepts a partial single image.
 
 From the target project, run [image and icon assertions](references/inspect.md) on the generated files. Review contrast, clipping and glyphs at delivery size. Check icon art at 16/32px and GitHub cards at 360px wide. Report limits.
 

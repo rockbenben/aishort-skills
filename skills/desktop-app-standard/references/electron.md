@@ -65,10 +65,9 @@ electron-builder 的 NSIS 安装 GUID 默认从 appId 派生。变更 appId 时�
 
 ## 自动更新与分发
 
-不要混淆 Electron 内置 `autoUpdater` 与 `electron-updater`。先查现有 app 使用哪一种及其 provider，再应用对应规则。[electron-builder 自动更新](https://www.electron.build/docs/features/auto-update)
+按[打包和更新协议](#选择打包和更新协议)识别 updater 和 provider。以下仅适用于 [electron-builder + electron-updater](https://www.electron.build/docs/features/auto-update)。
 
-对于 electron-builder + electron-updater，当前官方文档列出：Windows NSIS；macOS DMG 分发且 Squirrel.Mac 更新需要 zip；Linux 有 AppImage、DEB、RPM、Pacman 等受支持 target。**不是仅 Windows 可用**。macOS 自动更新需要应用签名。目标与更新行为仍应按所用版本验证。[electron-builder 自动更新](https://www.electron.build/docs/features/auto-update)
-
+- 默认包型见[平台与产物](house-style.md#平台与产物)。macOS 自动更新依赖签名和 ZIP，单发 DMG 不够。Linux 另有 Pacman 等目标，按实际版本验证支持范围。
 - Windows 常见 `latest.yml`、macOS `latest-mac.yml`、Linux `latest-linux.yml`；beta 等使用对应 channel。provider 可能有其他布局，不能只 grep 一个文件名断定没有更新。
 - 上传 manifest 指向的全部真实产物和所需 blockmap；核验 `files[].url`/散列/大小、架构、版本和权限。不同架构不要互相覆盖同名清单。
 - 模板处理已公开版本时按 [版本与重跑](bootstrap.md#版本与重跑) 发新版本。项目明确允许手工替换已公开资产、仓库允许修改资产且用户已授权时，先校验并保留旧资产以供回退。暂存新安装包、blockmap、更新清单及覆盖全部附件的 `SHA256SUMS`，校验后一并切换正式文件名。回读下载和摘要，记录重建的源码 SHA。同版本通常不会触发更新，应告知已安装用户重新下载并覆盖安装。
@@ -81,7 +80,7 @@ electron-builder 的 NSIS 安装 GUID 默认从 appId 派生。变更 appId 时�
 ## 多平台打包（house style）
 
 - 每个 OS 一个 job，同一 job 内 `--x64 --arm64`；`--publish never`；唯一 publish job 上传。
-- Windows `nsis`（双架构合一安装包 + 单一 `latest.yml`）；macOS `dmg` + `zip`；Linux `AppImage` + `deb` + `rpm`。
+- Windows NSIS 双架构合一，生成单一 `latest.yml`。
 - electron-builder 的命令行 target 会覆盖配置中的 target 列表。目标统一放在配置中，命令行只选平台与架构；需要临时指定 target 时核对最终产物，避免漏掉 portable 等配置目标。
 - 原生模块：交叉架构需在对应 runner 上 rebuild（如 Linux arm64 用 `ubuntu-22.04-arm`），不能只在 x64 上交叉打包。
-- 签名见 [发布流程](bootstrap.md#发布入口)；electron-builder 大版本升级时按实际安装版本核对签名配置，不照搬预发布计划。
+- 平台签名见[签名](house-style.md#签名)；electron-builder 大版本升级时按实际安装版本核对签名配置，不照搬预发布计划。

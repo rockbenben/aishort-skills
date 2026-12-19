@@ -227,7 +227,7 @@ ARM64 沿用对应包型的属性，按下表替换 `RuntimeIdentifier` 和 `Pub
 3. **支持 winget 静默安装与企业部署**：
    脚本必须兼容 Inno Setup 标准开关 `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-`，供 winget、Chocolatey、Scoop 或企业批量脚本自动化推送。
 4. **卸载时干扫尾**：
-   仅清理安装器管理的文件、确认可丢弃的缓存和本应用注册的 Shell 关联。用户文件与配置按产品约定保留；旧版升级再卸载也需验证，见 [卸载日志](github-actions.md#修了卸载规则旧版升级后仍会删除用户文件)。
+   仅清理安装器管理的文件、确认可丢弃的缓存和本应用注册的 Shell 关联。用户文件与配置按产品约定保留。按[升级与卸载验收](github-actions.md#升级与卸载验收)核对自启归属和旧日志。
 5. **安装包图标绑定与旧指令规避**：
    `UninstallIconFile` 自 Inno Setup 5.0.0 起已废弃。安装器用 `SetupIconFile=app.ico`，系统卸载列表用 `UninstallDisplayIcon={app}\Xxx.exe`，快捷方式在 `[Icons]` 中指定图标；这三种用途分别配置。[旧指令](https://jrsoftware.org/ishelp/topic_setup_uninstalliconfile.htm)、[卸载列表图标](https://jrsoftware.org/ishelp/topic_setup_uninstalldisplayicon.htm)
 6. **安装与卸载向导使用项目指定的语言，默认英文。** 将示例合并到现有 `.iss` 的对应节，其它语言同步替换唯一的 `Name`、`MessagesFile` 与 `.desktop-policy.json` 的 `installerLanguage.innoMessagesFile`，并在真实安装／卸载向导核对自定义界面与语言一致性（详见[安装包界面语言](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-standard/references/house-style.md#平台与产物)）：

@@ -4,7 +4,7 @@ description: >-
   Design, implement or review desktop UI for Electron, Tauri and WPF.
   适用于窗口布局、主题与控件、键盘交互、截图评审和实机界面验收。
 metadata:
-  version: "0.1.67"
+  version: "0.1.68"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-style
     files:
@@ -52,7 +52,7 @@ metadata:
 
 ## 在目标项目运行
 
-优先从[HTML、CSS 和运行中的页面](references/dom.md)或 [Windows 原生窗口](references/native-window.md)自动采集。仅业务内部状态和无法直接观测的操作需要另接宿主记录。
+按[规则清单](references/coverage.md)选择自动采集方式。业务内部状态和无法直接观测的操作另接宿主记录。
 
 使用 Node.js 22.6+，将 `{SKILL_DIR}` 替换为本技能的安装目录。按实测范围生成[交互与颜色记录](references/checks.md)。各命令独立运行，无需安装 npm 包。
 
@@ -62,4 +62,4 @@ node "{SKILL_DIR}/contrast.mjs" --file contrast.json
 node --test "{SKILL_DIR}/tests/*.test.mjs"
 ```
 
-前两条检查目标项目提供的数据。退出 0 表示所提供的记录通过，1 表示违反规则，2 表示输入无效或缺少必测类型。第三条只回归检查器本身。CI 中按[规则清单与人工判断](references/coverage.md)选择适用场景，例如给第一条追加 `--require command,activation`，防止应测类型缺失。
+前两条检查目标项目提供的数据。退出 0 表示所提供的记录通过，1 表示违反规则，2 表示输入无效或缺少必测类型。第三条只回归检查器本身。CI 可给第一条追加 `--require command,activation`，防止应测类型缺失。

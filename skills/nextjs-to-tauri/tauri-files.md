@@ -78,7 +78,7 @@ For the example updater, the checker looks for permission to check, download and
 
 The source checks recognize the build commands, Rust layout and JSON capabilities in this guide. Review dynamic configuration, platform-specific overlays and custom capability scopes directly. Run the installed regression with `node --test "/path/to/nextjs-to-tauri/tests/check-project.test.mjs"`. It exercises passing and broken target files with and without updates.
 
-Build and launch the app to verify runtime behavior, opener URL scopes, WebView2 deployment and locale state. Use [draft verification](release-workflow.md#before-publishing-a-draft) for release assets. For upgrade testing, see [verification and delivery](SKILL.md#verification--delivery).
+Check opener URL scopes and WebView2 deployment during [runtime verification](SKILL.md#verification--delivery). Check assets separately against the [draft](release-workflow.md#before-publishing-a-draft).
 
 ## Updater signing keys
 
@@ -112,7 +112,7 @@ Manual path: repo → Settings → Secrets and variables → Actions → New rep
 
 If updates are not part of the product, remove the updater/process JS dependencies, hooks and mount calls; matching Cargo dependencies and Rust plugin registrations; `updater:default` / `process:allow-restart` permissions; and `plugins.updater` / `bundle.createUpdaterArtifacts`. Keep any process API still used by other features.
 
-The supplied tag workflow expects signed updater artifacts and verifies `latest.json`. A no-updater build must also drop those signing inputs and feed-specific verification, while retaining tests, package/version checks and checksums for its actual assets. Manual build-only runs do not create a release. Do not remove a published updater endpoint from an existing application without considering installed clients.
+The supplied tag workflow expects signed updater artifacts and verifies `latest.json`. A no-updater build must also drop those signing inputs and feed-specific verification, while retaining tests, package/version checks and checksums for its actual assets. Do not remove a published updater endpoint from an existing application without considering installed clients.
 
 ## `.gitignore` (gotcha #3)
 

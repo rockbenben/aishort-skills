@@ -16,7 +16,7 @@ npm create "tauri-app@${scaffoldVersion:?先设置脚手架版本}"
 # 从目标大版本表和包源取三个实际稳定版本，分别赋给以下变量
 npm i -D "electron@${electronVersion:?}" "electron-builder@${builderVersion:?}"
 npm i "electron-updater@${updaterVersion:?}"
-node node_modules/electron/install.js # Electron ≥ 42 不再在 postinstall 下载运行时
+node node_modules/electron/install.js # 需要预装运行时时执行
 # 保留生成的 package-lock.json，CI 用 npm ci
 ```
 
@@ -37,7 +37,7 @@ Electron 新项目需要可执行入口：在 package.json 指定主进程文件
 
 禁用在线更新时，按[离线／手动更新的发布适配](#无在线更新的产品)同步修改模板；仅删除前端检查或插件会留下不匹配的 feed 门禁。
 
-- **Tauri**：`npm run tauri -- signer generate -w ~/.tauri/<app>.key`；公钥写入 `plugins.updater.pubkey`，endpoint 用 `https://github.com/<owner>/<repo>/releases/latest/download/latest.json`；`bundle.createUpdaterArtifacts: true`；私钥与密码存入 secrets `TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)`，离线备份——丢了旧用户就无法再更新。
+- **Tauri**：已有客户端沿用[原密钥与更新源](tauri.md#自动更新)。仅首次配置时执行 `npm run tauri -- signer generate -w ~/.tauri/<app>.key`；公钥写入 `plugins.updater.pubkey`，endpoint 用 `https://github.com/<owner>/<repo>/releases/latest/download/latest.json`；`bundle.createUpdaterArtifacts: true`；私钥与密码存入 secrets `TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)`，离线备份——丢了旧用户就无法再更新。
 - **Electron**：electron-builder 配置 `publish: { provider: github }`；Windows target `nsis`，macOS `dmg`+`zip`，Linux `AppImage`+`deb`+`rpm`；主进程 `autoUpdater.checkForUpdatesAndNotify()`（electron-updater）。
 
 ## 5. 配置版本来源
@@ -58,7 +58,7 @@ Tauri 新项目将 `tauri.conf.json` 的 `version` 设为 `"../package.json"`。
 | 两套发布模板 | [release-version.mjs](../scripts/release-version.mjs)、[release-state.mjs](../scripts/release-state.mjs) | `.github/scripts/`，保留文件名 |
 | 两套发布模板 | [version-targets.json](version-targets.json) | `.github/desktop-version-targets.json` |
 
-复制后执行 [模板适配](#适配已有应用的-workflow)，并核实 Action release、Node Active LTS 与 runner 要求。
+复制后执行 [模板适配](#适配已有应用的-workflow)，按[工具链](house-style.md#工具链)核实 Node 版本、Action release 与 runner 要求。
 
 ## 7. 验收首次发布
 
@@ -74,11 +74,9 @@ Tauri 新项目将 `tauri.conf.json` 的 `version` 设为 `"../package.json"`。
 6. 将 Electron 发布模板的检查指向实际生效的 builder 配置。从应用根目录运行会读取可选的 `.desktop-policy.json`，其他工作目录可用 `--policy <路径>` 指向同一文件。静态审计以该应用目录作为 `audit.mjs` 的项目参数。YAML 复用构建环境已安装的解析器。配置有继承或 hook 时，先导出实际生效的 builder JSON，再输入检查脚本。[安装包规范](house-style.md#平台与产物)
 7. 跑 `node "{SKILL_DIR}/scripts/audit.mjs" "<repo>" --ci-only`，在应用中检查 YAML、干净安装、构建、测试和工作流调用的脚本。发布说明和实际送达按 [发布验收](#发布验收) 核对。
 
-Tauri 模板共享 feed 的写入方式及并行改造条件见 [发布入口](#发布入口)。
-
 ## 发布入口
 
-沿用已承诺的渠道、包型、签名身份、镜像和审批约定。PR 只读构建测试，签名与写权限限可信发布 job。默认可信 tag 先建草稿，全平台验证后公开。手动验证只产出构件。Tauri 多平台写同一 feed 时串行，改并行须分开产出并由单一任务合并和验证。
+沿用已承诺的渠道、包型、签名身份、镜像和审批约定。PR 只读构建测试，签名与写权限限可信发布 job。默认可信 tag 先建草稿，全平台验证后自动公开。手动验证只产出构件。Tauri 多平台写同一 feed 时串行，改并行须分开产出并由单一任务合并和验证。
 
 ### 版本与重跑
 

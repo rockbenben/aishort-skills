@@ -16,16 +16,16 @@ Replace `<App Title>` and `<AppName>` in `tauri-build.yml` and `ci/prepare-porta
 
 ## Workflow responsibilities
 
-Keep the local reusable workflow at the same commit. Both draft preparation and building run [check-source.sh](ci/check-source.sh) against the checkout. Manual builds produce artifacts only. A tag prepares an unpublished draft and passes its ID, source SHA and version to each target. Serialize targets because latest.json is shared. Verify the full asset set, checksums and attestation before **manual publication**. Drafts cannot serve releases/latest. Never replace a public release.
+Keep the local reusable workflow at the same commit. Both draft preparation and building run [check-source.sh](ci/check-source.sh) against the checkout. Manual dispatch keeps the committed version and produces artifacts only, even on a tag. A tag push prepares an unpublished draft and passes its ID, source SHA and version to each target. Serialize targets because latest.json is shared. Verify the full asset set, checksums and attestation before **manual publication**. Drafts cannot serve releases/latest. Never replace a public release.
 
 ## Operations and safety checks
 
-Only the ephemeral Linux runner needs sudo for system packages. Pass TAURI_SIGNING_PRIVATE_KEY and, if needed, TAURI_SIGNING_PRIVATE_KEY_PASSWORD as secrets. Keep OS signing separate. Portable Windows builds require WebView2 and may need manual upgrades.
+Only the ephemeral Linux runner needs sudo for system packages. Configure [updater secrets](tauri-files.md#updater-signing-keys) separately from OS signing.
 
 Keep asset patterns, platform targets, verifier expectations and feed URLs aligned when changing distribution. Review writes to draft assets, including checksum replacement, before reruns. See [verification](release-assets/verify.js) and [feed validation](release-assets/feed.js).
 
 ## Before publishing a draft
 
-A tag run sets the package version before propagating it to tauri.conf.json. Manual builds retain the committed version. Keep `releaseAssetNamePattern` aligned with each platform and use the built appVersion for the portable EXE.
+On tag push, set the package version before propagating it to `tauri.conf.json`. Keep `releaseAssetNamePattern` aligned with each platform and use the built appVersion for the portable EXE.
 
-Recheck the tag SHA and each target’s evidence against the same run. A retry regenerates SHA256SUMS after checking the exact asset list, digests and merged latest.json. Investigate stale assets before retrying. Feed consistency alone cannot establish signature trust. Test the signed upgrade from an installed previous release and check its actual download channel after publication.
+Recheck the tag SHA and each target’s evidence against the same run. A retry regenerates SHA256SUMS after checking the exact asset list, digests and merged latest.json. Investigate stale assets before retrying. Feed consistency alone cannot establish signature trust. After publication, check the actual download channel and follow [upgrade validation](SKILL.md#verification--delivery).
