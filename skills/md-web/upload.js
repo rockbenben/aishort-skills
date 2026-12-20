@@ -109,6 +109,7 @@ function createPublishHelpers(skillDir, console = globalThis.console) {
       throw new Error("invalid UTF-8 input; convert a copy to UTF-8 before publishing");
     }
     if (text.includes("\0")) throw new Error("expected UTF-8 text without NUL bytes");
+    text = text.replace(/\r(?!\n)/g, "\n");
     var m = text.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/);
     if (m && m[1].split(/\r?\n/).some(function (line) { return YAML_KEY_LINE.test(line); })) {
       text = text.slice(m[0].length).replace(/^\s*\r?\n/, "");
@@ -123,7 +124,7 @@ function createPublishHelpers(skillDir, console = globalThis.console) {
     const lines = body.toString().split(/\r?\n/);
     const references = new Map();
     const images = [];
-    let fence, heading = false, previous = '';
+    let fence, definitionEnd = -1, heading = false, previous = '';
     function issue(line, message) {
       throw new Error(file + ':' + line + ' ' + message);
     }
@@ -145,14 +146,19 @@ function createPublishHelpers(skillDir, console = globalThis.console) {
           (previous && /^ {0,3}(?:=+|-+)\s*$/.test(raw))) heading = true;
       const blockStart = /^ {0,3}(?:>|(?:#{1,6}|[*+-]|\d{1,9}[.)])(?:\s|$))/.test(raw);
       const rule = /^ {0,3}([*_-])(?:[ \t]*\1){2,}[ \t]*$/.test(raw);
-      previous = !blockStart && !rule && !/^(?: {4}|\t)/.test(raw) && raw.trim();
-      const line = raw.replace(/(\x60+).*?\1/g, '').replace(/\\\\|\\!/g, '');
+      // Keep a literal separator so escapes cannot join unrelated markup.
+      const line = raw.replace(/(\x60+).*?\1/g, '\x60').replace(/\\[\\!]/g, '\\');
       if (/^\s*\$\$/.test(line)) issue(n, 'convert display math to text or an image');
       const definition = line.match(/^ {0,3}\[([^\]]+)\]:\s*(.*)$/);
-      if (definition && !references.has(label(definition[1]))) {
-        const destination = (definition[2] || lines[index + 1])?.match(/^\s*<?([^\s>]+)/);
-        if (destination) references.set(label(definition[1]), destination[1]);
+      if (definition) {
+        const end = definition[2] ? index : index + 1;
+        const value = definition[2] || lines[end]?.trim();
+        const destination = value?.match(/^<?([^\s>]+)/);
+        if (destination && !references.has(label(definition[1])))
+          references.set(label(definition[1]), destination[1]);
+        if (/^(?:<[^>]*>|\S+)(?:\s+(?:"[^"]*"|'[^']*'|\(.*\)))?\s*$/.test(value || '')) definitionEnd = end;
       }
+      previous = !blockStart && !rule && index > definitionEnd && !/^(?: {4}| {0,3}\t)/.test(raw) && raw.trim();
       for (const [, src] of line.matchAll(/!\[[^\]]*\]\(\s*<?([^\s)>]*)/g))
         images.push({n, src});
       for (const [, alt, ref] of line.matchAll(/!\[([^\]]*)\](?!\()(?:\[([^\]]*)\])?/g))

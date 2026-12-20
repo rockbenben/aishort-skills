@@ -5,7 +5,7 @@ description: >-
   with native packaging and optional updates. 将 Next.js 静态导出迁移到 Tauri 2。
 
 metadata:
-  version: "1.1.37"
+  version: "1.1.38"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/nextjs-to-tauri
     emoji: "🦀"

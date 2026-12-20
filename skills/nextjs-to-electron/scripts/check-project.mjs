@@ -76,12 +76,15 @@ function checkProject(options) {
     requireRule(JSON.parse(read(path.join(shell, 'package.json'))).type === 'commonjs',
       'electron/package.json: keep CommonJS scope for the shell inside an ESM project');
   }
-  const constants = source(path.join(shell, 'constants.js'));
-  const locale = constants.match(/\bDEFAULT_LOCALE\s*=\s*(['"])([\w-]*)\1/)?.[2];
-  const schemeName = constants.match(/\bSCHEME\s*=\s*(['"])([a-z][a-z\d+.-]*)\1/i)?.[2];
+  // Skip comments before looking for the array boundary, preserving quoted strings.
+  const constants = read(path.join(shell, 'constants.js')).replace(
+    /(['"`])(?:\\[\s\S]|(?!\1)[^\\])*\1|\/\/.*|\/\*[\s\S]*?\*\//g,
+    (token, quote) => quote ? token : ' ');
+  const locale = constants.match(/\bDEFAULT_LOCALE\s*=\s*(['"`])([\w-]*)\1/)?.[2];
+  const schemeName = constants.match(/\bSCHEME\s*=\s*(['"`])([a-z][a-z\d+.-]*)\1/i)?.[2];
   requireRule(locale !== undefined && schemeName, 'constants.js: declare literal SCHEME and DEFAULT_LOCALE values');
   const list = constants.match(/\bLOCALES\s*=\s*\[([^\]]*)\]/)?.[1];
-  const locales = [...(list ?? '').matchAll(/(['"])([\w-]+)\1/g)].map(match => match[2]);
+  const locales = [...(list ?? '').matchAll(/(['"`])([\w-]+)\1/g)].map(match => match[2]);
   if (locale) {
     requireRule(locales.includes(locale),
       'constants.js: include DEFAULT_LOCALE in LOCALES');

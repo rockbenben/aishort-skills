@@ -96,13 +96,30 @@ async function fixture() {
   }}};
   fs.writeFileSync(path.join(directory, 'latest.json'), JSON.stringify(feed));
   const evidence = await recordEvidence({...common, target, paths: names.map(name => path.join(directory, name)), assets, feed});
-  return {directory, names, assets, common, target, feed, evidence};
+  const draftAssets = [...assets, {name: 'latest.json', digest: 'sha256:' + await hashFile(path.join(directory, 'latest.json'))}];
+  return {directory, names, assets, draftAssets, common, target, feed, evidence};
 }
+
+for (const [scenario, change, error] of [
+  ['missing remote feed', assets => assets.pop(), /asset set differs/],
+  ['remote-only payload', assets => assets.push({name: 'old.exe', digest: assets[0].digest}), /asset set differs/],
+  ['stale remote feed', assets => { assets.at(-1).digest = assets[0].digest; }, /digest mismatch/],
+  ['wrong remote size', assets => { assets[1].size = 1; }, /size mismatch/],
+]) test('draft verification rejects ' + scenario, async () => {
+  const data = await fixture();
+  try {
+    const verify = () => verifyEvidence({...data.common, directory: data.directory, assets: data.draftAssets,
+      targets: [data.target], evidence: [data.evidence]});
+    await verify();
+    change(data.draftAssets);
+    await assert.rejects(verify(), error);
+  } finally { fs.rmSync(data.directory, {recursive: true, force: true}); }
+});
 
 test('build evidence rejects stale, missing or modified draft assets and wrong run identity', async () => {
   const data = await fixture();
   try {
-    const verify = evidence => verifyEvidence({...data.common, directory: data.directory, assets: data.assets,
+    const verify = evidence => verifyEvidence({...data.common, directory: data.directory, assets: data.draftAssets,
       targets: [data.target], evidence: evidence ?? [data.evidence]});
     await verify();
     const key = 'windows-x86_64';
@@ -111,7 +128,7 @@ test('build evidence rejects stale, missing or modified draft assets and wrong r
     await verify([reordered]);
     await assert.rejects(verify([{...reordered, platforms: {[key]: {signature: 'wrong', url}}}]), /entry changed/);
     const tag = 'v1.2.4';
-    await assert.rejects(verifyEvidence({...data.common, tag, directory: data.directory, assets: data.assets,
+    await assert.rejects(verifyEvidence({...data.common, tag, directory: data.directory, assets: data.draftAssets,
       targets: [data.target], evidence: [{...data.evidence, tag}]}), /Tag/);
     const digest = data.assets[0].digest;
     data.assets[0].digest = 'sha256:' + 'e'.repeat(64);
@@ -167,7 +184,8 @@ test('feed verification checks draft ownership, platform, artifact type, version
     assert.throws(() => verifyFeed(msiFeed, {...msiOptions, preferNsis: true}), /must use NSIS/);
     const changed = {...data.feed, platforms: {...data.feed.platforms, 'windows-x86_64-msi': entry}};
     fs.writeFileSync(path.join(data.directory, 'latest.json'), JSON.stringify(changed));
-    await assert.rejects(verifyEvidence({...data.common, directory: data.directory, assets: data.assets,
+    data.draftAssets.at(-1).digest = 'sha256:' + await hashFile(path.join(data.directory, 'latest.json'));
+    await assert.rejects(verifyEvidence({...data.common, directory: data.directory, assets: data.draftAssets,
       targets: [data.target], evidence: [data.evidence]}), /platform set/);
   } finally { fs.rmSync(data.directory, {recursive: true, force: true}); }
 });
@@ -179,7 +197,7 @@ test('record and verify CLI use local built bytes and preserve existing evidence
   try {
     fs.renameSync(data.directory, path.join(temporary, 'dist'));
     const dist = path.join(temporary, 'dist');
-    fs.writeFileSync(path.join(temporary, 'draft-assets.json'), JSON.stringify([data.assets]));
+    fs.writeFileSync(path.join(temporary, 'draft-assets.json'), JSON.stringify([data.draftAssets, [{name: 'SHA256SUMS'}]]));
     fs.writeFileSync(path.join(temporary, 'build-feed.json'), JSON.stringify(data.feed));
     const env = {...process.env, RUNNER_TEMP: temporary, APP_VERSION: data.common.version, TAG: data.common.tag,
       SOURCE_COMMIT: data.common.commit, REPO: data.common.repo, GITHUB_RUN_ID: data.common.runId,
@@ -229,11 +247,21 @@ test('Windows, macOS app directories and Linux evidence merge into one complete 
         paths.push([local.slice(0, -7), local + '.sig']);
       } else paths.push([local, local + '.sig']);
     }
+    platforms['windows-x86_64-nsis'] = platforms['windows-x86_64'];
     const feed = {version: common.version, platforms};
     fs.writeFileSync(path.join(directory, 'latest.json'), JSON.stringify(feed));
+    assets.push({name: 'latest.json', digest: 'sha256:' + await hashFile(path.join(directory, 'latest.json'))});
     const evidence = [];
     for (const [index, target] of targets.entries()) evidence.push(await recordEvidence({...common, target, assets, feed, paths: paths[index]}));
     await verifyEvidence({...common, targets, assets, evidence, directory});
+    const misplaced = structuredClone(evidence);
+    misplaced[1].platforms['windows-x86_64-nsis'] = misplaced[0].platforms['windows-x86_64-nsis'];
+    delete misplaced[0].platforms['windows-x86_64-nsis'];
+    await assert.rejects(verifyEvidence({...common, targets, assets, evidence: misplaced, directory}), /differs from build target/);
+    const swapped = evidence.map((item, i) => ({...item, files: evidence[(i + 1) % evidence.length].files}));
+    await assert.rejects(verifyEvidence({...common, targets, assets, evidence: swapped, directory}), /unbuilt asset/);
+    const signatures = evidence.map((item, i) => ({...item, files: [item.files[0], swapped[i].files[1]]}));
+    await assert.rejects(verifyEvidence({...common, targets, assets, evidence: signatures, directory}), /signature mismatch/);
     await assert.rejects(verifyEvidence({...common, targets, assets, evidence: evidence.slice(1), directory}), /Missing/);
   } finally { fs.rmSync(temporary, {recursive: true, force: true}); }
 });

@@ -89,6 +89,17 @@ test('Electron checks the external project, export, and unpacked resources', t =
   write('electron/constants.js', english.replace('["en"]', '["en","pt-BR"]'));
   fail(/missing launch page for app:\/\/local\/pt-BR/);
   assert.match(projectExportCheck().stderr, /pt-BR/);
+  for (const [list, expected] of [
+    ['["en", // "el" retired\n]', 0],
+    ['["en", // ]\n "nl",]', 1],
+    ['["en", `nl`]', 1],
+  ]) {
+    write('electron/constants.js', english.replace('["en"]', list));
+    for (const result of [projectExportCheck(), run()]) {
+      assert.equal(result.status, expected, list + result.stderr);
+      if (expected) assert.match(result.stderr, /missing launch page for app:\/\/local\/nl/);
+    }
+  }
   write('electron/constants.js', english);
   assert.equal(spawnSync(process.execPath, ['--test','electron/locale.test.js'], {cwd: project, env}).status, 0);
   pass();

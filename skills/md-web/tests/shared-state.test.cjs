@@ -241,12 +241,16 @@ test('publish checks the actual bytes before any bucket call and uploads only th
     ['No heading', /title/],
     ['1. Item\n---', /title/],
     ['***\n---', /title/],
+    [' \tcode\n---', /title/],
+    ['[id]: https://example.test\n---', /title/],
+    ['[id]:\n  https://example.test\n---', /title/],
     ['# T\n\\\\![photo](local.png)', /HTTPS/],
     ['# T\n![x](./image.png)', /HTTPS/],
     ['# T\n![x][logo]\n\n[logo]: http://example.test/a', /HTTPS/],
     ['# T\n<img src="local.png">', /HTTPS/],
     ['# T\n~~~mermaid\nA-->B\n~~~', /Mermaid/],
     ['# T\n$$x$$', /math/],
+    ['# T\r$$x$$', /:2 .*math/],
   ]) {
     fs.writeFileSync(doc, body);
     const result = await runUpload(a, bucket, [doc, 'guide']);
@@ -254,8 +258,8 @@ test('publish checks the actual bytes before any bucket call and uploads only th
     assert.match(result.output, reason);
     assert.equal(bucket.calls.length, 0);
   }
-  const clean = '**Existing title**\n===\n\n\\![example](local.png)\n![logo][x]\n\n[x]:\n  https://example.test/logo.png';
-  fs.writeFileSync(doc, '---\ntitle: private\n---\n' + clean);
+  const clean = '**Existing title**\r\n===\n\n\\![example](local.png)\n!\\\\[literal](local.png)\n!`note`[link](page.md)\n![logo][x]\n\n[x]:\n  https://example.test/logo.png';
+  fs.writeFileSync(doc, '---\rtitle: private\r\n---\n' + clean);
   bucket.before = () => { fs.writeFileSync(doc, 'changed during viewer lookup'); };
   const result = await runUpload(a, bucket, [doc, 'guide']);
   assert.equal(result.status, 0, result.output);
