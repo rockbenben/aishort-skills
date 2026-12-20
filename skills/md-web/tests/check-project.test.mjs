@@ -38,6 +38,12 @@ test('check-project reads Markdown and protects credentials while checking confi
   writeConfig({ ...config, expire_days: '0' });
   assert.match(run('--config', 'private/config.json').stdout, /"expireDays":0/);
 
+  writeConfig({ ...config, access_key: 'fake\naccess' });
+  const badKey = run('--config', 'private/config.json');
+  assert.equal(badKey.status, 1);
+  assert.match(badKey.stderr, /access_key/);
+  assert.doesNotMatch(badKey.stderr, /fake/);
+
   writeConfig({ ...config, expire_days: -1 });
   writeFileSync(join(cwd, 'public draft.md'), '# Document\n![photo](./private.png)\n');
   const failure = run('--config', 'private/config.json', 'public draft.md');

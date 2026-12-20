@@ -239,6 +239,9 @@ test('publish checks the actual bytes before any bucket call and uploads only th
   bucket.calls.length = 0;
   for (const [body, reason] of [
     ['No heading', /title/],
+    ['1. Item\n---', /title/],
+    ['***\n---', /title/],
+    ['# T\n\\\\![photo](local.png)', /HTTPS/],
     ['# T\n![x](./image.png)', /HTTPS/],
     ['# T\n![x][logo]\n\n[logo]: http://example.test/a', /HTTPS/],
     ['# T\n<img src="local.png">', /HTTPS/],
@@ -251,7 +254,7 @@ test('publish checks the actual bytes before any bucket call and uploads only th
     assert.match(result.output, reason);
     assert.equal(bucket.calls.length, 0);
   }
-  const clean = 'Existing title\n===\n\n![logo][x]\n\n[x]: https://example.test/logo.png';
+  const clean = '**Existing title**\n===\n\n\\![example](local.png)\n![logo][x]\n\n[x]:\n  https://example.test/logo.png';
   fs.writeFileSync(doc, '---\ntitle: private\n---\n' + clean);
   bucket.before = () => { fs.writeFileSync(doc, 'changed during viewer lookup'); };
   const result = await runUpload(a, bucket, [doc, 'guide']);

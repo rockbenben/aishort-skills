@@ -143,12 +143,16 @@ function createPublishHelpers(skillDir, console = globalThis.console) {
       }
       if (/^ {0,3}#{1,2}\s+(?!#+\s*$)\S/.test(raw) ||
           (previous && /^ {0,3}(?:=+|-+)\s*$/.test(raw))) heading = true;
-      previous = /^(?: {4}|\t| {0,3}[#>*+-]|\s*$)/.test(raw) ? '' : raw.trim();
-      const line = raw.replace(/(\x60+).*?\1/g, '').replace(/\\!/g, '');
+      const blockStart = /^ {0,3}(?:>|(?:#{1,6}|[*+-]|\d{1,9}[.)])(?:\s|$))/.test(raw);
+      const rule = /^ {0,3}([*_-])(?:[ \t]*\1){2,}[ \t]*$/.test(raw);
+      previous = !blockStart && !rule && !/^(?: {4}|\t)/.test(raw) && raw.trim();
+      const line = raw.replace(/(\x60+).*?\1/g, '').replace(/\\\\|\\!/g, '');
       if (/^\s*\$\$/.test(line)) issue(n, 'convert display math to text or an image');
-      const definition = line.match(/^ {0,3}\[([^\]]+)\]:\s*<?([^\s>]+)/);
-      if (definition && !references.has(label(definition[1])))
-        references.set(label(definition[1]), definition[2]);
+      const definition = line.match(/^ {0,3}\[([^\]]+)\]:\s*(.*)$/);
+      if (definition && !references.has(label(definition[1]))) {
+        const destination = (definition[2] || lines[index + 1])?.match(/^\s*<?([^\s>]+)/);
+        if (destination) references.set(label(definition[1]), destination[1]);
+      }
       for (const [, src] of line.matchAll(/!\[[^\]]*\]\(\s*<?([^\s)>]*)/g))
         images.push({n, src});
       for (const [, alt, ref] of line.matchAll(/!\[([^\]]*)\](?!\()(?:\[([^\]]*)\])?/g))
@@ -274,6 +278,11 @@ function validateConfig(CONFIG, env = process.env) {
   var missing = REQUIRED.filter(function (k) { return typeof CONFIG[k] !== "string" || !CONFIG[k].trim(); });
   if (missing.length) {
     throw new Error("CONFIG_INVALID: missing config fields: " + missing.join(", "));
+  }
+  try {
+    require("node:http").validateHeaderValue("Authorization", CONFIG.access_key);
+  } catch {
+    throw new Error("CONFIG_INVALID: access_key contains invalid header characters");
   }
   // The two most common hand-typed mistakes: pasting the endpoint with its scheme (R2's
   // dashboard shows it as https://...), and a public_url without one. The endpoint's scheme

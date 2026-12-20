@@ -42,6 +42,9 @@ test('Electron checks the external project, export, and unpacked resources', t =
   assert.equal(run('--help').status, 0);
   assert.match(run('--help').stdout, /Usage:/);
   fail(/Unknown option/, '--unknown');
+  const defaults = readFileSync(path.join(project, 'electron/constants.js'), 'utf8');
+  const rootOnly = defaults.replace(/const LOCALES = \[.*\]/, 'const LOCALES = []');
+  write('electron/constants.js', rootOnly);
   pass('--source-only');
   write('next.config.mjs',next.replace('unoptimized:true','unoptimized:false'));
   fail(/unoptimized images/,'--source-only');
@@ -75,10 +78,19 @@ test('Electron checks the external project, export, and unpacked resources', t =
   write('electron-builder.yml', builder.replace('to: icon.png', 'to: wrong.png'));
   fail(/map build\/icon.png to icon.png/);
   write('electron-builder.yml', builder);
-  const constants = readFileSync(path.join(project, 'electron/constants.js'), 'utf8');
-  write('electron/constants.js', constants.replace('DEFAULT_LOCALE = ""', 'DEFAULT_LOCALE = "en"'));
+  const single = rootOnly.replace('DEFAULT_LOCALE = ""', 'DEFAULT_LOCALE = "en"');
+  write('electron/constants.js', single);
+  fail(/include DEFAULT_LOCALE/);
+  assert.match(projectExportCheck().stderr, /include DEFAULT_LOCALE/);
+  const english = single.replace('LOCALES = []', 'LOCALES = ["en"]');
+  write('electron/constants.js', english);
   fail(/missing launch page for app:\/\/local\/en/);
   write('out/en.html', '<p>Locale</p>');
+  write('electron/constants.js', english.replace('["en"]', '["en","pt-BR"]'));
+  fail(/missing launch page for app:\/\/local\/pt-BR/);
+  assert.match(projectExportCheck().stderr, /pt-BR/);
+  write('electron/constants.js', english);
+  assert.equal(spawnSync(process.execPath, ['--test','electron/locale.test.js'], {cwd: project, env}).status, 0);
   pass();
 
   mkdir('dist-electron/win-unpacked/resources');
@@ -88,6 +100,12 @@ test('Electron checks the external project, export, and unpacked resources', t =
   fail(/resources[\\/]icon.png/, '--unpacked', unpacked);
   write(unpacked + '/resources/icon.png', icon);
   pass('--unpacked', unpacked);
+  write(unpacked + '/Program.exe', '');
+  fail(/nonempty Windows EXE/, '--unpacked', unpacked);
+  write(unpacked + '/Program.exe', 'exe placeholder');
+  write(unpacked + '/resources/out/retired.html', 'previous');
+  fail(/unexpected packaged file/, '--unpacked', unpacked);
+  rmSync(path.join(project, unpacked, 'resources/out/retired.html'));
   write(unpacked + '/resources/out/_next/static/client.js','old app');
   fail(/stale packaged file/,'--unpacked',unpacked);
 });

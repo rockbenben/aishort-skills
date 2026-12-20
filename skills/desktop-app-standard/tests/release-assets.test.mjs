@@ -14,6 +14,11 @@ test('prepublication checks accept only drafts and enforce full feed and digest 
       assets: [...data.assets, {name: 'latest.json', digest: 'sha256:' + await hashFile(path.join(data.directory, 'latest.json'))}]};
     const options = {...data.common, directory: data.directory, release, requiredAssets: ['latest.json'], platforms: ['windows-x86_64']};
     assert.match(await verifyDraftRelease(options), /latest.json/);
+    await assert.rejects(verifyDraftRelease({...options, requiredAssets: [data.names[0]],
+      release: {...release, assets: data.assets}}), /latest.json/);
+    release.assets[0].size = 1;
+    await assert.rejects(verifyDraftRelease(options), /size mismatch/);
+    delete release.assets[0].size;
     await assert.rejects(verifyPublicRelease(options), /public stable/);
     await assert.rejects(verifyDraftRelease({...options, release: {...release, draft: false}}), /unpublished draft/);
     await assert.rejects(verifyDraftRelease({...options, platforms: ['linux-aarch64']}), /Missing updater target/);
@@ -100,6 +105,21 @@ test('build evidence rejects stale, missing or modified draft assets and wrong r
     const verify = evidence => verifyEvidence({...data.common, directory: data.directory, assets: data.assets,
       targets: [data.target], evidence: evidence ?? [data.evidence]});
     await verify();
+    const key = 'windows-x86_64';
+    const {signature, url} = data.feed.platforms[key];
+    const reordered = {...data.evidence, platforms: {[key]: {signature, url}}};
+    await verify([reordered]);
+    await assert.rejects(verify([{...reordered, platforms: {[key]: {signature: 'wrong', url}}}]), /entry changed/);
+    const tag = 'v1.2.4';
+    await assert.rejects(verifyEvidence({...data.common, tag, directory: data.directory, assets: data.assets,
+      targets: [data.target], evidence: [{...data.evidence, tag}]}), /Tag/);
+    const digest = data.assets[0].digest;
+    data.assets[0].digest = 'sha256:' + 'e'.repeat(64);
+    await assert.rejects(verify(), /digest differs/);
+    data.assets[0].digest = digest.toUpperCase();
+    await verify();
+    await recordEvidence({...data.common, target: data.target, paths: data.names.map(n => path.join(data.directory, n)),
+      assets: data.assets, feed: data.feed});
     fs.writeFileSync(path.join(data.directory, 'old-installer.exe'), 'old draft');
     await assert.rejects(verify(), /asset set differs/);
     fs.unlinkSync(path.join(data.directory, 'old-installer.exe'));
@@ -137,6 +157,9 @@ test('feed verification checks draft ownership, platform, artifact type, version
     assert.throws(() => verify({...data.feed, platforms: {'windows-aarch64': entry}}), /architecture/);
     assert.throws(() => verify({...data.feed, platforms: {'darwin-x86_64': entry}}), /type/);
     assert.throws(() => verify({...data.feed, platforms: {'windows-x86_64': {...entry, signature: 'wrong'}}}), /signature/);
+    const mixed = 'Reader_x64_arm64-setup.exe';
+    assert.throws(() => verifyFeed(data.feed, {...options, assets: [{id: 1, name: mixed}],
+      files: new Set([mixed, mixed + '.sig']), signatures: new Map([[mixed + '.sig', entry.signature]])}), /architecture/);
     const msi = 'Demo_1.2.3_x64.msi';
     const msiFeed = {...data.feed, platforms: {'windows-x86_64': {url: `https://github.com/org/app/releases/download/v1.2.3/${msi}`, signature: 'signed fixture'}}};
     const msiOptions = {...options, assets: [{id: 4, name: msi}], files: new Set([msi, msi + '.sig']), signatures: new Map([[msi + '.sig', 'signed fixture']])};
@@ -172,7 +195,10 @@ test('record and verify CLI use local built bytes and preserve existing evidence
     assert.notEqual(run('record', {TAG: 'v9.9.9'}).status, 0);
     assert.equal(fs.readFileSync(proof, 'utf8'), original);
     fs.writeFileSync(path.join(dist, 'stale.zip'), 'previous run');
+    const sums = path.join(dist, 'SHA256SUMS');
+    fs.writeFileSync(sums, 'previous');
     assert.notEqual(run('verify').status, 0);
+    assert.equal(fs.readFileSync(sums, 'utf8'), 'previous');
   } finally { fs.rmSync(temporary, {recursive: true, force: true}); }
 });
 

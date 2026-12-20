@@ -1,4 +1,4 @@
-import {existsSync, readFileSync, readdirSync} from 'node:fs';
+import {existsSync, readFileSync, readdirSync, statSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
 import path from 'node:path';
@@ -80,9 +80,10 @@ function checkProject(options) {
   const locale = constants.match(/\bDEFAULT_LOCALE\s*=\s*(['"])([\w-]*)\1/)?.[2];
   const schemeName = constants.match(/\bSCHEME\s*=\s*(['"])([a-z][a-z\d+.-]*)\1/i)?.[2];
   requireRule(locale !== undefined && schemeName, 'constants.js: declare literal SCHEME and DEFAULT_LOCALE values');
+  const list = constants.match(/\bLOCALES\s*=\s*\[([^\]]*)\]/)?.[1];
+  const locales = [...(list ?? '').matchAll(/(['"])([\w-]+)\1/g)].map(match => match[2]);
   if (locale) {
-    const locales = constants.match(/\bLOCALES\s*=\s*\[([^\]]*)\]/)?.[1];
-    requireRule(locales && [...locales.matchAll(/(['"])([\w-]+)\1/g)].some(([, , code]) => code === locale),
+    requireRule(locales.includes(locale),
       'constants.js: include DEFAULT_LOCALE in LOCALES');
   }
 
@@ -106,16 +107,20 @@ function checkProject(options) {
   collect(() => exportChecks.checkIcon(path.join(root, 'build/icon.png')));
   if (!options['source-only'] && locale !== undefined && schemeName) {
     const start = new URL(`${schemeName}://local/${locale}`);
-    collect(() => exportChecks.checkExport(path.join(root, 'out'), start));
+    collect(() => exportChecks.checkExport(path.join(root, 'out'), start, locales));
     if (unpacked !== undefined) {
       const directory = path.resolve(root, unpacked);
       collect(() => requireRule(readdirSync(directory, {withFileTypes: true})
-        .some(entry => entry.isFile() && /\.exe$/i.test(entry.name)), 'unpacked directory: missing a Windows EXE'));
-      collect(() => exportChecks.checkExport(path.join(directory, 'resources/out'), start));
+        .some(entry => entry.isFile() && /\.exe$/i.test(entry.name) && statSync(path.join(directory, entry.name)).size > 0),
+        'unpacked directory: missing a nonempty Windows EXE'));
+      collect(() => exportChecks.checkExport(path.join(directory, 'resources/out'), start, locales));
       collect(() => exportChecks.checkIcon(path.join(directory, 'resources/icon.png')));
       const digest = file => createHash('sha256').update(readFileSync(file)).digest('hex');
-      const assets = readdirSync(path.join(root,'out'),{recursive:true,withFileTypes:true})
-        .filter(item=>item.isFile()).map(item=>path.relative(root,path.join(item.parentPath,item.name)));
+      const inventory = base => readdirSync(path.join(base,'out'),{recursive:true,withFileTypes:true})
+        .filter(item=>item.isFile()).map(item=>path.relative(base,path.join(item.parentPath,item.name)));
+      const assets = new Set(inventory(root));
+      for (const file of inventory(path.join(directory, 'resources')))
+        requireRule(assets.has(file), 'unexpected packaged file: ' + file);
       for (const file of ['build/icon.png',...assets]) {
         const packaged = path.join(directory,'resources',file === 'build/icon.png' ? 'icon.png' : file);
         collect(()=>requireRule(digest(path.join(root,file)) === digest(packaged),'stale packaged file: '+file));

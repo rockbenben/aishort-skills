@@ -341,6 +341,8 @@ for (const framework of ['electron', 'tauri']) {
       conf.app.windows[0].url = '/en/';
       save();
     }
+    const constants = join(dir, 'electron/constants.js');
+    if (electron) writeFileSync(constants, readFileSync(constants, 'utf8').replace(/const LOCALES = \[.*\]/, 'const LOCALES = []'));
     run(/launch page/);
     const out = join(dir, 'out');
     mkdirSync(join(out, '_next'), {recursive: true});
@@ -358,8 +360,7 @@ for (const framework of ['electron', 'tauri']) {
       run(/square PNG/);
       writeFileSync(icon, image(512));
       run();
-      const constants = join(dir, 'electron/constants.js');
-      writeFileSync(constants, readFileSync(constants, 'utf8').replace('DEFAULT_LOCALE = ""', 'DEFAULT_LOCALE = "en"'));
+      writeFileSync(constants, readFileSync(constants, 'utf8').replace('LOCALES = []', 'LOCALES = ["en"]').replace('DEFAULT_LOCALE = ""', 'DEFAULT_LOCALE = "en"'));
       run(/launch page/);
       writeFileSync(join(out, 'en.html'), 'home');
       run();
