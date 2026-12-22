@@ -7,6 +7,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { hashFile, recordEvidence, verifyEvidence, verifyFeed, verifyPublicRelease, verifyDraftRelease, releaseReady } from '../scripts/release-assets.mjs';
 
+const assetUrl = id => new URL('/repos/org/app/releases/assets/' + id, 'https://api.github.com').href;
+
 test('prepublication checks accept only drafts and enforce full feed and digest verification', async () => {
   const data = await fixture();
   try {
@@ -92,7 +94,7 @@ async function fixture() {
   const common = {version: '1.2.3', repo: 'org/app', tag: 'v1.2.3', commit: 'a'.repeat(40), runId: '123'};
   const target = 'x86_64-pc-windows-msvc';
   const feed = {version: common.version, platforms: {'windows-x86_64': {
-    url: 'https://api.github.com/repos/org/app/releases/assets/1', signature: 'signed fixture',
+    url: assetUrl(1), signature: 'signed fixture',
   }}};
   fs.writeFileSync(path.join(directory, 'latest.json'), JSON.stringify(feed));
   const evidence = await recordEvidence({...common, target, paths: names.map(name => path.join(directory, name)), assets, feed});
@@ -164,10 +166,10 @@ test('feed verification checks draft ownership, platform, artifact type, version
     verify(data.feed);
     verifyFeed(data.feed, {...options, preferNsis: true});
     const entry = data.feed.platforms['windows-x86_64'];
-    verify({...data.feed, platforms: {'windows-x86_64': {...entry, url: `https://github.com/org/app/releases/download/v1.2.3/${data.names[0]}`}}});
-    for (const url of ['https://api.github.com/repos/org/app/releases/assets/999',
-      `https://github.com/other/app/releases/download/v1.2.3/${data.names[0]}`,
-      `https://github.com/org/app/releases/download/v0.0.1/${data.names[0]}`]) {
+    verify({...data.feed, platforms: {'windows-x86_64': {...entry, url: 'https://github.com/org/app/releases/download/v1.2.3/' + data.names[0]}}});
+    for (const url of [assetUrl(999),
+      'https://github.com/other/app/releases/download/v1.2.3/' + data.names[0],
+      'https://github.com/org/app/releases/download/v0.0.1/' + data.names[0]]) {
       assert.throws(() => verify({...data.feed, platforms: {'windows-x86_64': {...entry, url}}}));
     }
     assert.throws(() => verify({...data.feed, version: '0.0.1'}), /version/);
@@ -178,7 +180,7 @@ test('feed verification checks draft ownership, platform, artifact type, version
     assert.throws(() => verifyFeed(data.feed, {...options, assets: [{id: 1, name: mixed}],
       files: new Set([mixed, mixed + '.sig']), signatures: new Map([[mixed + '.sig', entry.signature]])}), /architecture/);
     const msi = 'Demo_1.2.3_x64.msi';
-    const msiFeed = {...data.feed, platforms: {'windows-x86_64': {url: `https://github.com/org/app/releases/download/v1.2.3/${msi}`, signature: 'signed fixture'}}};
+    const msiFeed = {...data.feed, platforms: {'windows-x86_64': {url: 'https://github.com/org/app/releases/download/v1.2.3/' + msi, signature: 'signed fixture'}}};
     const msiOptions = {...options, assets: [{id: 4, name: msi}], files: new Set([msi, msi + '.sig']), signatures: new Map([[msi + '.sig', 'signed fixture']])};
     verifyFeed(msiFeed, msiOptions);
     assert.throws(() => verifyFeed(msiFeed, {...msiOptions, preferNsis: true}), /must use NSIS/);
@@ -233,15 +235,15 @@ test('Windows, macOS app directories and Linux evidence merge into one complete 
     const assets = [], platforms = {}, paths = [];
     for (const [index, name] of names.entries()) {
       const local = path.join(temporary, name);
-      const signature = `signature-${index}`;
-      fs.writeFileSync(local, `payload-${index}`);
+      const signature = 'signature-' + index;
+      fs.writeFileSync(local, 'payload-' + index);
       fs.writeFileSync(local + '.sig', signature);
       for (const file of [local, local + '.sig']) {
         const name = path.basename(file);
         fs.copyFileSync(file, path.join(directory, name));
         assets.push({id: assets.length + 1, name, digest: 'sha256:' + await hashFile(file)});
       }
-      platforms[keys[index]] = {url: `https://github.com/org/app/releases/download/v1.2.3/${name}`, signature};
+      platforms[keys[index]] = {url: 'https://github.com/org/app/releases/download/v1.2.3/' + name, signature};
       if (index === 1) {
         fs.mkdirSync(local.slice(0, -7)); // artifactPaths can contain the .app directory.
         paths.push([local.slice(0, -7), local + '.sig']);

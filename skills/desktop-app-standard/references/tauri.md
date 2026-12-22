@@ -51,7 +51,7 @@ Windows 安装器默认可联网获取 WebView2。面向离线部署时选择 `o
 ## 多平台构建（house style）
 
 - 6 个目标：`x86_64/aarch64-pc-windows-msvc`、`aarch64/x86_64-apple-darwin`、`x86_64/aarch64-unknown-linux-gnu`。macOS 交叉架构要在 rust-toolchain 安装对应 target；Windows ARM64 可在 x64 runner 交叉编译（NSIS），首次需实测。
-- Linux 依赖按官方 prerequisites：`libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev`；AppImage 另需 `patchelf`，打开外链等场景按需 `xdg-utils`。缺包时编译失败或 AppImage 打包失败。
+- Linux 依赖按官方 prerequisites：`libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev`；AppImage 另需 `patchelf`，打开外链等场景按需 `xdg-utils`。模板要求 Ubuntu runner 已有 curl 和 wget，固定 cache-apt-pkgs-action 的提交安装其余依赖。升级时复核该操作的系统权限及缓存来源。缺包时编译失败或 AppImage 打包失败。
 - rust-cache `workspaces: './src-tauri -> target'`，不要把整个源码树当缓存。
 - `tauri-action` 保留锁文件自动选择命令的行为，由 Action 为 npm 处理 `--`。模板的草稿、feed 汇总与门禁见 [发布入口](bootstrap.md#发布入口)。
 - updater endpoint 指向 `releases/latest/download/latest.json`；publish 后按平台 key 全量校验。

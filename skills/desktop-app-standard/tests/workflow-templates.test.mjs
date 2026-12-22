@@ -58,7 +58,7 @@ test('desktop release jobs install with the tag version even when the source ver
     fs.copyFileSync(path.join(skill, 'scripts/release-version.mjs'), path.join(root, '.github/scripts/release-version.mjs'));
     const stale = { name: 'desktop-fixture', version: '1.2.2' };
     for (const stack of ['electron', 'tauri']) {
-      const { jobs } = yaml.load(fs.readFileSync(path.join(skill, `templates/workflows/release-${stack}.yml`), 'utf8'));
+      const { jobs } = yaml.load(fs.readFileSync(path.join(skill, 'templates/workflows/release-' + stack + '.yml'), 'utf8'));
       for (const jobName of ['validate', 'build']) {
         const { steps } = jobs[jobName];
         const index = steps.findIndex(step => step.name === 'Apply the release version');
@@ -74,7 +74,8 @@ test('desktop release jobs install with the tag version even when the source ver
         write('src-tauri/tauri.conf.json', { version: configVersion, productName: 'Desktop fixture' });
         write('src-tauri/tauri.windows.conf.json', {version: stale.version, bundle: {targets: ['nsis']}});
         write('src-tauri/tauri.linux.conf.json', {productName: 'Linux'});
-        const run = spawnSync(bash, ['-ec', `${step.run}\nnpm ci --ignore-scripts --no-audit --no-fund --offline`], {
+        assert.equal(step.run, 'node .github/scripts/release-version.mjs apply ' + stack);
+        const run = spawnSync(bash, ['-ec', 'node .github/scripts/release-version.mjs apply "$1"\nnpm ci --ignore-scripts --no-audit --no-fund --offline', 'test', stack], {
           cwd: root, encoding: 'utf8', env: { ...process.env, APP_VERSION: version },
         });
         assert.equal(run.status, 0, run.error?.message || run.stderr);

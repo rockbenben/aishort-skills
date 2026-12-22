@@ -56,7 +56,7 @@ if(process.env.DESKTOP_TEST_ELECTRON) test('read a real Electron BrowserWindow w
     const {app,BrowserWindow}=require('electron');
     app.setPath('userData',__dirname);
     app.whenReady().then(async()=>{
-      const {observeWindow}=await import(${JSON.stringify(moduleUrl)});
+      const {observeWindow}=await import(process.env.OBSERVER_MODULE_URL);
       const w=new BrowserWindow({show:false,webPreferences:{sandbox:true,webSecurity:true,nodeIntegration:false,contextIsolation:true}});
       await w.loadFile('index.html');
       if(w.webContents.isLoadingMainFrame()) await require('node:events').once(w.webContents,'did-stop-loading');
@@ -66,7 +66,7 @@ if(process.env.DESKTOP_TEST_ELECTRON) test('read a real Electron BrowserWindow w
     }).catch(e=>{console.error(e);app.exit(1)});
   `);
   writeFileSync(join(dir,'index.html'),`<meta http-equiv="Content-Security-Policy" content="default-src 'none'">`);
-  const result=spawnSync(process.env.DESKTOP_TEST_ELECTRON,['main.cjs'],{cwd:dir,encoding:'utf8',timeout:20000});
+  const result=spawnSync(process.env.DESKTOP_TEST_ELECTRON,['main.cjs'],{cwd:dir,encoding:'utf8',timeout:20000,env:{...process.env,OBSERVER_MODULE_URL:moduleUrl}});
   assert.equal(result.status,0,result.stderr);
   check(dir,[JSON.parse(readFileSync(join(dir,'out.json')))]);
 });

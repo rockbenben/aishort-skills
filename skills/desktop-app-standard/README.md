@@ -54,3 +54,13 @@ node --test tests/*.test.mjs
 ## 从旧版升级
 
 替换整个技能目录。0.3.x 使用的名称为 `desktop-version-watch`。迁移已有工作流时，按 [适配步骤](references/bootstrap.md#适配已有应用的-workflow) 核对项目实际入口。
+
+## 复建随包解析器
+
+在仓库根使用锁文件安装依赖后执行以下命令。两份构建均保留可读源码，使用普通字符串以兼容静态分析。更新依赖时同步核对许可证。构建后规范注释中的 shell 示例、错误消息的引号转义及 YAML 正则的反引号写法，避免把它们误读为 shell 命令替换。
+
+```sh
+npx esbuild@0.25.12 node_modules/unbash/dist/parser.js --bundle --platform=node --format=esm --supported:template-literal=false --outfile=skills/desktop-app-standard/scripts/vendor/unbash.mjs
+npx esbuild@0.25.12 node_modules/js-yaml/dist/js-yaml.mjs --platform=node --format=esm --supported:template-literal=false --outfile=skills/desktop-app-standard/scripts/vendor/js-yaml.mjs
+node scripts/normalize-desktop-parsers.mjs
+```

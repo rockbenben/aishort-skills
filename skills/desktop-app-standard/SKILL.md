@@ -5,13 +5,13 @@ description: >-
   用于桌面整体验收（含 WPF）和 .NET SDK／TFM 静态审计。
 
 permissions:
-  filesystem: Read the selected project and write requested reports or project changes.
-  network: Query upstream versions and changelogs during online audits.
-  env: Optional GitHub audit token by explicit flag. Signing secrets belong to release jobs only.
-  shell: Run Node.js checks. Build and release workflows require separate authorization.
+  - filesystem
+  - network
+  - env
+  - shell
 
 metadata:
-  version: "0.9.85"
+  version: "0.9.86"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"
@@ -37,7 +37,7 @@ metadata:
       - scripts/winget-commands.mjs
       - scripts/winget-order.mjs
       - scripts/vendor/js-yaml.mjs
-      - scripts/vendor/js-yaml-LICENSE.txt
+      - scripts/vendor/js-yaml/LICENSE.txt
       - scripts/delivery-checks.mjs
       - scripts/dotnet.mjs
       - scripts/review-baseline.mjs
@@ -82,12 +82,12 @@ Node.js 22+ 运行 `node "{SKILL_DIR}/scripts/audit.mjs" "<repo>"`，替换为�
 
 - 私有项目或未授权联网时先加 `--offline --json`。在线审计默认匿名，可能向 GitHub、npm、crates.io、Electron 和 .NET 上游发送依赖名、Action 仓库名或版本号。`--ci-only` 仍可能联网。
 - 仅获准认证查询时加 `--use-github-token`，按顺序读取 GITHUB_TOKEN 或 GH_TOKEN，仅用于 api.github.com。离线时不读取。
-- 工作流模板不会随审计执行。Tauri 的 Linux 构建在临时 Ubuntu runner 上用 sudo 安装系统依赖。签名和发布凭据仅在对应 CI 步骤中配置，勿交给审计脚本。
-- 对采用随包构建模板的项目，离线运行 `node "{SKILL_DIR}/scripts/check-workflow.mjs" .github/workflows/ci.yml package-lock.json`。发布工作流换成实际文件，加 `--release-electron` 或 `--release-tauri`。[检查范围](references/ci-traps.md#模板工作流检查)
+- 工作流模板不会随审计执行。Tauri 的 Linux 构建通过固定提交的 cache-apt-pkgs-action 在临时 Ubuntu runner 上以管理员权限安装系统依赖。签名和发布凭据仅在对应 CI 步骤中配置，勿交给审计脚本。
+- 对采用随包构建模板的项目，离线运行 `node "{SKILL_DIR}/scripts/check-workflow.mjs" "工作流文件路径" "锁文件路径"`。发布工作流换成实际文件，加 `--release-electron` 或 `--release-tauri`。[检查范围](references/ci-traps.md#模板工作流检查)
 - 用 Node.js 22.13+ 运行 `node --test "{SKILL_DIR}/tests/*.test.mjs"` 复验随包工具与模板。完整回归使用 npm、Git 和 Bash，Windows 使用 Git for Windows。
 - 在 `ciFindings` 查看 Tauri 基础 JSON／JSON5 中的更新端点与公钥缺失提示，以及 Electron 更新器的 macOS ZIP 目标检查。另行核对平台覆盖、运行时注入、实际签名与更新包。
 - `--dotnet` 查 SDK、TFM 和支持期，实际 SDK 在构建目录核实。混合仓库分别跑两种审计，按应用归并证据。
-- 退出 2 表示离线或采集不完整，优先检查 `warnings`、`errors`、`scan.skipped`。采集完整时，CI 加 `--strict` 且存在未接受的 confirmed P0/P1 才退出 3，命中项见 JSON 的 `blocking`。退出 0 仍需人工复核启发式发现。其余非零表示执行错误。
+- 退出 2 表示离线或采集不完整，检查 `warnings`、`errors` 和 scan 对象的 skipped 列表。采集完整时，启用 `--strict` 且仍有已确认、未接受的 P0 或 P1 问题才退出 3，详见 JSON 的 `blocking`。退出 0 仍需人工复核启发式发现。其余非零表示执行错误。
 - 核对[审阅范围与基线](references/report-and-baseline.md#基线策略)，保留旧基线，未覆盖的发现不能算已解决。
 
 ## 桌面整体验收
