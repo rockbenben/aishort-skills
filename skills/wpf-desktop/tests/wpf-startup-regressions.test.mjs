@@ -1,7 +1,7 @@
+import {dotnetProject} from './dotnet.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {sourcePath} from './source.mjs';
@@ -25,7 +25,7 @@ test('WPF guide measures the initial content and restores a minimized tool windo
     assert.ok(code, signature);
     return code;
   };
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-tool-window-'));
+  const root = dotnetProject('wpf-tool-window-');
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));
   fs.writeFileSync(path.join(root, 'Probe.csproj'), `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
     <OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF>
@@ -83,12 +83,12 @@ test('WPF guide measures the initial content and restores a minimized tool windo
 test('portable WPF startup template passes isolated transaction and UAC regressions', {
   skip: process.platform !== 'win32', timeout: 120000,
 }, () => {
-  const artifacts = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-startup-tests-'));
+  const artifacts = dotnetProject('wpf-startup-tests-');
   try {
     const script = path.join(artifacts, 'Test-ElevatedStartup.ps1');
     fs.copyFileSync(path.join(skill, 'templates/test-startup.ps1.txt'), script);
     const result = spawnSync('pwsh', ['-NoProfile', '-File', script, '-TemplateDirectory',
-      path.join(skill, 'templates')], {encoding: 'utf8', timeout: 90000});
+      path.join(skill, 'templates')], {cwd: artifacts, encoding: 'utf8', timeout: 90000});
     assert.equal(result.status, 0, result.error?.message || result.stdout + result.stderr);
     assert.match(result.stdout, /isolated startup checks passed; no OS startup state accessed/);
   } finally {
@@ -99,7 +99,7 @@ test('portable WPF startup template passes isolated transaction and UAC regressi
 test('WPF startup examples isolate smoke and forward duplicate launches before normal initialization', {
   skip: process.platform !== 'win32', timeout: 90000,
 }, () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-instance-'));
+  const root = dotnetProject('wpf-instance-');
   try {
     function snippet(file, firstLine) {
       const guide = fs.readFileSync(path.join(skill, 'references', file), 'utf8');
@@ -160,7 +160,7 @@ test('WPF startup examples isolate smoke and forward duplicate launches before n
 test('content-sized WPF dialogs restore design limits and keep actions visible with long text', {
   skip: process.platform !== 'win32', timeout: 90000,
 }, () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-dialog-'));
+  const root = dotnetProject('wpf-dialog-');
   try {
     const guide = fs.readFileSync(path.join(skill, 'references/window-layout.md'), 'utf8');
     const dialog = guide.match(/^```xml\r?\n(<Grid xmlns=[\s\S]*?<\/Grid>)\r?\n```/m);
@@ -226,7 +226,7 @@ test('content-sized WPF dialogs restore design limits and keep actions visible w
 test('WindowBounds clamps into multi-monitor work areas and preserves pre-maximize bounds across minimize', {
   skip: process.platform !== 'win32', timeout: 90000,
 }, t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-bounds-'));
+  const root = dotnetProject('wpf-bounds-');
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));
   fs.copyFileSync(sourcePath('WindowBounds.cs'), path.join(root, 'WindowBounds.cs'));
   fs.writeFileSync(path.join(root, 'Probe.csproj'), `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
@@ -338,7 +338,7 @@ test('EnableAntiFlash handles initial show, Hide reuse, re-show, and rapid hide 
   const antiFlash = blocks.find(b => b.includes('static void EnableAntiFlash('));
   const cloakQuery = blocks.find(b => b.includes('DwmGetWindowAttribute('));
   assert.ok(antiFlash && cloakQuery, 'EnableAntiFlash and DwmGetWindowAttribute snippets are required');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-antiflash-'));
+  const root = dotnetProject('wpf-antiflash-');
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));
   fs.writeFileSync(path.join(root, 'Probe.csproj'), `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
     <OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF>
@@ -395,7 +395,7 @@ test('EnableAntiFlash handles initial show, Hide reuse, re-show, and rapid hide 
 test('settings preserve unreadable or unsupported files until reload and round-trip extension fields', {
   skip: process.platform !== 'win32', timeout: 90000,
 }, () => {
-  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'settings-'));
+  const cwd = dotnetProject('settings-');
   try {
     fs.copyFileSync(sourcePath('SettingsFile.cs'), path.join(cwd, 'SettingsFile.cs'));
     fs.writeFileSync(path.join(cwd, 'Settings.csproj'), `<Project Sdk="Microsoft.NET.Sdk">

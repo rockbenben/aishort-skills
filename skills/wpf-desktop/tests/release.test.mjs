@@ -1,3 +1,4 @@
+import {dotnetProject} from './dotnet.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -244,7 +245,7 @@ test('WPF CI accepts only stable .NET 10 SDK and matching publish profiles', {sk
 test('WPF package step checks the EXE version, preserves resources and runs the unpacked program', {
   skip: process.platform !== 'win32', timeout: 120000,
 }, () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-package-regression-'));
+  const root = dotnetProject('wpf-package-regression-');
   const markerName = path.basename(root) + '.txt';
   const marker = path.join(os.tmpdir(), markerName);
   const run = (command, args, env = {}) => spawnSync(command, args, {

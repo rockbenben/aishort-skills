@@ -1,3 +1,4 @@
+import {sdk} from './dotnet.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
@@ -31,7 +32,10 @@ test('selected SDK, self-contained runtime and local NuGet CLI',windows,t => {
     assert.equal(r.status,0,r.stdout+r.stderr);
     return r.stdout.trim();
   };
-  write('releases.json',{'latest-sdk':dotnet(['--version']),'latest-runtime':'10.0.4',
+  write('global.json', {sdk});
+  const version = dotnet(['--version']);
+  assert.match(version, /^10\.0\.\d+$/);
+  write('releases.json',{'latest-sdk':version,'latest-runtime':'10.0.4',
     'eol-date':'2099-12-31','support-phase':'active'});
   const config = version => ({runtimeOptions:{includedFrameworks:[
     {name:'Microsoft.NETCore.App',version:'10.0.4'},{name:'Microsoft.WindowsDesktop.App',version}]}});

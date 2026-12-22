@@ -1,7 +1,7 @@
+import {dotnetProject} from './dotnet.mjs';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {sourcePath} from './source.mjs';
@@ -9,7 +9,7 @@ import {sourcePath} from './source.mjs';
 test('WPF hotkey capture and picker share key identity and policy', {
   skip: process.platform !== 'win32', timeout: 165000,
 }, t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-hotkeys-'));
+  const root = dotnetProject('wpf-hotkeys-');
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));
   for (const file of ['HotkeyCapture.cs', 'HotkeyPickerWindow.xaml', 'HotkeyPickerWindow.xaml.cs'])
     fs.copyFileSync(sourcePath(file), path.join(root, file));

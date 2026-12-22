@@ -1,3 +1,4 @@
+import {sdk} from './dotnet.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
@@ -106,7 +107,7 @@ test('startup dispatch, protected data, update cache and package delivery', t =>
 
 test('evaluated SDK, manifest, app icon, MTP and unsafe publishing properties', {skip: process.platform !== 'win32'}, t => {
   const {write,run} = project(t);
-  const config = {sdk:{version:'10.0.100',rollForward:'latestFeature',allowPrerelease:false},test:{runner:'Microsoft.Testing.Platform'}};
+  const config = {sdk,test:{runner:'Microsoft.Testing.Platform'}};
   write('global.json',config);
   write('app.manifest',fs.readFileSync(join(import.meta.dirname,'../templates/app.manifest.xml'),'utf8'));
   write('app.ico','fixture');
