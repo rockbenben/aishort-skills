@@ -32,7 +32,7 @@
 
 ## 直接运行
 
-需要 Node.js 22+，无需安装第三方依赖。在线模式从包源和上游 API 取证，GitHub 查询可使用已有的 `GH_TOKEN`。
+需要 Node.js 22+，无需安装第三方依赖。在线模式从包源和上游 API 取证，默认匿名查询。仅显式传入 `--use-github-token` 时才读取已有的只读 `GITHUB_TOKEN` 或 `GH_TOKEN`，仅发往 api.github.com。`--offline` 优先，禁用联网和令牌读取。
 
 ```bash
 node scripts/audit.mjs /path/to/app

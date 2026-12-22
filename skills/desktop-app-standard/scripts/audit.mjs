@@ -11,7 +11,7 @@ import { runTraps, defaultContext, stripComments, TRAPS, workflowCoverage } from
 import { discoverApplications, workflowApplications } from './app-context.mjs';
 import { parseTfms, parseGlobalJson, normalizeMetadata, analyzeDotnet, metadataUrl, tfmInfo, sdkParts } from './dotnet.mjs';
 
-const USAGE = `Usage: node audit.mjs <project-dir> [--offline] [--ci-only] [--strict] [--dotnet] [--json] [--pages 1..10] [--out <report.json>] [--since-baseline <review.json>]
+const USAGE = `Usage: node audit.mjs <project-dir> [--offline] [--use-github-token] [--ci-only] [--strict] [--dotnet] [--json] [--pages 1..10] [--out <report.json>] [--since-baseline <review.json>]
        node audit.mjs --list-ci-rules  (offline rule severities and IDs)
   --ci-only   CI & release checks using local stack/lockfile context, without framework release lookups
   --strict    Exit 3 on unaccepted confirmed P0/P1 findings after complete collection. Incomplete remains 2.
@@ -28,10 +28,11 @@ if (args.length === 1 && args[0] === '--list-ci-rules') {
 // (absolute path + source line) reads like a crash in the audit itself.
 const die = msg => { console.error(`desktop-app-standard: ${msg}`); process.exit(1); };
 let root = null, offline = false, json = false, ciOnly = false, dotnet = false, out = null, baselinePath = null, pages = 3;
-let strict = false;
+let strict = false, useGitHubToken = false;
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--offline') offline = true;
+  else if (a === '--use-github-token') useGitHubToken = true;
   else if (a === '--strict') strict = true;
   else if (a === '--json') json = true;
   else if (a === '--ci-only') ciOnly = true;
@@ -440,8 +441,8 @@ const sourceFileTexts = () => {
   if (candidates.length > 1500) report.warnings.push('API 使用提示仅扫描前 1500 个候选源文件；无匹配不代表不受影响。');
   return sourceFiles;
 };
-const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
-if (!token && !offline) report.warnings.push('未设置 GITHUB_TOKEN/GH_TOKEN：GitHub API 每小时仅 60 次，插件或 Action 较多时可能限流（结果标为未知）。可用 `GH_TOKEN=$(gh auth token)`。');
+const token = !offline && useGitHubToken ? (process.env.GITHUB_TOKEN || process.env.GH_TOKEN) : undefined;
+if (!token && !offline) report.warnings.push('GitHub API 匿名查询可能限流。需要认证时显式传 --use-github-token 并提供只读 GITHUB_TOKEN 或 GH_TOKEN。');
 const cache = new Map();
 const get = (url, opts = {}) => { const k = url + (opts.raw ? '#raw' : ''); if (!cache.has(k)) cache.set(k, requestJson(url, { token, ...opts })); return cache.get(k); };
 async function collect(scope, job) { try { return await job(); } catch (e) { report.collectionComplete = false; report.errors.push({ scope, message: e.message }); return null; } }

@@ -10,6 +10,29 @@ function temp() { return fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-app-stan
 function write(root, file, data) { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), typeof data === 'string' ? data : JSON.stringify(data)); }
 const run = (script, args, options = {}) => spawnSync(process.execPath, [path.join(base, 'scripts', script), ...args], { encoding: 'utf8', ...options });
 
+test('audit credentials require opt-in and offline takes precedence', t => {
+  const root = temp();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  write(root, '.github/workflows/ci.yml', 'on: [push]\njobs:\n  test:\n    steps:\n      - uses: actions/checkout@v7\n');
+  write(root, 'mock.mjs', `globalThis.fetch = async (url, { headers }) => {
+    console.error(new URL(url).hostname, headers.Authorization ?? 'anonymous');
+    return { ok: true, status: 200, json: async () => url.includes('/tags') ? [] : { tag_name: 'v7.0.0' } };
+  };`);
+  const audit = (...flags) => spawnSync(process.execPath, [
+    '--import', pathToFileURL(path.join(root, 'mock.mjs')).href,
+    path.join(base, 'scripts/audit.mjs'), root, '--ci-only', '--json', ...flags,
+  ], { encoding: 'utf8', env: { ...process.env, GITHUB_TOKEN: 'fixture-token', GH_TOKEN: '' } });
+  const anonymous = audit();
+  assert.match(anonymous.stderr, /api\.github\.com anonymous/);
+  assert.doesNotMatch(anonymous.stderr + anonymous.stdout, /fixture-token/);
+  const authenticated = audit('--use-github-token');
+  assert.match(authenticated.stderr, /api\.github\.com Bearer fixture-token/);
+  assert.doesNotMatch(authenticated.stdout, /fixture-token/);
+  const offline = audit('--offline', '--use-github-token');
+  assert.equal(offline.status, 2);
+  assert.equal(offline.stderr, '');
+});
+
 test('offline CI rule inventory needs no project and exposes each rule once', async () => {
   const { TRAPS } = await import('../scripts/ci-traps.mjs');
   const result = run('audit.mjs', ['--list-ci-rules']);

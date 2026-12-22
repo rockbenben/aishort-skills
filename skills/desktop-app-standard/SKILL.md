@@ -4,8 +4,14 @@ description: >-
   Scaffold, maintain or audit Tauri and Electron apps, packaging, updaters and CI.
   用于桌面整体验收（含 WPF）和 .NET SDK／TFM 静态审计。
 
+permissions:
+  filesystem: Read the selected project and write requested reports or project changes.
+  network: Query upstream versions and changelogs during online audits.
+  env: Optional GitHub audit token by explicit flag. Signing secrets belong to release jobs only.
+  shell: Run Node.js checks. Build and release workflows require separate authorization.
+
 metadata:
-  version: "0.9.84"
+  version: "0.9.85"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"
@@ -74,7 +80,9 @@ metadata:
 
 Node.js 22+ 运行 `node "{SKILL_DIR}/scripts/audit.mjs" "<repo>"`，替换为安装目录和仓库根。默认读取 Electron／Tauri 项目及 CI、查询上游，不执行项目代码。
 
-- `--ci-only` 跳过框架版本查询，仍可能联网。禁止联网加 `--offline --json`。
+- 私有项目或未授权联网时先加 `--offline --json`。在线审计默认匿名，可能向 GitHub、npm、crates.io、Electron 和 .NET 上游发送依赖名、Action 仓库名或版本号。`--ci-only` 仍可能联网。
+- 仅获准认证查询时加 `--use-github-token`，按顺序读取 GITHUB_TOKEN 或 GH_TOKEN，仅用于 api.github.com。离线时不读取。
+- 工作流模板不会随审计执行。Tauri 的 Linux 构建在临时 Ubuntu runner 上用 sudo 安装系统依赖。签名和发布凭据仅在对应 CI 步骤中配置，勿交给审计脚本。
 - 对采用随包构建模板的项目，离线运行 `node "{SKILL_DIR}/scripts/check-workflow.mjs" .github/workflows/ci.yml package-lock.json`。发布工作流换成实际文件，加 `--release-electron` 或 `--release-tauri`。[检查范围](references/ci-traps.md#模板工作流检查)
 - 用 Node.js 22.13+ 运行 `node --test "{SKILL_DIR}/tests/*.test.mjs"` 复验随包工具与模板。完整回归使用 npm、Git 和 Bash，Windows 使用 Git for Windows。
 - 在 `ciFindings` 查看 Tauri 基础 JSON／JSON5 中的更新端点与公钥缺失提示，以及 Electron 更新器的 macOS ZIP 目标检查。另行核对平台覆盖、运行时注入、实际签名与更新包。
@@ -86,7 +94,7 @@ Node.js 22+ 运行 `node "{SKILL_DIR}/scripts/audit.mjs" "<repo>"`，替换为�
 
 在应用根先运行 `node "{SKILL_DIR}/scripts/collect.mjs" project > evidence.json`，成功后运行 `node "{SKILL_DIR}/scripts/check-evidence.mjs" evidence.json`。按[文件采集](references/collection.md)、[Electron 运行采集](references/electron-collection.md)及[覆盖清单](references/coverage.md)选择必测场景。
 
-按[跨框架验收](references/desktop-acceptance.md)逐应用核对兼容更新并复验。界面取样遵循[桌面验收](https://github.com/rockbenben/aishort-skills/blob/main/skills/desktop-app-style/SKILL.md#验收与交付)，共用证据。
+按[跨框架验收](references/desktop-acceptance.md)逐应用核对兼容更新并复验。界面取样遵循 desktop-app-style 的「验收与交付」，共用证据。
 
 ## 验证与交付
 
