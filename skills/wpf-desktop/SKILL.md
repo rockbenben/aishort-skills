@@ -1,11 +1,11 @@
 ---
 name: wpf-desktop
 description: >-
-  Build, debug, upgrade and package Windows WPF/XAML apps.
-  用于 WPF 原生实现与排障，包括窗口生命周期、多屏 DPI、热键录制与选择、可选键盘钩子、登录自启、NuGet 和 .NET 10 LTS 发布。
+  Use when building, debugging, upgrading or packaging Windows WPF/XAML apps.
+  用于 WPF 原生实现与排障，包括窗口生命周期、多屏 DPI、热键录制与选择、常驻应用热键失效、后台执行与框架替换评估、可选键盘钩子、登录自启、NuGet 和 .NET 10 LTS 发布。
 
 metadata:
-  version: "1.3.100"
+  version: "1.3.101"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
@@ -52,6 +52,7 @@ metadata:
 | 用户目标 | 实现与验收依据 |
 | --- | --- |
 | 新建、整体升级或通用维护 | 按[项目配置](references/project-setup.md)选择组件和分发方式。新建和整体升级对齐 [.NET 10 LTS 基线](references/upgrade-dependencies.md#对齐技能指定的大版本)。通用维护覆盖实际使用的窗口、托盘、自启和分发路径。 |
+| 评估替换 WPF 或拆分后台引擎 | [定位阻塞与验证依赖边界](references/project-setup.md#评估框架替换与后台执行) |
 | 修复具体故障 | 从[原生故障排查](#原生故障排查)选症状，复现用户操作，再验证受影响的正常入口。 |
 | 修改 XAML 或评审窗口 | 查[主题与控件](references/project-setup.md#界面主题与控件库)和[窗口布局与 DPI](references/window-layout.md)。 |
 | 接入托盘、热键或 Shell | 查[窗口与托盘生命周期](references/window-lifecycle.md)、[热键录制与选择](references/hotkeys.md)或[Shell 集成与输入](references/shell-input.md)。 |
@@ -75,6 +76,7 @@ metadata:
 | 面板反复唤出时随条目数变慢，或显示后马上消失 | [检查列表布局](references/window-lifecycle.md#面板重复唤出时随条目数变慢) · [检查透明度与失焦收起](references/window-lifecycle.md#面板刚唤出就消失) |
 | 跨屏坐标、小屏对话框、托盘菜单落位、标题栏命中、系统贴靠、主题、胶囊变椭圆或长译文错位 | [窗口布局、DPI 与主题](references/window-layout.md) |
 | Shell 图标与定位、外部窗口/锁键查询、全局监听或提权异常 | [Shell 集成与输入](references/shell-input.md) |
+| 界面卡住、退到托盘或解锁后全局热键失效 | [热键接收与恢复](references/hotkey-runtime.md) · [常驻应用稳定性验收](references/dev-switches.md#常驻应用稳定性验收) |
 | 快捷键录制异常或注册失败 | [录制与选择](references/hotkeys.md) · [全局热键](references/shell-input.md#全局热键与快捷键录制) |
 | 登录自启设置与系统状态不一致 | [自启部署与排查](references/startup.md)。分别核对设置草稿、已保存偏好和系统回读值。 |
 | 配置回写、扫描卡顿、临时文件或列表状态异常 | [配置、文件与视图状态](references/data-settings.md)。设置互相覆盖时查[回填与保存回归](references/dev-switches.md#设置回归回填与保存)。 |

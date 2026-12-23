@@ -85,6 +85,16 @@ public partial class MainViewModel : ObservableObject
 - 复用当前主题的 `ScrollViewer` 和 `ScrollBar` 样式。改滚动条模板时保留 `PART_Track`、可拖动的 `Thumb`、横纵方向与分页命令，高对比度下使用系统画刷。长列表沿用控件内部的滚动容器以保留虚拟化。[WPF ScrollBar](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/controls/scrollbar)
 - 在两栏间给 `GridSplitter` 单独留一列。自定义样式时可用透明背景覆盖命中区。两侧都要限制时可用两个星号宽度列，各自设 `MinWidth`。[WPF 调整列宽](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/controls/how-to-resize-columns-with-a-gridsplitter)
 
+### 评估框架替换与后台执行
+
+先明确 UI 忙碌时仍须完成哪些操作。用同一条命令对照正常入口与无窗口调用，分别记录输入到达、入队、开始执行、完成和界面更新的时间。只读评估先用已有日志和调用链，缺少证据时列出待验证的假设。
+
+- 输入未到达时查注册结果和[消息循环](hotkey-runtime.md)。已入队却迟迟未启动时，查 Dispatcher 调度、同步等待和共享锁。两条路径都慢时，检查业务执行、I/O 和原生调用。若仅界面更新慢，单独测量布局与渲染。
+- 对需要独立运行的任务，让后台核心接收普通数据、取消令牌和服务接口，由桌面入口注入实现。窗口、对话框和控件更新留在 UI 层。按组件要求为 COM 或剪贴板操作提供合适的线程单元和消息循环，避免把所有调用直接移到线程池。
+- 先用最小改动验证瓶颈。只有候选框架能改善已定位的问题或满足现有方案缺少的能力时，再对照同一负载、目标系统、离线部署和升级约束评估迁移收益。按需拆分类库，单进程也能隔离依赖。
+
+为承诺独立运行的核心加两道回归检查。用 `Assembly.GetReferencedAssemblies()` 核对编译后的直接引用，按项目边界拒绝桌面主程序及不允许的 WPF 引用（如 `PresentationFramework`、`PresentationCore`）。再用不创建 WPF Application、窗口或 UI 消息循环的测试宿主，运行一条代表性非交互流程，验证完成、失败与取消。第二项能发现接口实现偷偷回到 UI 线程的情况。
+
 ### 按边界组织工程与测试
 
 ```
