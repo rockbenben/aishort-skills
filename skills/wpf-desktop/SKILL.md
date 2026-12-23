@@ -5,7 +5,7 @@ description: >-
   用于 WPF 原生实现与排障，包括窗口生命周期、多屏 DPI、热键录制与选择、可选键盘钩子、登录自启、NuGet 和 .NET 10 LTS 发布。
 
 metadata:
-  version: "1.3.99"
+  version: "1.3.100"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
