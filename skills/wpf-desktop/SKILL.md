@@ -2,10 +2,10 @@
 name: wpf-desktop
 description: >-
   Use when building, debugging, upgrading or packaging Windows WPF/XAML apps.
-  用于 WPF 原生实现与排障，包括窗口生命周期、多屏 DPI、热键录制与选择、常驻应用热键失效、后台执行与框架替换评估、可选键盘钩子、登录自启、NuGet 和 .NET 10 LTS 发布。
+  用于 WPF 原生实现与排障，包括窗口生命周期、多屏 DPI、热键录制与选择、常驻应用热键失效、后台执行与框架替换评估、Windows 自动化（剪贴板、UIA、断点恢复）、可选键盘钩子、登录自启、NuGet 和 .NET 10 LTS 发布。
 
 metadata:
-  version: "1.3.101"
+  version: "1.3.102"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
@@ -56,6 +56,7 @@ metadata:
 | 修复具体故障 | 从[原生故障排查](#原生故障排查)选症状，复现用户操作，再验证受影响的正常入口。 |
 | 修改 XAML 或评审窗口 | 查[主题与控件](references/project-setup.md#界面主题与控件库)和[窗口布局与 DPI](references/window-layout.md)。 |
 | 接入托盘、热键或 Shell | 查[窗口与托盘生命周期](references/window-lifecycle.md)、[热键录制与选择](references/hotkeys.md)或[Shell 集成与输入](references/shell-input.md)。 |
+| 自动化写回剪贴板、操作外部控件或中断后续跑 | [Windows 自动化](references/windows-automation.md)涵盖并发写入、UI Automation 重试和跨重启防重。 |
 | 保存设置或实现登录自启 | 按[配置保护](references/data-settings.md#配置损坏后自动保存把原文件覆盖成默认配置)处理读写。按[自启部署与回读](references/startup.md)选择模式，管理员自启接入[后端与隔离测试](references/startup-template.md)。 |
 | 增加烟测或交互测试 | 按[开发与验证工具](references/dev-switches.md)选择 XAML smoke、STA 测试或针对性探针。 |
 | 构建、签名、打包或发布 | 仅构建时核对目标配置与构建结果。分发时按[产物验证](references/github-actions.md#产物验证)逐包核对运行证据。`package-release` 通过仅证明 x64 解包应用跑过烟测。ARM64 另验原生运行，安装版另验安装、启动和适用的升级卸载路径。公开发布或提交 winget 须有用户授权。 |
