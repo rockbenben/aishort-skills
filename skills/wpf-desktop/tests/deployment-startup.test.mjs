@@ -8,6 +8,8 @@ import {join} from 'node:path';
 test('startup checks exported state without registering or launching anything', {skip: process.platform !== 'win32'}, t => {
   const cwd = fs.realpathSync.native(fs.mkdtempSync(join(tmpdir(), 'startup test ')));
   t.after(() => fs.rmSync(cwd, {force:true, recursive:true}));
+  // The standalone readback must not inherit an unrelated SDK from TEMP.
+  fs.writeFileSync(join(cwd,'global.json'), JSON.stringify({sdk:{version:'11.0.101',rollForward:'disable'}}));
   const exe = join(cwd,'App.exe');
   fs.writeFileSync(exe,'fixture');
   const sid = 'S-1-5-21-111-222-333-1001';
@@ -24,7 +26,7 @@ test('startup checks exported state without registering or launching anything', 
   const plain = {...base,Mode:'plain',Run:'"'+exe+'" --tray'};
   const run = (rows, expected) => {
     fs.writeFileSync(join(cwd,'report.json'),JSON.stringify(rows));
-    const r = spawnSync('pwsh',['-NoProfile','-File',join(import.meta.dirname,'../scripts/check-startup.ps1'),'-Report','report.json'],{cwd,encoding:'utf8',timeout:90000});
+    const r = spawnSync('pwsh',['-NoProfile','-File',join(import.meta.dirname,'../scripts/check-startup.ps1'),'-Report','report.json'],{cwd,encoding:'utf8',timeout:90000,env:{...process.env,TEMP:cwd,TMP:cwd}});
     if (expected) {
       assert.notEqual(r.status,0);
       assert.match(r.stderr,expected);

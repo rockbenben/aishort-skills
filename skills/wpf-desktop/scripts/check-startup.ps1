@@ -32,6 +32,8 @@ try {
         $options | ConvertTo-Json | Set-Content -LiteralPath $source -Encoding utf8NoBOM
         $inputs = @('--live',$source,$exe.FullName,$Mode.ToLowerInvariant())
     } else { $inputs = @($source) }
+    # This temporary compilation sits outside the caller's global.json scope.
+    Copy-Item -LiteralPath (Join-Path $templates 'global.json') -Destination $root.FullName
     $project = New-Item -ItemType Directory -Path (Join-Path $root.FullName 'audit')
     Copy-Item -LiteralPath (Join-Path $templates 'ElevatedStartup.cs') -Destination $root.FullName
     Copy-Item -LiteralPath (Join-Path $templates 'ElevatedStartup.Tests/ElevatedStartup.Tests.csproj.txt') -Destination (Join-Path $project.FullName 'Audit.csproj')

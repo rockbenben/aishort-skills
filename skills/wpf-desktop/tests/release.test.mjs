@@ -183,7 +183,8 @@ if ($Phase -eq 'Publish') { $options.ReleaseId = '42' }
 });
 
 test('WPF CI accepts only stable .NET 10 SDK and matching publish profiles', {skip: process.platform !== 'win32'}, () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-profile-'));
+  const root = dotnetProject('wpf-profile-');
+  assert.match(JSON.parse(fs.readFileSync(path.join(root, 'global.json'), 'utf8')).sdk.version, /^10\./);
   const run = (script, overrides = {}) => spawnSync('pwsh', ['-NoProfile', '-File', path.join(root, script)], {
     cwd: root, encoding: 'utf8', timeout: 30000, env: {...process.env, TAG: 'v1.2.3', ...overrides},
   });

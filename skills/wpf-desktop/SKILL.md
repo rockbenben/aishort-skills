@@ -25,6 +25,7 @@ metadata:
       - templates/WindowBounds.cs
       - templates/ShellFileTypeIcons.cs
       - templates/ci.yml
+      - templates/global.json
       - templates/setup-x64.isi
       - templates/per-user-uninstall.isi
       - templates/test-installed-release.ps1.txt
