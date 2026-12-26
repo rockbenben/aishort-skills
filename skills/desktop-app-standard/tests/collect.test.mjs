@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,mkdirSync,rmSync,writeFileSync} from 'node:fs';
+import {linkSync,mkdtempSync,mkdirSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
 import {spawnSync} from 'node:child_process';
@@ -96,6 +96,13 @@ test('collect project, configuration, artifacts, HAR and snapshots without proje
   check(0,'upgrade','before','after','running','wanted','reopened');
   check(1,'upgrade','before','after','running','wanted','initial');
   run('collect',2,'upgrade','before','after','after','wanted','reopened');
+  put('older',{version:'1.0.0'});
+  check(1,'upgrade','after','before','older','wanted','reopened');
+  for (const file of ['after','wanted']) linkSync(join(cwd,file),join(cwd,file+'.link'));
+  run('collect',2,'upgrade','before','after','after.link','wanted','reopened');
+  run('collect',2,'upgrade','before','after','running','wanted','wanted.link');
+  put('empty','');
+  run('collect',2,'upgrade','before','after','running','wanted','empty');
   run('collect',2,'settings','initial','wanted','wanted');
   run('collect',2,'project','--create');
   put('invalid','SECRET');

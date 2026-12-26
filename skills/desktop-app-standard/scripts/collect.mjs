@@ -189,8 +189,11 @@ function settings(o, initial, desired, reopened) {
     deleted:Object.keys(old).filter(k => !Object.hasOwn(expected,k)),reopened:actual});
 }
 function upgrade(o, old, target, running, before, after) {
-  need(realpathSync(target) !== realpathSync(running) && realpathSync(before) !== realpathSync(after),
-    'expected separate installed and retained files');
+  for (const pair of [[target,running],[before,after]]) {
+    const [a,b] = pair.map(file => statSync(file,{bigint:true}));
+    need(a.isFile() && b.isFile() && a.size > 0n && b.size > 0n &&
+      (a.dev !== b.dev || a.ino !== b.ino), 'expected independent nonempty upgrade files');
+  }
   const ver = f => version(json(f).version);
   emit('upgrade',{previous:ver(old),target:ver(target),running:ver(running),
     retained:{data:digest(readFileSync(before))},reopened:{data:digest(readFileSync(after))}});

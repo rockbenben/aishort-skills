@@ -269,7 +269,9 @@ const rules = {
   },
   upgrade(r) {
     strings(r, 'target running previous');
-    need(r.previous !== r.target && r.target === r.running && object(r.retained) && same(r.retained,r.reopened), 'upgrade readback');
+    need(r.previous !== r.target && r.target === r.running && object(r.retained) &&
+      Object.keys(r.retained).length && same(r.retained,r.reopened), 'upgrade readback');
+    if (exact(r.previous) && exact(r.target)) need(compare(r.previous,r.target) < 0, 'downgrade');
   },
   updateFailure(r) {
     const feedback = new Map([['current','current'],['queryFailed','error'],['missingAsset','unavailable'],['invalidSignature','error'],['offline','error']]);

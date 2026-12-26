@@ -85,6 +85,7 @@ test('target observations check every documented scenario and reject drift', t =
   run([older],0);
   assert.match(bad('rust',{...older,tauri:'2.13.0'}),/1\.92/);
   bad('version',{installed:'44.0.0'});
+  bad('upgrade',{retained:{},reopened:{}});
   bad('storage',{syncCalls:1});
   bad('lock',{competingWritesAccepted:1});
   bad('handoff',{installed:'portable',asset:'portable'});
