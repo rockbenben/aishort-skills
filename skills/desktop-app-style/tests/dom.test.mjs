@@ -26,7 +26,7 @@ test('measure a rendered project and reject source regressions',{skip:!chrome &&
     '<h1>Title</h1><button data-primary>Save</button><progress value=1 max=2></progress><output>50%</output>'+
     '<a aria-label="Home" href="https://github.com/acme/tool"><svg width=12 height=12></svg></a>';
   const changed=html.replace('50%','52%').replace('data-primary','data-primary style="margin-left:2000px"').replace('acme','evil').replace('transition:none','transition:color 1s');
-  verify(html,'window,repository,progress',[]);
+  verify(html,'window,repository,progress',['--wait','0.5']);
   const errors=verify(changed,'window,repository,progress',[],1);
   for (const id of ['window','repository','progress']) assert.match(errors,new RegExp(id));
   for (const [page,status] of [[html,0],[changed,1]]) verify(page,'motion',['--target','h1','--limit','0'],status);
@@ -53,10 +53,15 @@ test('measure a rendered project and reject source regressions',{skip:!chrome &&
 
 test('DOM help and missing required options work without launching a browser', () => {
   const run = (...args) => spawnSync(process.execPath,[join(import.meta.dirname,'../collect-dom.mjs'),...args],{encoding:'utf8'});
-  for (const [option,value] of [['limit','oops'],['limit','-1'],['limit','Infinity'],['limit','0.2'],['width','0'],['height','0.5'],['wait','NaN'],['match-start','-1']]) {
+  for (const [option,value] of [['limit','oops'],['limit','-1'],['limit','Infinity'],['limit','0.2'],['width','0'],['height','0.5'],['wait','NaN'],['match-start','-1'],
+    ['wait','-0.5'],['wait','Infinity'],['wait','2147483648'],['width','999999999999'],['height','10000001']]) {
     const result = run('missing.html','motion','--target','p','--limit=0','--'+option+'='+value);
     assert.equal(result.status,2);
     assert.ok(result.stderr.includes('--'+option),result.stderr);
+  }
+  for (const args of [['--wait','0.5'],['--width','10000000'],['--wait','0'],['--height','1']]) {
+    const result = run('missing.html','window',...args);
+    assert.match(result.stderr,/Invalid URL/,result.stderr);
   }
   const help = run('--help');
   assert.equal(help.status,0,help.stderr);

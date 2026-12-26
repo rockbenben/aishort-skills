@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import {readFileSync, statSync} from 'node:fs';
 import {basename} from 'node:path';
+import {versionFromTag} from './release-version.mjs';
 import {load} from './vendor/js-yaml.mjs';
 
 const installs = new Map([
@@ -85,12 +86,45 @@ if (!setup) fail('workflow', 'add setup-node');
 if (option?.endsWith('tauri') && !tauri) fail('workflow', 'missing tauri-action');
 if (option?.startsWith('--release-')) checkRelease(option === '--release-tauri');
 
+// Follow filter order, including re-inclusion. Do not guess the intersection of arbitrary globs.
+function versionFilters(tags, stack) {
+  if (!Array.isArray(tags)) return false;
+  const active = new Set();
+  let review = false;
+  for (const tag of tags) {
+    if (typeof tag !== 'string' || !tag.trim()) return false;
+    const exclude = tag.startsWith('!');
+    const pattern = exclude ? tag.slice(1) : tag;
+    if (!pattern) return false;
+    const glob = /[*?+\[\\]/.test(pattern);
+    const prefix = /^([^*?+\[\\]*)\*{1,2}$/.exec(pattern)?.[1];
+    if (exclude) {
+      for (const include of active) {
+        const fixed = include.split(/[*?+\[\\]/,1)[0];
+        const guaranteed = include[fixed.length] === '?' ? fixed.slice(0,-1) : fixed;
+        if (include === pattern || (prefix !== undefined && guaranteed.startsWith(prefix))) active.delete(include);
+      }
+      if (glob && prefix === undefined) review = true;
+    } else {
+      if (!pattern.startsWith('v')) return false;
+      if (!glob) {
+        try { versionFromTag(pattern,stack); } catch { return false; }
+      } else if (!/^v(?:\*{1,2}|(?:0|[1-9]\d*)\.(?:(?:0|[1-9]\d*)\.)?\*)$/.test(pattern)) {
+        if (prefix !== undefined && /^v[a-z]/i.test(prefix)) return false;
+        review = true;
+      }
+      active.add(pattern);
+    }
+  }
+  if (active.size && review) console.warn('Review complex release tag filters against actual version tags');
+  return active.size > 0;
+}
+
 function checkRelease(isTauri) {
   // Both templates publish after a successful tag run, including manual dispatch.
   const push = workflow.on?.push;
   const versionTags = Array.isArray(push?.tags) && Object.keys(push).every(key=>key==='tags') &&
-    push.tags.some(tag=>typeof tag === 'string' && tag.startsWith('v')) &&
-    push.tags.every(tag=>typeof tag === 'string' && /^(?:v|!).+/.test(tag));
+    versionFilters(push.tags,isTauri ? 'tauri' : 'electron');
   if (!events.length || events.some(e => e !== 'workflow_dispatch' && !(e === 'push' && versionTags)))
     fail('release', 'expected release triggers: version tag filters or manual dispatch');
   const {validate, build} = workflow.jobs;

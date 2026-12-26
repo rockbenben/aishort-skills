@@ -421,25 +421,38 @@ function checkTauriRelease(workflow, build) {
   const attachments = steps.filter(s=>/\bgh\s+release\s+upload\b/.test(s.run));
   const records = steps.filter(s=>s.run?.includes('/record-build.sh') || s.with?.name?.startsWith('tauri-evidence-'));
   assert.ok(attachments.length && records.length >= 2);
-  for (const event_name of ['push','workflow_dispatch']) {
-    const github = {event_name,ref:'refs/tags/v1.0.0'};
+  assert.ok(runners.has('windows-latest'));
+  assert.equal(build.on.workflow_call.inputs.publish.type,'boolean');
+  const tag = 'refs/tags/v1.0.0';
+  const scenarios = [
+    ['push',tag], ['workflow_dispatch',tag],
+    ['workflow_dispatch','refs/heads/main'], ['workflow_dispatch','refs/heads/feature/test'],
+  ];
+  for (const [event_name,ref] of scenarios) {
+    const github = {event_name,ref,ref_type:ref.startsWith('refs/tags/') ? 'tag' : 'branch',
+      ref_name:ref.split('/').slice(2).join('/')};
     const release = event_name === 'push';
-    const evaluate = (expr, inputs) => vm.runInNewContext(expr.replace(/^\$\{\{(.*)\}\}$/, '$1'),{github,inputs});
+    // Only if: accepts an expression without delimiters. Unwrapped with: strings are literals.
+    function evaluate(value, inputs, condition = false) {
+      if (typeof value !== 'string') return value;
+      const wrapped = value.trim().match(/^\$\{\{([\s\S]*)\}\}$/);
+      if (!wrapped && !condition) return value;
+      return vm.runInNewContext(wrapped ? wrapped[1] : value,{github,inputs});
+    }
     const publish = evaluate(caller.publish);
-    assert.equal(publish,release);
+    assert.equal(publish,release,'publish');
     for (const condition of [jobs.draft.if,jobs['verify-draft'].if])
-      assert.equal(evaluate(condition),release);
+      assert.equal(evaluate(condition,{},true),release);
     for (const runner of runners) {
       const inputs = {publish,runner};
-      assert.equal(evaluate(action.uploadWorkflowArtifacts,inputs),!release);
-      for (const key of ['tagName','releaseName']) {
-        const value = evaluate(action[key],inputs);
-        if (release) assert.match(value,/v__VERSION__/,key);
-        else assert.equal(value,'',key);
-      }
+      assert.equal(evaluate(action.uploadWorkflowArtifacts,inputs),!release,'uploadWorkflowArtifacts');
+      assert.equal(evaluate(action.tagName,inputs),release ? 'v__VERSION__' : '','tagName');
+      const name = evaluate(action.releaseName,inputs);
+      if (release) assert.match(name,/v__VERSION__/,'releaseName');
+      else assert.equal(name,'','releaseName');
       for (const step of [...attachments,...records]) {
         const expected = release && (!attachments.includes(step) || runner === 'windows-latest');
-        assert.equal(step.if === undefined || evaluate(step.if,inputs),expected,step.name ?? step.with.name);
+        assert.equal(step.if === undefined || evaluate(step.if,inputs,true),expected,step.name ?? step.with.name);
       }
     }
   }
@@ -463,6 +476,26 @@ test('Tauri dispatch skips draft creation, upload and verification even on a tag
     else steps.find(s=>s.id==='tauri').with[key] = key === 'uploadWorkflowArtifacts' ? 'true' : "'v__VERSION__'";
     assert.throws(()=>checkTauriRelease(workflow,broken),assert.AssertionError,key);
   }
+});
+
+test('Tauri release checks distinguish manual refs, literals and expressions', () => {
+  const workflow = load(read('nextjs-to-tauri/desktop-build.yml'));
+  const build = load(read('nextjs-to-tauri/tauri-build.yml'));
+  const change = mutate => {
+    const copy = structuredClone(build);
+    const steps = copy.jobs.build.steps;
+    mutate(steps.find(s=>s.id==='tauri').with,steps.find(s=>s.run?.includes('gh release upload')));
+    return () => checkTauriRelease(workflow,copy);
+  };
+  for (const ref of ['refs/heads/main','refs/heads/feature/test']) {
+    assert.throws(change((_,step)=>{
+      step.if = "inputs.runner == 'windows-latest' && (inputs.publish || github.ref == '" + ref + "')";
+    }), /Attach portable exe/);
+  }
+  for (const key of ['tagName','releaseName','uploadWorkflowArtifacts'])
+    assert.throws(change(action=>{action[key] = action[key].slice(3,-2)}), new RegExp(key));
+  assert.throws(change(action=>{action.tagName = action.tagName.replace('v__','not-v__')}),/tagName/);
+  change((_,step)=>{step.if = '${{ ' + step.if + ' }}'})();
 });
 
 test('Tauri checks the pinned source, tracked config and private keys before draft and build', t => {

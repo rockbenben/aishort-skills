@@ -46,6 +46,12 @@ for (const name of ['ci', 'release-electron', 'release-tauri']) {
       check(source.replace('  workflow_dispatch:', ''), 0);
       for (const tags of ["['v1.*']","['v1.*','v2.*','!v2.*-beta']"])
         check(source.replace("['v*']",tags),0);
+      for (const tags of ["['visit']","['v1.0']","['v*','!v*']","['v1.*','!v*']","['v1.*','v2.*','!v1.*','!v2.*']"])
+        assert.match(check(source.replace("['v*']",tags),1),/release triggers/);
+      for (const tags of ["['v1.2.3']","['v*','!v*','v2.*']","['v1.*','v2.*','!v1.*']"])
+        check(source.replace("['v*']",tags),0);
+      check(source.replace("['v*']","['v1.2.3-rc.1']"),name === 'release-tauri' ? 0 : 1);
+      assert.match(check(source.replace("['v*']","['v[0-9]+.*']"),0),/review.*tag/i);
       const manual = source.replace(/  push:\s+tags: \['v\*'\]\s+workflow_dispatch:/,'  workflow_dispatch:');
       assert.notEqual(manual,source);
       check(manual,0);

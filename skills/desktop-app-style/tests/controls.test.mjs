@@ -15,7 +15,7 @@ function run(t, data, status, ...args) {
   writeFileSync(file, '\uFEFF' + JSON.stringify(data));
   const result = spawnSync(process.execPath, [join(import.meta.dirname, '../check-controls.mjs'), file, ...args], {encoding: 'utf8'});
   assert.equal(result.status, status, result.error?.message || result.stderr);
-  return result.stderr;
+  return args.includes('--summary-json') ? JSON.parse(result.stdout) : result.stderr;
 }
 
 test('desktop controls accept named icons and consistently enabled or disabled commands', t => {
@@ -152,12 +152,22 @@ test('legacy observations retain original checks but cannot supply required evid
 test('literal highlights use the first exact UTF-16 match unless explicitly given a range', t => {
   const row = {kind:'highlight',id:'hit',source:'abc abc',rendered:'abc abc',match:[4,7],
     query:'abc',current:'abc',marked:'abc',markedStart:4,insertedElements:0};
-  run(t,[row],1,'--require','highlight');
+
   run(t,[{...row,mode:'range'}],0,'--require','highlight');
   run(t,[{...row,mode:'unknown'}],2);
   run(t,[{...row,match:[0,3],markedStart:0}],0);
   const accent = {...row,source:'é',rendered:'é',match:[0,1],marked:'é',markedStart:0,query:'e\u0301',current:'e\u0301'};
-  run(t,[accent],1);
+  for (const old of [row,accent]) {
+    assert.match(run(t,[old],0),/LEGACY.*mode/);
+    assert.match(run(t,[old],2,'--require','highlight'),/mode/);
+    run(t,[{...old,mode:'first'}],1);
+    run(t,[{...old,markedStart:8}],1);
+    run(t,[{...old,rendered:'changed'}],1);
+  }
+  run(t,[{...accent,mode:'range'}],1);
+  const summary = run(t,[row,accent,{...row,mode:'range'}],0,'--summary-json');
+  assert.equal(summary.current,1);
+  assert.equal(summary.legacy.length,2);
   run(t,[{...accent,query:'é',current:'é'}],0);
 });
 

@@ -96,6 +96,16 @@ test('WPF checks target observations and reports each broken scenario', t => {
     assert.match(check(phases.map(r=>({...r,[field]:recovery[field]})),2,'--require','recovery'),/reused/);
   check(phases.map(r=>({...recovery,phase:r.phase})),2,'--require','recovery');
   check(phases.map(r=>({...r,workerPid:12,restartedPid:12})),0,'--require','recovery');
+  const other = phases.map(r=>({...r,id:'history',expected:{undo:1},first:{undo:1},second:{undo:1}}));
+  check([...phases,...other],0,'--require','recovery');
+  const rotated = other.map((r,i)=>({...r,phase:phases[(i+1)%3].phase}));
+  assert.match(check([...phases,...rotated],2,'--require','recovery'),/conflict/);
+  for (const change of [{workerPid:95},{restartedPid:97},{workerInstance:'new-process'},
+    {restartedInstance:'new-restart'},{runId:'renamed'}])
+    assert.match(check([recovery,{...other[0],...change}],2),/conflict/);
+  const next = {...other[1],workerInstance:recovery.restartedInstance,workerPid:recovery.restartedPid};
+  check([recovery,next],0);
+  assert.match(check([recovery,{...next,workerPid:99}],2),/conflicting PID/);
   check([{...recovery,workerInstance:undefined}],2);
   check([{...recovery,restartedPid:0}],1);
   for (const item of phases)

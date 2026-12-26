@@ -19,22 +19,75 @@ function anchors(text) {
   return ids;
 }
 
-// Keep literal {SKILL_DIR} placeholders, but ignore non-interpolating PowerShell variables.
-function powerShellLine(line) {
-  let quote = '', code = '';
+// Tokenize only the command boundaries needed for PowerShell path examples.
+function* powerShellStatements(line, state) {
+  let code = '';
   for (let i=0; i<line.length; i++) {
     const c = line[i];
-    if (!quote && c === '#' && (!i || /[\s;]/.test(line[i-1]))) break;
-    if (c === '\x60' && quote !== "'") {
+    if (state.comment) {
+      if (line.startsWith('#>',i)) {
+        state.comment = false;
+        i++;
+      }
+      continue;
+    }
+    if (!state.quote && line.startsWith('<#',i)) {
+      state.comment = true;
       code += ' ';
       i++;
       continue;
     }
-    if (c === quote) quote = '';
-    else if (!quote && (c === '"' || c === "'")) quote = c;
-    code += quote === "'" && c === '$' ? ' ' : c;
+    if (!state.quote && c === '#' && (!i || /[\s;]/.test(line[i-1]))) break;
+    if (c === '\x60' && state.quote !== "'") {
+      code += ' ';
+      i++;
+      continue;
+    }
+    if (!state.quote && c === ';') {
+      yield code;
+      code = '';
+      continue;
+    }
+    if (c === state.quote) state.quote = '';
+    else if (!state.quote && (c === '"' || c === "'")) state.quote = c;
+    if (state.quote === "'" && c === '$') {
+      if (line[i+1] === '{') i++;
+      code += ' ';
+    } else code += c;
   }
-  return code;
+  yield code;
+}
+
+function checkScripts(text, bundle, report) {
+  const aliases = new Set();
+  let language = '', state = {};
+  for (const raw of text.split(/\r?\n/)) {
+    const fence = raw.match(/^ {0,3}(?:\x60{3,}|~{3,})\s*(\w*)/);
+    if (fence) {
+      aliases.clear();
+      language = fence[1].toLowerCase();
+      state = {};
+      continue;
+    }
+    const ps = ['powershell','pwsh','ps1'].includes(language) ||
+      (!language && (aliases.size || state.comment || /^\s*\$\w+\s*=/.test(raw)));
+    for (const statement of ps ? powerShellStatements(raw,state) : [raw]) {
+      const line = statement.replaceAll('\\','/');
+      const assignment = ps && line.match(/^\s*\$(?:\{(\w+)\}|(\w+))\s*=\s*(.*)$/);
+      if (assignment) {
+        const variable = (assignment[1] ?? assignment[2]).toLowerCase();
+        if (/^(['"])\{SKILL_DIR\}\1\s*$/.test(assignment[3])) aliases.add(variable);
+        else aliases.delete(variable);
+      }
+      const refs = /(?:\{SKILL_DIR\}|\$(?:\{(\w+)\}|(\w+)))\/([\w./-]+\.(?:m?js|ps1))\b/g;
+      for (const [,braced,plain,script] of line.matchAll(refs)) {
+        const variable = braced ?? plain;
+        if (variable && variable !== 'SKILL_DIR' &&
+            !(ps && (variable.toUpperCase() === 'SKILL_DIR' || aliases.has(variable.toLowerCase())))) continue;
+        if (!bundle.has(script)) report(script);
+      }
+    }
+  }
 }
 
 export function checkLinks(root, documents, bundle) {
@@ -43,29 +96,7 @@ export function checkLinks(root, documents, bundle) {
   const cache = new Map();
   for (const file of documents) {
     const text = read(file);
-    if (bundle) {
-      const aliases = new Set();
-      let powershell = false;
-      for (const raw of text.split(/\r?\n/)) {
-        const fence = raw.match(/^ {0,3}(?:\x60{3,}|~{3,})\s*(\w*)/);
-        if (fence) {
-          aliases.clear();
-          powershell = /^(powershell|pwsh|ps1)$/i.test(fence[1]);
-          continue;
-        }
-        const line = (powershell || aliases.size || /^\s*\$\w+\s*=/.test(raw) ? powerShellLine(raw) : raw).replaceAll('\\','/');
-        const assignment = line.match(/^\s*\$(\w+)\s*=\s*(.*)$/);
-        if (assignment) {
-          const variable = assignment[1].toLowerCase();
-          if (/^(['"])\{SKILL_DIR\}\1\s*;?\s*$/.test(assignment[2])) aliases.add(variable);
-          else aliases.delete(variable);
-        }
-        for (const [, variable, script] of line.matchAll(/(?:\{SKILL_DIR\}|\$(\w+))\/([\w./-]+\.(?:m?js|ps1))\b/g)) {
-          if (variable && variable.toUpperCase() !== 'SKILL_DIR' && !aliases.has(variable.toLowerCase())) continue;
-          if (!bundle.has(script)) issues.push(file + ' → ' + script + ' outside the publish bundle');
-        }
-      }
-    }
+    if (bundle) checkScripts(text,bundle,script=>issues.push(file + ' → ' + script + ' outside the publish bundle'));
     for (const [, href] of prose(text).matchAll(/\]\(([^\s()]+)(?:\s+"[^"]*")?\)/g)) {
       if (/^(?:[a-z][\w+.-]*:|\/\/)/i.test(href)) continue;
       let target, fragment;

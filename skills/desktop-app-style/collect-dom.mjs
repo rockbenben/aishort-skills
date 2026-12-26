@@ -80,7 +80,7 @@ function measure(kind, o) {
       const prefix = document.createRange();
       prefix.selectNodeContents(el);
       prefix.setEndBefore(marks[0]);
-      return {...(range ? {mode:'range'} : {}),source,rendered:el.textContent,match:[start,start+o.query.length],marked:marks[0].textContent,
+      return {mode:range ? 'range' : 'first',source,rendered:el.textContent,match:[start,start+o.query.length],marked:marks[0].textContent,
         markedStart:prefix.toString().length,
         insertedElements:el.querySelectorAll('*:not(mark)').length,query:o.query,current:one(o.search || 'input[type=search]').value};
     },
@@ -286,13 +286,16 @@ if (process.argv.length === 3 && process.argv[2] === '--help') {
       if (o[option] === undefined || (option !== 'unit' && !o[option].trim()))
         throw Error(kind + ' requires --' + option);
   }
-  for (const key of ['limit','wait','width','height','match-start']) {
-    if (o[key] === undefined) continue;
-    const n = Number(o[key]);
-    const min = ['width','height'].includes(key) ? 1 : 0;
-    if (!o[key].trim() || !Number.isSafeInteger(n) || n < min || (key === 'wait' && n > 2147483647))
-      throw Error('Invalid --' + key + ', expected an integer >= ' + min);
+  function numeric(key, valid, expected) {
+    if (o[key] !== undefined && (!o[key].trim() || !valid(Number(o[key]))))
+      throw Error('Invalid --' + key + ', expected ' + expected);
   }
+  numeric('wait', n=>Number.isFinite(n) && n >= 0 && n <= 2147483647, '0 to 2147483647 ms');
+  for (const key of ['limit','match-start'])
+    numeric(key, n=>Number.isSafeInteger(n) && n >= 0, 'a nonnegative integer');
+  // CDP setDeviceMetricsOverride uses 0 to disable the override.
+  for (const key of ['width','height'])
+    numeric(key, n=>Number.isInteger(n) && n >= 1 && n <= 10000000, '1 to 10000000 whole pixels');
   if (kinds.split(',').includes('repository') && !o.repo && existsSync('package.json')) {
     const repo = JSON.parse(readFileSync('package.json','utf8')).repository;
     o.repo = (repo?.url || repo || '').match(/^(?:(?:git\+)?https:\/\/github\.com\/|git@github\.com:|github:)?([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/)?.[1];

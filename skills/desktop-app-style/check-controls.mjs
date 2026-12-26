@@ -204,16 +204,22 @@ const rules = new Map([
   }],
   ['highlight', {
     fields: {source: key, rendered: text, match: v => Array.isArray(v) && v.length === 2 && v.every(count), marked: text, markedStart: count, insertedElements: count, query: text, current: text},
-    check(s, fail) {
+    check(s, fail, legacy) {
       const [start, end] = s.match;
       const boundaries = new Set([...new Intl.Segmenter().segment(s.source)].map(part => part.index));
       boundaries.add(s.source.length);
       if (s.mode !== undefined && !['first','range'].includes(s.mode)) throw Error('unknown highlight mode');
-      const literal = s.markedStart !== undefined;
-      if ((literal && (!key(s.query) || s.marked !== s.query || s.markedStart !== start ||
-          (s.mode !== 'range' && s.source.indexOf(s.query) !== start))) ||
-          start >= end || !boundaries.has(start) || !boundaries.has(end) || s.source.slice(start, end) !== s.marked) fail('highlight differs from original match');
-      if (s.rendered !== s.source || s.insertedElements || s.query !== s.current) fail('unsafe rendering or changed query');
+      if (start >= end || !boundaries.has(start) || !boundaries.has(end) || s.source.slice(start,end) !== s.marked)
+        return fail('highlight differs from original match');
+      if (s.rendered !== s.source || s.insertedElements || s.query !== s.current)
+        return fail('unsafe rendering or changed query');
+      if (s.markedStart === undefined) return; // Oldest format, already classified as legacy.
+      if (!key(s.query) || s.markedStart !== start) return fail('highlight differs from original match');
+      if (s.marked === s.query && (s.mode === 'range' || s.source.indexOf(s.query) === start)) return;
+      // Before mode existed, callers could choose a later or canonically equivalent match.
+      if (s.mode === undefined && s.marked.normalize() === s.query.normalize())
+        return legacy('recollect with explicit highlight mode and literal query');
+      fail('highlight differs from original match');
     },
   }],
   ['cancelDrag', {
@@ -363,14 +369,17 @@ if (process.argv.length === 3 && process.argv[2] === '--list-kinds') {
     if (!rule) throw Error(`[${index}] unknown kind, expected one of ${[...rules.keys()].join(', ')}`);
     if (!key(sample.id)) throw Error(`[${index}] needs a non-empty id`);
     const label = `[${index}] ${sample.id}`;
+    const warnLegacy = reason => {
+      const hint = 'LEGACY ' + label + ': ' + reason;
+      if (strict.has(sample.kind)) throw Error(hint);
+      legacy.push(hint);
+      if (!summary) console.warn(hint);
+    };
     let fields = rule.fields;
     const legacyStale = sample.kind === 'staleResult' && !Object.hasOwn(sample,'outcome');
     const legacyHit = sample.kind === 'highlight' && !Object.hasOwn(sample,'markedStart') && !Object.hasOwn(sample,'mode');
     if (legacyStale || legacyHit) {
-      const hint = 'LEGACY ' + label + ': recollect ' + (legacyStale ? 'outcome and full snapshots' : 'markedStart');
-      if (strict.has(sample.kind)) throw Error(hint);
-      legacy.push(hint);
-      if (!summary) console.warn(hint);
+      warnLegacy('recollect ' + (legacyStale ? 'outcome and full snapshots' : 'markedStart'));
       fields = legacyStale ? {before:snapshot,after:snapshot} : {...fields,markedStart:v=>v===undefined};
     }
     for (const [field, valid] of Object.entries(fields)) {
@@ -384,7 +393,7 @@ if (process.argv.length === 3 && process.argv[2] === '--list-kinds') {
     rule.check(sample, message => {
       console.error(label, message);
       process.exitCode = 1;
-    });
+    }, warnLegacy);
   }
   for (const [id,observed] of seen)
     for (const outcome of outcomes)

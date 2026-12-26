@@ -77,6 +77,32 @@ test('PowerShell paths respect quoting, comments and Windows separators', t => {
   assert.deepEqual(checkLinks(root,[file],new Set(expected)),[]);
 });
 
+test('PowerShell statements, braces and block comments stay scoped to their language', t => {
+  const root = fixture(t);
+  const file = 'guide.md';
+  fs.writeFileSync(path.join(root,file), [
+    '~~~powershell',
+    '$dir = "{SKILL_DIR}"; & "$dir/scripts/one.ps1"',
+    '<# ignored',
+    '& "$dir/bad.ps1"',
+    '$dir = "./local"',
+    '#> & "${DIR}\\scripts\\two.ps1"',
+    'echo "<#; #>"; <# temporarily disabled #> node "$dir/scripts/three.js"',
+    '$dir = "local"; node "$dir/local.js"',
+    'node "$skill_dir/scripts/four.mjs"',
+    "node '${SKILL_DIR}/literal.js'",
+    '~~~',
+    '~~~bash',
+    'skill_dir=./project',
+    'node "$skill_dir/local.js"',
+    'node "$SKILL_DIR/scripts/five.js"',
+    '~~~',
+  ].join('\n'));
+  const expected = ['scripts/one.ps1','scripts/two.ps1','scripts/three.js','scripts/four.mjs','scripts/five.js'];
+  assert.deepEqual(checkLinks(root,[file],new Set()).map(s=>s.split(' ')[2]),expected);
+  assert.deepEqual(checkLinks(root,[file],new Set(expected)),[]);
+});
+
 test('PowerShell skill aliases are scoped to their command block', t => {
   const root = fixture(t);
   const file = 'guide.md';

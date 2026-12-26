@@ -14,10 +14,11 @@ function workspace(t) {
   t.after(()=>rmSync(dir,{recursive:true,force:true,maxRetries:8,retryDelay:100}));
   return dir;
 }
-function check(dir,rows,expected=0) {
+function check(dir,rows,expected=0,...args) {
   writeFileSync(join(dir,'report.json'),JSON.stringify(rows));
-  const result=spawnSync(process.execPath,[fileURLToPath(new URL('../scripts/check-evidence.mjs',import.meta.url)),'report.json'],{cwd:dir,encoding:'utf8'});
+  const result=spawnSync(process.execPath,[fileURLToPath(new URL('../scripts/check-evidence.mjs',import.meta.url)),'report.json',...args],{cwd:dir,encoding:'utf8'});
   assert.equal(result.status,expected,result.stderr);
+  return result.stderr;
 }
 test('observe release bytes and current renderer without exporting CSP or URL secrets',async t=>{
   const dir=workspace(t), file=join(dir,'bundle.asar');
@@ -45,7 +46,17 @@ test('IPC rejection counts belong to one handler, origin and scenario', t => {
   const evidence={id:'ipc-5',command:'save',origin,validated:true,invalidAttempts:1,rejected:1,invalidEffects:0};
   for (const patch of [{command:'read'},{origin:'app://other'},{id:'ipc-6'}])
     assert.throws(()=>observeIpc(...args,{...evidence,...patch}),/binding/);
-  check(dir,[observeIpc(...args,evidence)]);
+  check(dir,[observeIpc(...args,evidence)],0,'--require','ipc');
+  for (const key of ['id','origin','command']) {
+    const partial = {...evidence};
+    delete partial[key];
+    const row = observeIpc(...args,partial);
+    assert.match(check(dir,[row]),/LEGACY/);
+    assert.match(check(dir,[row],1,'--require','ipc'),/binding/);
+    assert.throws(()=>observeIpc(...args,{...partial,command:'read'}),/binding/);
+  }
+  assert.throws(()=>observeIpc(...args,{origin:'app://other'}),/binding/);
+  assert.throws(()=>observeIpc(...args,{id:'other'}),/binding/);
   check(dir,[observeIpc(...args)]);
   check(dir,[observeIpc(...args,{...evidence,id:'edit'},'edit')]);
 });

@@ -47,12 +47,12 @@ export function observeIpc(event, command, allowedOrigins, allowedCommands, evid
   const origin = event.senderFrame?.origin;
   if (!origin || origin === 'null') throw Error('Missing or opaque sender origin');
   const {validated,invalidAttempts,rejected,invalidEffects} = evidence ?? {};
-  let binding;
-  if (evidence && ['id','origin','command'].some(key=>Object.hasOwn(evidence,key))) {
-    if (evidence.origin !== origin || evidence.command !== command || evidence.id !== id)
-      throw Error('IPC evidence binding mismatch');
-    binding = {id,origin,command};
-  }
+  const target = {id,origin,command};
+  const keys = Object.keys(target);
+  const supplied = keys.filter(key=>Object.hasOwn(evidence ?? {},key));
+  if (supplied.some(key=>evidence[key] !== target[key])) throw Error('IPC evidence binding mismatch');
+  // Partial historical metadata can detect conflicts, but cannot establish a binding.
+  const binding = supplied.length === keys.length ? target : undefined;
   return {kind:'ipc',id,origin,command,allowedOrigins,allowedCommands,binding,
     validated,invalidAttempts,rejected,invalidEffects};
 }

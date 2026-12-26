@@ -11,7 +11,7 @@ permissions:
   - shell
 
 metadata:
-  version: "0.9.89"
+  version: "0.9.90"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"
