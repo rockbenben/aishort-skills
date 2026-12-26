@@ -1,5 +1,13 @@
 # Electron
 
+## 跨入 [Electron 45](https://releases.electronjs.org/release/v45.0.0)
+
+- 发布只覆盖 x64、arm64。旧 ia32 或 armv7l 用户要有单独迁移路径。按 [45.8.2](https://releases.electronjs.org/release/v45.8.2) 的 Chromium 156 回归前端，构建机 Node 与内置 Node 24 分开检查。
+- 沙箱 preload 不再提供 events、timers、url 模块和 Buffer、setImmediate、clearImmediate 全局量。检查打包后的依赖，改用 Web API 或随包引入所需实现，冷启动实测桥接调用。
+- 屏幕分享按 display-capture 单独授权。desktop 源只用 desktopCapturer 返回的屏幕或窗口 ID，捕获 WebContents 用 tab 和 getMediaSourceId()。验证取消、拒绝及再次请求。
+- safeStorage 同步接口已弃用。迁移到 encryptStringAsync / decryptStringAsync，用旧密文回读后再写，模拟密钥库不可用，确认不覆盖原数据。
+- ASAR 内的文件描述符不能直接传给原生库或子进程。需要真实文件时定向 unpack，可写副本放用户数据目录。用安装包验证读取、修改和重启。
+
 ## 兼容与隔离
 
 核对目标发行版的内置 Node、Chromium、最低系统和原生 ABI。按架构重建原生模块，实测 ASAR 与 unpack 路径。需要预装运行时时调用项目已安装的 Electron 安装器，避免误取同名包。

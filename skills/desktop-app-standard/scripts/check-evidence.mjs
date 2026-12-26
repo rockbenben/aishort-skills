@@ -191,6 +191,7 @@ const rules = {
     need(exact(r.toolchain) && list(r.msrv) && r.msrv.every(v => exact(v) && compare(r.toolchain, v) >= 0), 'Rust below MSRV');
     need(exact(r.tauri), 'expected Tauri version');
     if (compare(r.tauri, '2.12.0') >= 0) need(compare(r.toolchain,'1.90.0') >= 0 && r.windows7 === false, '2.12 compatibility');
+    if (compare(r.tauri, '2.13.0') >= 0) need(compare(r.toolchain,'1.92.0') >= 0, 'Tauri 2.13 requires Rust 1.92+');
   },
   native(r) {
     strings(r, 'arch loadedArch runner targetAbi loadedAbi');

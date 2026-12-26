@@ -81,6 +81,9 @@ test('target observations check every documented scenario and reject drift', t =
   bad('sync',{events:['decryptFailed','304-fast']});
   bad('sync',{retries:4});
   bad('plugin',{name:'updater',js:'2.12.1',rust:'2.12.0'});
+  const older = {...sample('rust'),toolchain:'1.91.0',msrv:['1.90.0'],tauri:'2.12.0'};
+  run([older],0);
+  assert.match(bad('rust',{...older,tauri:'2.13.0'}),/1\.92/);
   bad('version',{installed:'44.0.0'});
   bad('storage',{syncCalls:1});
   bad('lock',{competingWritesAccepted:1});

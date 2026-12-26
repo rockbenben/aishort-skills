@@ -76,8 +76,11 @@ function packages(file) {
 
 function runtime(file, sdk, patch, date) {
   const data = json(file);
-  require(/^10\.0\.\d{3,}$/.test(sdk) && sdk === data['latest-sdk'], 'SDK differs from 10.0 channel');
-  require(/^10\.0\.\d+$/.test(patch) && patch === data['latest-runtime'], 'runtime differs from 10.0 channel');
+  const channel = /^(1[01]\.0)\.\d{3,}$/.exec(sdk)?.[1];
+  require(channel && sdk === data['latest-sdk'] &&
+    (!Object.hasOwn(data,'channel-version') || data['channel-version'] === channel), 'SDK differs from release channel');
+  require(patch.startsWith(channel + '.') && /^1[01]\.0\.\d+$/.test(patch) &&
+    patch === data['latest-runtime'], 'runtime differs from SDK channel');
   const limit = data['eol-date'];
   require(['active','maintenance'].includes(data['support-phase']) && /^\d{4}-\d\d-\d\d$/.test(limit) &&
     new Date(limit).toISOString().slice(0,10) === limit && date <= limit, 'unsupported channel or expired release');

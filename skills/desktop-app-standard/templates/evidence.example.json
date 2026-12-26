@@ -10,7 +10,7 @@
   {"kind":"ipc","id":"sample-3","origin":"app://main","command":"read","allowedOrigins":["app://main"],"allowedCommands":["read"],"binding":{"id":"sample-3","origin":"app://main","command":"read"},"validated":true,"invalidAttempts":2,"rejected":2,"invalidEffects":0},
   {"kind":"tauri","id":"sample-4","file":"tauri.conf.json","mode":"online","previous":"previous.json","newProject":true,"offlineWindows":true},
   {"kind":"appUpdate","id":"sample-5","file":"app-update.yml","provider":"github","channel":"latest"},
-  {"kind":"rust","id":"sample-6","toolchain":"1.92.0","msrv":["1.90.0","1.91.0"],"tauri":"2.12.0","windows7":false},
+  {"kind":"rust","id":"sample-6","toolchain":"1.92.0","msrv":["1.92.0","1.91.0"],"tauri":"2.13.1","windows7":false},
   {"kind":"native","id":"sample-7","arch":"arm64","loadedArch":"arm64","runner":"arm64","targetAbi":"123","loadedAbi":"123"},
   {"kind":"login","id":"sample-8","initial":false,"requested":true,"system":true,"reopened":true,"tray":true},
   {"kind":"identity","id":"sample-9","process":"App","window":"App","shortcut":"App","before":"GUID","after":"GUID","exe":"app.exe","target":"app.exe"},
@@ -32,7 +32,7 @@
   {"kind":"sync","id":"sample-25","limit":3,"retries":1,"recordedSuccessOnFailure":0,"expected":{"deleted":["x"]},"first":{"deleted":["x"]},"second":{"deleted":["x"]},"events":["unknownWrite","read","write","commit","304-fast"]},
   {"kind":"performance","id":"sample-26","before":{"hardware":"A","os":"Linux","power":"AC","build":"release","data":"db1","framework":"tauri","toolchain":"rust","commit":"abc","path":"process","cache":"cold","start":"spawn","end":"input","metric":"latency","unit":"ms","count":2,"samples":[15,21]},"after":{"hardware":"A","os":"Linux","power":"AC","build":"release","data":"db1","framework":"tauri","toolchain":"rust","commit":"def","path":"process","cache":"cold","start":"spawn","end":"input","metric":"latency","unit":"ms","count":2,"samples":[14,21]}},
   {"kind":"template","root":".","stack":"tauri","id":"extra-0"},
-  {"kind":"version","package":"electron","source":"npm","previous":"44.0.0","installed":"45.0.0","resolved":"45.0.0","target":"45.0.0","id":"extra-1"},
+  {"kind":"version","package":"electron","source":"npm","previous":"44.0.0","installed":"45.8.2","resolved":"45.8.2","target":"45.8.2","id":"extra-1"},
   {"kind":"plugin","name":"core","js":"2.12.1","rust":"2.12.0","id":"extra-2"},
   {"kind":"plugin","name":"updater","js":"2.10.1","rust":"2.10.1","id":"extra-3"},
   {"kind":"telemetry","initial":false,"declaration":1,"consent":2,"firstSend":4,"id":"extra-4"},
@@ -40,6 +40,6 @@
   {"kind":"channel","expected":"https://example.org/stable","opened":"https://example.org/stable","id":"extra-6"},
   {"kind":"winget","submitters":["central"],"finalUrl":"https://example.org/app","manifestUrl":"https://example.org/app","silentArgs":"/S","installerExit":0,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","file":"app.bin","id":"extra-7"},
   {"kind":"delivery","sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","builtSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","publishedSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","version":"1","installed":"1","manifest":"1","feed":"1","arch":"x64","downloadedArch":"x64","download":"copy.bin","local":"app.bin","id":"extra-8"},
-  {"kind":"lockInstalled","package":"electron","resolved":"45.0.0","installed":"45.0.0","id":"locked"},
+  {"kind":"lockInstalled","package":"electron","resolved":"45.8.2","installed":"45.8.2","id":"locked"},
   {"kind":"artifact","file":"app.bin","sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","id":"download"}
 ]

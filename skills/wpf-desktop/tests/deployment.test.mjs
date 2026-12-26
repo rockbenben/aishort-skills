@@ -51,6 +51,11 @@ test('release metadata, package updates, transitive vulnerability and source fai
   check('runtime',channel,/SDK/,'10.0.100','10.0.10');
   check('runtime',channel,/runtime/,'10.0.400','10.0.2');
   check('runtime',{...channel,'eol-date':'2001-01-01'},/expired/,'10.0.400','10.0.10');
+  const sts = {...channel,'channel-version':'11.0','latest-sdk':'11.0.101','latest-runtime':'11.0.1'};
+  check('runtime',sts,null,'11.0.101','11.0.1');
+  check('runtime',{...sts,'channel-version':'10.0'},/SDK/,'11.0.101','11.0.1');
+  check('runtime',{...sts,'latest-runtime':'10.0.16'},/runtime/,'11.0.101','10.0.16');
+  check('runtime',{...sts,'latest-sdk':'11.0.101-preview.1'},/SDK/,'11.0.101-preview.1','11.0.1');
   const packages = row => ({projects:[{path:'app.csproj',frameworks:[{framework:'net10.0',transitivePackages:[
     {id:'Sample',resolvedVersion:'1.0.0',...row}
   ]}]}]});
@@ -103,6 +108,25 @@ test('startup dispatch, protected data, update cache and package delivery', t =>
   const emptyHash = createHash('sha256').digest('hex');
   for (const row of [update, {...update,kind:'archive'}, winget])
     check('trace',[{...row,sha256:emptyHash}],/empty/);
+});
+
+test('simulated WPF 11 build requires explicit channel, stable SDK and matching TFM', {skip: process.platform !== 'win32'}, t => {
+  const {write,run} = project(t);
+  write('App.csproj','<Project/>');
+  write('probe.ps1',`param($Script,$Version,$Tfm)
+function dotnet {
+  $global:LASTEXITCODE = 0
+  if ($args[0] -eq '--version') { return $Version }
+  @{Properties=@{UseWPF='true';TargetFramework=$Tfm}} | ConvertTo-Json
+}
+& $Script App.csproj @args`);
+  const probe = (version,tfm,failure,...args) => run(['-NoProfile','-File','probe.ps1',
+    join(import.meta.dirname,'../scripts/check-build.ps1'),version,tfm,...args],failure,'pwsh');
+  const target = 'net11.0-windows10.0.19041.0';
+  probe('11.0.101',target,/stable .NET 10/);
+  probe('11.0.101',target,null,'-Channel','11');
+  probe('11.0.101','net10.0-windows',/net11/,'-Channel','11');
+  probe('11.0.101-preview.1',target,/stable .NET 11/,'-Channel','11');
 });
 
 test('evaluated SDK, manifest, app icon, MTP and unsafe publishing properties', {skip: process.platform !== 'win32'}, t => {

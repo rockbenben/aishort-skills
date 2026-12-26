@@ -2,7 +2,13 @@
 
 ## 版本配套
 
-同时核对 JS 与 Cargo 锁、工作区继承和自定义来源。核心 API 与 Rust tauri 对齐 minor，官方插件按对应版本的配套要求核对。升级前查实际 MSRV 和最低 WebView，尤其是仍承诺 Windows 7 的应用跨入 2.12 时。
+同时核对 JS 与 Cargo 锁、工作区继承和自定义来源。核心 API 与 Rust tauri 对齐 minor，官方插件按对应版本的配套要求核对。2.12 起要求 Rust 1.90+ 且不支持 Windows 7。[2.13](https://docs.rs/crate/tauri/2.13.0/source/Cargo.toml) 将最低 Rust 提至 1.92。核对 rust-toolchain、CI、CLI 和锁中各依赖的 rust-version，按最高要求验证。
+
+## 按需采用 [2.13 特性](https://v2.tauri.app/release/tauri/v2.13.0/)
+
+- 随包后台程序在 bundle.externalBin 声明，用 Rust resolve_external_bin 或 JS resolveExternalBin 定位。路径解析与执行授权分别检查。安装后从其他工作目录启动，多窗共享时交替关闭首窗，确认剩余窗口仍能读写、最后退出时自管进程回收。
+- 用 tauri::command_metadata! 对照前端调用名、参数名和废弃标记。迁移命令时同时测旧入口和未授权调用。
+- Linux 需要托盘点击和提示时评估 linux-ksni。使用自定义菜单或跨线程释放托盘时核对 [2.13.1](https://v2.tauri.app/release/tauri/v2.13.1/) 的 IsMenuItem 限制和清理修复，实测退出再启动。
 
 ## 宿主与更新
 
