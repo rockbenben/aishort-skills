@@ -60,6 +60,19 @@ test('machine installation checks both registry views, public shortcut, payload 
   const removed = {keys:[],commonShortcut:null,uninstaller:false,remainingManaged:0,userData:before.userData};
   const row = {kind:'machine',programFiles,executable,before,upgraded,removed};
   check('trace',[row]);
+  const installerSid='S-1-5-21-1-2-3-500', userSid='S-1-5-21-1-2-3-1002';
+  const other = {sid:userSid,admin:false,hkcuEntries:0,userData:'c'.repeat(64)};
+  const observed = state => ({...state,other:{...other,processSid:userSid,running:state.version}});
+  const cross = {...row,kind:'crossAccount',installerSid,userSid,before:observed(before),
+    upgraded:observed(upgraded),removed:{...removed,other}};
+  check('trace',[cross]);
+  check('trace',[{...cross,installerSid:userSid}],/distinct account/);
+  check('trace',[{...cross,removed}],/identity/);
+  for (const [patch,reason] of [
+    [{sid:installerSid},/identity/],[{admin:true},/identity/],[{hkcuEntries:1},/registration/],
+    [{userData:before.userData},/stable/],[{userData:'d'.repeat(64)},/stable/],
+    [{processSid:installerSid},/process/],[{running:before.version},/version/]
+  ]) check('trace',[{...cross,upgraded:{...upgraded,other:{...cross.upgraded.other,...patch}}}],reason);
   const keys=[key.replace('SOFTWARE','SOFTWARE\\WOW6432Node')];
   check('trace',[{...row,before:{...before,keys},upgraded:{...upgraded,keys}}]);
   for (const [patch,why] of [

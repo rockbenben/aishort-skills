@@ -32,12 +32,18 @@ begin
     MsgBox('Close the application and programs using its files, then retry.', mbError, MB_OK);
 end;
 
-#ifdef ManagedData
 <event('PrepareToInstall')>
-function CheckManagedDataBeforeInstall(var NeedsRestart: Boolean): String;
+function CheckManagedFilesBeforeInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
+  // A machine-wide update must not close another user's session.
+  if IsAdminInstallMode then
+    if not CanReplaceManagedFile('{#ManagedExe}') then begin
+      Result := 'Close the application in all user sessions, then retry.';
+      Exit;
+    end;
+#ifdef ManagedData
   if not CanReplaceManagedFile('{#ManagedData}') then
     Result := 'Close programs using the application data files, then retry.';
-end;
 #endif
+end;

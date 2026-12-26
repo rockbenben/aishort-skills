@@ -91,6 +91,16 @@ test('target observations check every documented scenario and reject drift', t =
   const busy = {kind:'busy',id:'locked-uninstall',action:'uninstall',condition:'locked',blocked:true,
     firstExit:0,released:true,retryExit:0,before,first:before,final};
   run([busy],0,'--require','busy');
+  const identity = {installerSid:'S-1-5-21-1-2-3-500',userSid:'S-1-5-21-1-2-3-1002',
+    holderSid:'S-1-5-21-1-2-3-1002',pid:510,aliveAfterAttempt:true,sharingViolation:32};
+  const state = {...before,otherData:'d'.repeat(64)};
+  const cross = {...busy,crossAccount:identity,before:state,first:state,final:{...final,otherData:state.otherData}};
+  run([cross],0);
+  run([{...cross,condition:'running',stillRunning:true}],0);
+  for (const patch of [{installerSid:identity.userSid},{holderSid:identity.installerSid},{pid:0},
+    {aliveAfterAttempt:false},{sharingViolation:5}])
+    run([{...cross,crossAccount:{...identity,...patch}}],1);
+  run([{...cross,final}],1);
   for (const patch of [{first:{...before,uninstaller:false}},{released:false},{retryExit:1},
     {final:{...final,remainingManaged:1}},{final:{...final,userData:'c'.repeat(64)}},{condition:'running'}])
     run([{...busy,...patch}],1);

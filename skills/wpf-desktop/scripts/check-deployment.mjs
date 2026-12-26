@@ -189,6 +189,23 @@ function machine(s) {
     'user data changed during machine maintenance');
 }
 
+function crossAccount(s) {
+  machine(s);
+  const sid = value => text(value) && /^S-1-5-21-(?:[1-9]\d*-){3}[1-9]\d*$/.test(value);
+  require(sid(s.installerSid) && sid(s.userSid) && s.installerSid !== s.userSid, 'distinct account SIDs');
+  for (const state of [s.before,s.upgraded,s.removed]) {
+    const other = state.other;
+    require(other?.sid === s.userSid && other.admin === false && other.hkcuEntries === 0,
+      'other account identity or registration');
+    require(hash(other.userData) && other.userData === s.before.other.userData &&
+      other.userData.toLowerCase() !== state.userData.toLowerCase(), 'distinct stable user data');
+    if (state !== s.removed) {
+      require(other.processSid === s.userSid && other.running === state.version,
+        'other account process or version');
+    }
+  }
+}
+
 function winget(s) {
   require(/^https:\/\//i.test(s.url) && URL.canParse(s.url) && s.url === s.assetUrl &&
     hash(s.sha256) && digest(s.file) === s.sha256.toLowerCase(), 'winget URL or SHA256 mismatch');
@@ -197,7 +214,7 @@ function winget(s) {
     s.args.some(a => a.toLowerCase() === arg)), 'silent installer flags');
 }
 
-const checks = new Map(Object.entries({startup,update,archive: s => update(s,true),cache,uninstall,machine,winget}));
+const checks = new Map(Object.entries({startup,update,archive: s => update(s,true),cache,uninstall,machine,crossAccount,winget}));
 try {
   const [mode, file, ...args] = process.argv.slice(2);
   if (mode === 'installer' && args.length <= 1) installer(file, args[0]);

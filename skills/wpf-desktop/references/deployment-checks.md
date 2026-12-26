@@ -33,6 +33,12 @@ node "{SKILL_DIR}/scripts/check-deployment.mjs" trace deployment-trace.json
 - 前两份快照另填登记 version、实际启动回读 running、安装载荷摘要 payload 及独立发布载荷摘要 expectedPayload。两边使用相同文件清单与摘要算法。卸载后应无登记和公共快捷方式，keys 为空数组，commonShortcut 为 null，remainingManaged 填实测受管残留数量。
 - 该检查不执行提权操作，不能从路径推断目录权限或 EXE 架构。另核实际 ACL、PE 架构和安装器日志。当前登录用户的结果不能代表其他账户。
 
+跨账户时使用 kind 为 `crossAccount` 的记录，保留 machine 全部字段，另填提权维护账户 installerSid 和普通账户 userSid。这里使用两个独立的 Windows 本地或域账户。
+
+- 三个快照各增加 other，由普通账户实际采集 sid、admin（应为 false）、hkcuEntries（两视图同应用卸载项总数）及 userData。两个账户预置不同的合成内容，分别计算 SHA-256。升级、卸载后各自复读。
+- before 和 upgraded 的 other 还需 processSid（已安装应用 PID 的实际所有者）和 running（该进程回读的版本）。核对公共快捷方式、数据路径与会话号。用同一账户切换提权状态不能证明跨账户运行。
+- 另测普通账户保持应用运行或占用受管文件时的升级和卸载，保留占用者 SID、PID、首次操作结果和释放后的重试记录。跨账户和切换登录会话分开报告。
+
 按[部署测试](../tests/deployment.test.mjs)替换下面的实测数据，按场景提交。窗口记录另见[项目采集](collection.md)。
 
 ```json

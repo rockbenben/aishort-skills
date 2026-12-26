@@ -29,6 +29,8 @@ Inno Setup 的 CloseApplications 处理安装阶段。卸载时主程序仍运�
 
 ## x64 全用户包
 
+全用户升级前，busy-files.isi 在 PrepareToInstall 检查 ManagedExe，即使没有定义 ManagedData 也执行。占用时让用户在原会话保存并退出，再重试。不要按进程名跨账户强制关闭。若旧版卸载器还没有检查逻辑，单独验证旧版直接卸载。
+
 沿用稳定 AppId，在 [Setup] 下包含 [x64 指令](../templates/setup-x64.isi)，设置 `PrivilegesRequired=admin` 和 `DefaultDirName={autopf}\Xxx`。开始菜单使用 {commonprograms}。应用数据仍由普通权限的程序写入用户目录。不要在全用户卸载器包含 per-user-uninstall.isi。随附 test-installed-release.ps1 针对 HKCU，不能代替全用户验收。
 
 分别测空闲、运行中和资源占用。只提权安装和卸载，用普通权限启动已安装的 EXE。普通用户无法写入 Program Files 不能证明文件被占用。先独占读并关闭，再只读共享持有测试资源，确认第二次独占读发生共享冲突。检查安装日志中的管理权限和 64 位安装模式。用[部署记录](deployment-checks.md)核对版本、范围、公共快捷方式和用户数据。

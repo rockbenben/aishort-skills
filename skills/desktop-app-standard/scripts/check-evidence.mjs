@@ -273,6 +273,17 @@ const rules = {
       typeof s.shortcut === 'boolean' && hex(s.userData);
     need(['upgrade','uninstall'].includes(r.action) && ['running','locked'].includes(r.condition) &&
       installed(before) && count(r.firstExit) && object(final), 'invalid maintenance observation');
+    if (r.crossAccount !== undefined) {
+      const x = r.crossAccount;
+      const sid = value => typeof value === 'string' && /^S-1-5-21-(?:[1-9]\d*-){3}[1-9]\d*$/.test(value);
+      need(object(x) && sid(x.installerSid) && sid(x.userSid) && x.installerSid !== x.userSid &&
+        x.holderSid === x.userSid && count(x.pid) && x.pid > 0, 'wrong maintenance or holder identity');
+      need(r.blocked === true && x.aliveAfterAttempt === true &&
+        (r.condition === 'running' ? r.closedNormally !== true : x.sharingViolation === 32),
+        'other account interrupted or unverified sharing violation');
+      need(hex(before.otherData) && before.otherData.toLowerCase() !== before.userData.toLowerCase() &&
+        final.otherData === before.otherData, 'other account data missing or changed');
+    }
     if (r.blocked === true) {
       need(same(before,first) && r.retryExit === 0 && r.released === true, 'partial change or missing retry');
       if (r.condition === 'running') need(r.stillRunning === true, 'app terminated before retry');

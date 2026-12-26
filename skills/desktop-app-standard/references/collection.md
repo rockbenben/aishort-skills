@@ -28,6 +28,8 @@ node "$skill/scripts/check-evidence.mjs" project.json --require tauri,plugin
 
 按[实测步骤](desktop-acceptance.md)从测试进程、安装日志和安装目录生成 JSON 数组，执行 `node "{SKILL_DIR}/scripts/check-evidence.mjs" results.json --require busy`。每个框架各测 running、locked 与 upgrade、uninstall 的四种组合，逐项核对覆盖范围。全用户包另核 HKLM、公共快捷方式与普通用户回读，busy 单独不能证明安装范围。
 
+跨账户记录在每份快照增加 otherData（第二个账户独立测试文件的 SHA-256），并在记录顶层添加 crossAccount 对象。填写维护进程 installerSid、普通账户 userSid、占用进程实测 holderSid、pid 和首次操作结束时该进程的 aliveAfterAttempt。使用本地或域账户 SID。locked 还应记录独占读失败的 Win32 sharingViolation（32）。这四种跨账户组合都应先受阻，再由占用账户主动释放后重试。未提供 crossAccount 的记录只验证一般占用行为。
+
 - 每条记录含 kind 为 busy、唯一 id、condition、action、firstExit、blocked，以及操作前 before、首次操作后 first、最终 final 三份独立快照。每份记录卸载登记 version、受管文件集合摘要 payload、用户数据摘要 userData、布尔值 shortcut 和 uninstaller。摘要用一致顺序和 SHA-256，版本用稳定 x.y.z。卸载完成时 version、payload 为 null，另填 remainingManaged 为实测残留数量。
 - 受阻时核对 first 与 before 完全一致。运行中的应用须确认原进程仍在，记录 stillRunning。解除占用并重试后填 released、retryExit。直接完成时记录 closedNormally，用退出码和关闭回执确认正常退出，first 和 final 应一致。
 - 升级另填 target、从独立发布载荷计算的 expectedPayload 和已安装应用重启回读的 running。对照真实用户数据，不要将用户内容写入报告。
