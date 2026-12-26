@@ -49,7 +49,7 @@ export function observeIpc(event, command, allowedOrigins, allowedCommands, evid
   const {validated,invalidAttempts,rejected,invalidEffects} = evidence ?? {};
   const target = {id,origin,command};
   const keys = Object.keys(target);
-  const supplied = keys.filter(key=>Object.hasOwn(evidence ?? {},key));
+  const supplied = keys.filter(key=>Object.hasOwn(evidence ?? {},key) && evidence[key] !== undefined);
   if (supplied.some(key=>evidence[key] !== target[key])) throw Error('IPC evidence binding mismatch');
   // Partial historical metadata can detect conflicts, but cannot establish a binding.
   const binding = supplied.length === keys.length ? target : undefined;

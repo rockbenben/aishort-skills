@@ -6,6 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { load } from 'js-yaml';
 import vm from 'node:vm';
+import { bashSubmission } from '../skills/desktop-app-standard/scripts/winget-bash.mjs';
+import { parseGhRelease } from '../skills/desktop-app-standard/scripts/winget-commands.mjs';
+import { hasStatusCondition } from '../skills/desktop-app-standard/scripts/winget-order.mjs';
 import { EventEmitter } from 'node:events';
 
 const root = join(import.meta.dirname, '..', 'skills');
@@ -408,52 +411,100 @@ test('Electron dispatch on a tag remains artifact-only and zero passing tests st
   }
 });
 
+// Use the shell parser shared with the submission gate. Quoted help and comments aren't commands.
+function releaseWrite(step, verb) {
+  if (!step.run) return false;
+  return bashSubmission(step.run, ([tool,...args]) => {
+    if (!/^gh(?:\.exe)?$/i.test(tool)) return false;
+    while (args[0]?.startsWith('-')) {
+      const option = args.shift();
+      if (['-R','--repo','--hostname'].includes(option)) args.shift();
+    }
+    const command = parseGhRelease(args);
+    if (!command) return false;
+    const {api,operation,endpoint,method} = command;
+    if (!api) return verb ? operation === verb : ['create','edit','upload','delete','delete-asset'].includes(operation);
+    return !verb && /\/releases(?:[/?#]|$)/.test(endpoint) && ['POST','PATCH','PUT','DELETE'].includes(method);
+  }) !== 'none';
+}
+
 function checkTauriRelease(workflow, build) {
   assert.deepEqual(workflow.on,{push:{tags:['v*']},workflow_dispatch:null});
-  const jobs = workflow.jobs;
-  const caller = jobs['publish-tauri'].with;
-  const runners = new Set(jobs['publish-tauri'].strategy.matrix.include.map(leg=>leg.platform));
-  const steps = build.jobs.build.steps;
-  const action = steps.find(s=>s.id==='tauri').with;
-  assert.equal(action.releaseDraft, true);
-  assert.equal(caller['draft-id'], '${{ needs.draft.outputs.id }}');
-  assert.equal(action.releaseId, '${{ inputs.draft-id }}');
-  const attachments = steps.filter(s=>/\bgh\s+release\s+upload\b/.test(s.run));
-  const records = steps.filter(s=>s.run?.includes('/record-build.sh') || s.with?.name?.startsWith('tauri-evidence-'));
-  assert.ok(attachments.length && records.length >= 2);
-  assert.ok(runners.has('windows-latest'));
+  const {jobs} = workflow, caller = jobs['publish-tauri'], job = build.jobs.build;
+  assert.equal(caller.uses,'./.github/workflows/tauri-build.yml');
+  assert.equal(caller.needs,'draft');
   assert.equal(build.on.workflow_call.inputs.publish.type,'boolean');
-  const tag = 'refs/tags/v1.0.0';
-  const scenarios = [
-    ['push',tag], ['workflow_dispatch',tag],
-    ['workflow_dispatch','refs/heads/main'], ['workflow_dispatch','refs/heads/feature/test'],
-  ];
-  for (const [event_name,ref] of scenarios) {
-    const github = {event_name,ref,ref_type:ref.startsWith('refs/tags/') ? 'tag' : 'branch',
-      ref_name:ref.split('/').slice(2).join('/')};
+  const matrix = caller.strategy.matrix.include;
+  assert.ok(matrix.some(leg=>leg.platform === 'windows-latest'));
+  const action = job.steps.find(s=>s.id==='tauri');
+  assert.match(action.uses,/^tauri-apps\/tauri-action@/);
+  assert.equal(action.with.releaseDraft,true);
+  assert.equal(caller.with['draft-id'], '${{ needs.draft.outputs.id }}');
+  assert.equal(action.with.releaseId, '${{ inputs.draft-id }}');
+  const portable = job.steps.find(s=>s.with?.name==='portable-windows');
+  assert.match(portable?.uses ?? '',/^actions\/upload-artifact@/);
+  const prepare = job.steps.find(s=>s.run?.includes('/prepare-portable.sh'));
+  assert.ok(job.steps.indexOf(action)<job.steps.indexOf(prepare) && job.steps.indexOf(prepare)<job.steps.indexOf(portable));
+  const attachment = job.steps.find(s=>releaseWrite(s,'upload'));
+  assert.ok(attachment && job.steps.indexOf(attachment)>job.steps.indexOf(action));
+  const records = job.steps.filter(s=>s.run?.includes('/record-build.sh') || s.with?.name?.startsWith('tauri-evidence-'));
+  assert.ok(records.length >= 2);
+  const writes = [...Object.values(jobs),...Object.values(build.jobs)].flatMap(owner=>
+    (owner.steps ?? []).filter(step=>releaseWrite(step)).map(step=>({owner,step})));
+
+  // Names are deliberately unknown. Manual authorization must hold for every branch and tag.
+  for (const [event_name,ref_type] of [['push','tag'],['workflow_dispatch','tag'],['workflow_dispatch','branch']]) {
     const release = event_name === 'push';
-    // Only if: accepts an expression without delimiters. Unwrapped with: strings are literals.
-    function evaluate(value, inputs, condition = false) {
-      if (typeof value !== 'string') return value;
-      const wrapped = value.trim().match(/^\$\{\{([\s\S]*)\}\}$/);
-      if (!wrapped && !condition) return value;
-      return vm.runInNewContext(wrapped ? wrapped[1] : value,{github,inputs});
-    }
-    const publish = evaluate(caller.publish);
-    assert.equal(publish,release,'publish');
-    for (const condition of [jobs.draft.if,jobs['verify-draft'].if])
-      assert.equal(evaluate(condition,{},true),release);
-    for (const runner of runners) {
-      const inputs = {publish,runner};
-      assert.equal(evaluate(action.uploadWorkflowArtifacts,inputs),!release,'uploadWorkflowArtifacts');
-      assert.equal(evaluate(action.tagName,inputs),release ? 'v__VERSION__' : '','tagName');
-      const name = evaluate(action.releaseName,inputs);
+    const github = new Proxy({event_name,ref_type}, {get(target,key) {
+      if (!Object.hasOwn(target,key)) throw Error('unresolved github.' + key);
+      return target[key];
+    }});
+    const needs = {draft:{result:release ? 'success' : 'skipped',outputs:{id:release ? '123' : ''}}};
+    for (const leg of matrix) {
+      const context = {github,needs,matrix:leg,cancelled:()=>false,always:()=>true,failure:()=>false,
+        success:()=>needs.draft.result === 'success'};
+      // In this template only if: accepts unwrapped expressions.
+      function evaluate(value, condition=false) {
+        if (typeof value !== 'string') return value;
+        const wrapped = value.trim().match(/^\$\{\{([\s\S]*)\}\}$/);
+        if (!wrapped && !condition) return value;
+        const expr = (wrapped?.[1] ?? value).trim();
+        // Actions permits hyphens in input names.
+        if (/^inputs\.[\w-]+$/.test(expr)) return context.inputs[expr.slice(7)];
+        return vm.runInNewContext(expr,context);
+      }
+      function enabled(step) {
+        try { return step.if === undefined || evaluate(step.if,true); }
+        catch (error) { assert.fail((step.name ?? step.run ?? 'release gate') + ': ' + error.message); }
+      }
+      assert.equal(enabled(jobs.draft),release);
+      assert.equal(enabled(jobs['verify-draft']),release);
+      // Without a status function Actions adds success(), which excludes skipped dependencies.
+      assert.ok(release || hasStatusCondition(caller.if),'manual build must handle a skipped draft');
+      assert.equal(enabled(caller),true,'build caller');
+      context.success = ()=>true; // Steps in the called workflow start with a clean status.
+      const inputs = Object.fromEntries(Object.entries(caller.with).map(([k,v])=>[k,evaluate(v)]));
+      context.inputs = inputs;
+      assert.equal(inputs.publish,release,'publish');
+      assert.equal(inputs.runner,leg.platform);
+      assert.equal(inputs.target,leg.target);
+      assert.equal(inputs['build-args'],leg.args);
+      assert.equal(evaluate(job['runs-on']),leg.platform);
+      assert.equal(enabled(job),true,'build job');
+      assert.equal(enabled(action),true,'Tauri build');
+      assert.equal(evaluate(action.with.args),leg.args);
+      assert.equal(evaluate(action.with.uploadWorkflowArtifacts),!release,'uploadWorkflowArtifacts');
+      assert.equal(evaluate(action.with.tagName),release ? 'v__VERSION__' : '','tagName');
+      const name = evaluate(action.with.releaseName);
       if (release) assert.match(name,/v__VERSION__/,'releaseName');
       else assert.equal(name,'','releaseName');
-      for (const step of [...attachments,...records]) {
-        const expected = release && (!attachments.includes(step) || runner === 'windows-latest');
-        assert.equal(step.if === undefined || evaluate(step.if,inputs,true),expected,step.name ?? step.with.name);
-      }
+      const windows = leg.platform === 'windows-latest';
+      assert.equal(enabled(prepare),windows,'prepare portable artifact');
+      assert.equal(enabled(portable),windows,'portable artifact');
+      assert.equal(enabled(attachment),windows && release,attachment.name);
+      for (const step of records) assert.equal(enabled(step),release,step.name ?? step.with.name);
+      if (!release) for (const {owner,step} of writes)
+        assert.ok(!enabled(owner) || !enabled(step),'manual release write: ' + step.run);
     }
   }
 }
@@ -496,6 +547,49 @@ test('Tauri release checks distinguish manual refs, literals and expressions', (
     assert.throws(change(action=>{action[key] = action[key].slice(3,-2)}), new RegExp(key));
   assert.throws(change(action=>{action.tagName = action.tagName.replace('v__','not-v__')}),/tagName/);
   change((_,step)=>{step.if = '${{ ' + step.if + ' }}'})();
+});
+
+test('Tauri requires release authorization independently of ref names', () => {
+  const workflow = load(read('nextjs-to-tauri/desktop-build.yml'));
+  const original = load(read('nextjs-to-tauri/tauri-build.yml'));
+  for (const verb of ['create','edit','upload','delete','delete-asset']) {
+    const copy = structuredClone(original);
+    const step = {run:'gh release ' + verb + ' v1.0.0',if:"github.event_name == 'workflow_dispatch'"};
+    copy.jobs.build.steps.push(step);
+    assert.throws(()=>checkTauriRelease(workflow,copy),/release/i);
+    step.if = 'inputs.publish';
+    checkTauriRelease(workflow,copy);
+  }
+  const extra = structuredClone(workflow);
+  extra.jobs.extra = {steps:[{run:'gh api --method=POST repos/user/app/releases'}]};
+  assert.throws(()=>checkTauriRelease(extra,original),/release/i);
+  const steps = original.jobs.build.steps;
+  steps.push({run:'echo "gh release create" # documentation only'},{run:'gh release view v1.0.0'});
+  steps.push({run:'gh api -X GET repos/user/app/releases -f per_page=10'},{run:'gh release create --help'});
+  checkTauriRelease(workflow,original);
+  const upload = steps.find(s=>s.run?.startsWith('gh release upload'));
+  upload.if = "inputs.runner == 'windows-latest' && (inputs.publish || github.ref == 'refs/heads/release')";
+  assert.throws(()=>checkTauriRelease(workflow,original),/Attach portable exe/);
+});
+
+test('Tauri manual builds reach the action and artifacts with the caller matrix', () => {
+  for (const mutate of [
+    caller=>{caller.if = "needs.draft.result != 'failure'"},
+    caller=>{caller.if = "github.event_name == 'push'"},
+    caller=>{caller.with.runner = 'ubuntu-latest'},
+    caller=>{caller.with.target = 'x86_64-unknown-linux-gnu'},
+    (_,job)=>{job['runs-on'] = 'windows-latest'},
+    (_,job)=>{job.if = 'inputs.publish'},
+    (_,job)=>{job.steps.find(s=>s.id==='tauri').if = 'inputs.publish'},
+    (_,job)=>{job.steps.find(s=>s.with?.name==='portable-windows').if = 'inputs.publish'},
+    (_,job)=>{job.steps.find(s=>s.run?.includes('/prepare-portable.sh')).if = 'inputs.publish'},
+    (_,job)=>{job.steps.find(s=>s.id==='tauri').with.args = ''},
+  ]) {
+    const workflow = load(read('nextjs-to-tauri/desktop-build.yml'));
+    const build = load(read('nextjs-to-tauri/tauri-build.yml'));
+    mutate(workflow.jobs['publish-tauri'],build.jobs.build);
+    assert.throws(()=>checkTauriRelease(workflow,build),assert.AssertionError);
+  }
 });
 
 test('Tauri checks the pinned source, tracked config and private keys before draft and build', t => {

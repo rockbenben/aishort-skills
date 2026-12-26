@@ -103,6 +103,25 @@ test('PowerShell statements, braces and block comments stay scoped to their lang
   assert.deepEqual(checkLinks(root,[file],new Set(expected)),[]);
 });
 
+test('generic fences infer PowerShell aliases and normalize relative bundle paths', t => {
+  const root = fixture(t);
+  const file = 'guide.md';
+  for (const lang of ['shell','console','','powershell']) {
+    fs.writeFileSync(path.join(root,file), [
+      '~~~'+lang,
+      '$dir = "{SKILL_DIR}"',
+      '& "$dir/./scripts/ok.ps1"',
+      '& "$dir\\scripts\\MISSING.PS1"',
+      '& "$dir/scripts/../outside.js"',
+      '& "$dir/../outside.js"',
+      '~~~',
+      '~~~bash','skill_dir=./local','node "$skill_dir/local.js"','~~~',
+    ].join('\n'));
+    const issues = checkLinks(root,[file],new Set([file,'scripts/ok.ps1','outside.js']));
+    assert.deepEqual(issues.map(s=>s.split(' ')[2]),['scripts/MISSING.PS1','../outside.js'],lang);
+  }
+});
+
 test('PowerShell skill aliases are scoped to their command block', t => {
   const root = fixture(t);
   const file = 'guide.md';

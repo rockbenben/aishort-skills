@@ -42,7 +42,7 @@ function jobReachability(jobs) {
   return reachable;
 }
 
-const hasStatusCondition = condition => /\b(?:always|cancelled|failure|success)\s*\(/i
+export const hasStatusCondition = condition => /\b(?:always|cancelled|failure|success)\s*\(/i
   .test(String(condition).replace(/'(?:''|[^'])*'/g, "''"));
 const requiresSuccess = node => literalBoolean(node['continue-on-error'] ?? false) === false;
 

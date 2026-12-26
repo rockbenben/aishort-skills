@@ -69,8 +69,10 @@ function checkScripts(text, bundle, report) {
       state = {};
       continue;
     }
-    const ps = ['powershell','pwsh','ps1'].includes(language) ||
-      (!language && (aliases.size || state.comment || /^\s*\$\w+\s*=/.test(raw)));
+    // Infer a dialect only in unlabelled or generic command examples.
+    if (['','shell','console'].includes(language) && /^\s*\$(?:\{\w+\}|\w+)\s*=/.test(raw))
+      language = 'powershell';
+    const ps = ['powershell','pwsh','ps1'].includes(language);
     for (const statement of ps ? powerShellStatements(raw,state) : [raw]) {
       const line = statement.replaceAll('\\','/');
       const assignment = ps && line.match(/^\s*\$(?:\{(\w+)\}|(\w+))\s*=\s*(.*)$/);
@@ -79,12 +81,13 @@ function checkScripts(text, bundle, report) {
         if (/^(['"])\{SKILL_DIR\}\1\s*$/.test(assignment[3])) aliases.add(variable);
         else aliases.delete(variable);
       }
-      const refs = /(?:\{SKILL_DIR\}|\$(?:\{(\w+)\}|(\w+)))\/([\w./-]+\.(?:m?js|ps1))\b/g;
-      for (const [,braced,plain,script] of line.matchAll(refs)) {
+      const refs = /(?:\{SKILL_DIR\}|\$(?:\{(\w+)\}|(\w+)))\/([\w./-]+\.(?:m?js|ps1))\b/gi;
+      for (const [,braced,plain,resource] of line.matchAll(refs)) {
         const variable = braced ?? plain;
         if (variable && variable !== 'SKILL_DIR' &&
             !(ps && (variable.toUpperCase() === 'SKILL_DIR' || aliases.has(variable.toLowerCase())))) continue;
-        if (!bundle.has(script)) report(script);
+        const script = posix.normalize(resource);
+        if (script.startsWith('../') || posix.isAbsolute(script) || !bundle.has(script)) report(script);
       }
     }
   }

@@ -148,7 +148,7 @@ rule('recovery', {expected:snapshot,first:snapshot,second:snapshot,pending:count
       (s.runId ? s.workerInstance !== s.restartedInstance : s.workerPid !== s.restartedPid))),
   'expected a terminated worker, independent restart and idempotent recovery');
 
-function checkRecovery(s, label, strict, {recovered, executions, workers, pids}) {
+function checkRecovery(s, label, strict, {recovered, executions, successor, predecessor, pids}) {
   const has = fields => Object.keys(fields).some(k=>Object.hasOwn(s,k));
   const current = has(instanceFields);
   const fields = current ? {...crashFields,...instanceFields} : has(crashFields) ? crashFields : {};
@@ -160,25 +160,38 @@ function checkRecovery(s, label, strict, {recovered, executions, workers, pids})
     console.warn(hint);
     return;
   }
-  if (!recovered.has(s.id)) recovered.set(s.id,{runs:new Set(),instances:new Set(),observed:new Set()});
-  const {runs,instances,observed} = recovered.get(s.id);
-  if (runs.has(s.runId) || instances.has(s.workerInstance) || instances.has(s.restartedInstance))
-    throw Error(label + ': reused recovery run or process instance');
+  if (!recovered.has(s.id)) recovered.set(s.id,{runs:new Set(),observed:new Set()});
+  const {runs,observed} = recovered.get(s.id);
+  if (runs.has(s.runId)) throw Error(label + ': reused recovery run');
   runs.add(s.runId);
-  instances.add(s.workerInstance).add(s.restartedInstance);
   observed.add(s.phase);
-  if (s.workerInstance === s.restartedInstance) return; // The row rule reports this as a failed restart.
-  // Several scenarios can observe the same crash. Only their business snapshots may differ.
-  const facts = [s.phase,s.termination,s.workerInstance,s.workerPid,s.restartedInstance,s.restartedPid];
-  if ((executions.has(s.runId) && !same(executions.get(s.runId),facts)) ||
-      (workers.has(s.workerInstance) && workers.get(s.workerInstance) !== s.runId))
-    throw Error(label + ': conflicting recovery execution ' + s.runId);
-  for (const [instance,pid] of [[s.workerInstance,s.workerPid],[s.restartedInstance,s.restartedPid]]) {
+  const {workerInstance:from,restartedInstance:to} = s;
+  if (from === to) return; // The row rule reports this as a failed restart.
+  const facts = [s.phase,s.termination,from,s.workerPid,to,s.restartedPid];
+  if (executions.has(s.runId)) {
+    if (!same(executions.get(s.runId),facts))
+      throw Error(label + ': conflicting facts for reused recovery run ' + s.runId);
+    return; // Another scenario observing the same execution.
+  }
+  if (successor.has(from) || predecessor.has(to))
+    throw Error(label + ': conflicting runs reused a worker or restart');
+  for (const [instance,pid] of [[from,s.workerPid],[to,s.restartedPid]]) {
     if (pids.has(instance) && pids.get(instance) !== pid) throw Error(label + ': conflicting PID for ' + instance);
     pids.set(instance,pid);
   }
   executions.set(s.runId,facts);
-  workers.set(s.workerInstance,s.runId);
+  successor.set(from,to);
+  predecessor.set(to,from);
+}
+
+// Every process has at most one predecessor and one successor. Only cycles lack a root.
+function checkChains({successor,predecessor}) {
+  let remaining = successor.size;
+  for (const start of successor.keys()) {
+    if (predecessor.has(start)) continue;
+    for (let p=start; successor.has(p); p=successor.get(p)) remaining--;
+  }
+  if (remaining) throw Error('cycle in recovery process history');
 }
 
 rule('shelf', {visible:flag,processes:count,rows:count},
@@ -246,7 +259,7 @@ if (process.argv.length === 3 && process.argv[2] === '--list-kinds') {
   const missing = new Set(kinds?.split(',') ?? []);
   for (const kind of missing) if (!rules.has(kind)) throw Error('unknown required kind ' + kind);
   const requireRecovery = missing.has('recovery');
-  const recovery = {recovered:new Map(), executions:new Map(), workers:new Map(), pids:new Map()};
+  const recovery = {recovered:new Map(), executions:new Map(), successor:new Map(), predecessor:new Map(), pids:new Map()};
   for (const [i,s] of samples.entries()) {
     const spec = rules.get(s?.kind);
     if (!spec || !id(s.id)) throw Error(`[${i}] expected known kind and scenario id`);
@@ -260,6 +273,7 @@ if (process.argv.length === 3 && process.argv[2] === '--list-kinds') {
     }
     missing.delete(s.kind);
   }
+  checkChains(recovery);
   if (requireRecovery) for (const [scenario,{observed}] of recovery.recovered)
     for (const phase of phases)
       if (!observed.has(phase)) throw Error(scenario + ' missing recovery phase ' + phase);

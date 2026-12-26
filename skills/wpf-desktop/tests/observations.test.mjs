@@ -103,6 +103,17 @@ test('WPF checks target observations and reports each broken scenario', t => {
   for (const change of [{workerPid:95},{restartedPid:97},{workerInstance:'new-process'},
     {restartedInstance:'new-restart'},{runId:'renamed'}])
     assert.match(check([recovery,{...other[0],...change}],2),/conflict/);
+  const chain = phases.map((row,i)=>i === 0 ? row : {...row,
+    workerInstance:phases[i-1].restartedInstance,workerPid:phases[i-1].restartedPid});
+  check(chain,0,'--require','recovery');
+  check([...chain].reverse(),0,'--require','recovery');
+  const loop = {...chain[2],restartedInstance:chain[0].workerInstance,restartedPid:chain[0].workerPid};
+  assert.match(check([loop,...chain.slice(0,2)],2,'--require','recovery'),/cycle/);
+  const reverse = other.map(r=>({...r,runId:'back-'+r.runId,workerInstance:r.restartedInstance,
+    workerPid:r.restartedPid,restartedInstance:r.workerInstance,restartedPid:r.workerPid}));
+  assert.match(check([...phases,...reverse],2,'--require','recovery'),/cycle/);
+  const merge = {...other[1],restartedInstance:recovery.restartedInstance,restartedPid:recovery.restartedPid};
+  assert.match(check([recovery,merge],2),/reused/);
   const next = {...other[1],workerInstance:recovery.restartedInstance,workerPid:recovery.restartedPid};
   check([recovery,next],0);
   assert.match(check([recovery,{...next,workerPid:99}],2),/conflicting PID/);

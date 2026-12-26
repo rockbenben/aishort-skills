@@ -51,6 +51,9 @@ test('IPC rejection counts belong to one handler, origin and scenario', t => {
     const partial = {...evidence};
     delete partial[key];
     const row = observeIpc(...args,partial);
+    const optional = {...partial,[key]:undefined};
+    assert.deepEqual(observeIpc(...args,optional),observeIpc(...args,JSON.parse(JSON.stringify(optional))));
+    assert.throws(()=>observeIpc(...args,{...partial,[key]:null}),/binding/);
     assert.match(check(dir,[row]),/LEGACY/);
     assert.match(check(dir,[row],1,'--require','ipc'),/binding/);
     assert.throws(()=>observeIpc(...args,{...partial,command:'read'}),/binding/);

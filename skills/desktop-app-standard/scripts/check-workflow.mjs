@@ -90,30 +90,32 @@ if (option?.startsWith('--release-')) checkRelease(option === '--release-tauri')
 function versionFilters(tags, stack) {
   if (!Array.isArray(tags)) return false;
   const active = new Set();
+  const metachar = /[*?+\[\\]/;
+  const prefixOf = pattern => /^([^*?+\[\\]*)\*{1,2}$/.exec(pattern)?.[1];
   let review = false;
   for (const tag of tags) {
-    if (typeof tag !== 'string' || !tag.trim()) return false;
-    const exclude = tag.startsWith('!');
-    const pattern = exclude ? tag.slice(1) : tag;
-    if (!pattern) return false;
-    const glob = /[*?+\[\\]/.test(pattern);
-    const prefix = /^([^*?+\[\\]*)\*{1,2}$/.exec(pattern)?.[1];
-    if (exclude) {
-      for (const include of active) {
-        const fixed = include.split(/[*?+\[\\]/,1)[0];
-        const guaranteed = include[fixed.length] === '?' ? fixed.slice(0,-1) : fixed;
-        if (include === pattern || (prefix !== undefined && guaranteed.startsWith(prefix))) active.delete(include);
-      }
-      if (glob && prefix === undefined) review = true;
-    } else {
-      if (!pattern.startsWith('v')) return false;
-      if (!glob) {
-        try { versionFromTag(pattern,stack); } catch { return false; }
-      } else if (!/^v(?:\*{1,2}|(?:0|[1-9]\d*)\.(?:(?:0|[1-9]\d*)\.)?\*)$/.test(pattern)) {
-        if (prefix !== undefined && /^v[a-z]/i.test(prefix)) return false;
-        review = true;
-      }
-      active.add(pattern);
+    if (typeof tag !== 'string' || !tag.trim() || tag === '!') return false;
+    if (!tag.startsWith('!')) {
+      active.add(tag);
+      continue;
+    }
+    const pattern = tag.slice(1);
+    const prefix = prefixOf(pattern);
+    for (const include of active) {
+      const fixed = include.split(metachar,1)[0];
+      const guaranteed = include[fixed.length] === '?' ? fixed.slice(0,-1) : fixed;
+      if (include === pattern || (prefix !== undefined && guaranteed.startsWith(prefix))) active.delete(include);
+    }
+    if (metachar.test(pattern) && prefix === undefined) review = true;
+  }
+  // Validate the surviving set only. An excluded literal never reaches release-version.
+  for (const pattern of active) {
+    if (!pattern.startsWith('v')) return false;
+    if (!metachar.test(pattern)) {
+      try { versionFromTag(pattern,stack); } catch { return false; }
+    } else if (!/^v(?:\*{1,2}|(?:0|[1-9]\d*)\.(?:(?:0|[1-9]\d*)\.)?\*)$/.test(pattern)) {
+      if (prefixOf(pattern) !== undefined && /^v[a-z]/i.test(pattern)) return false;
+      review = true;
     }
   }
   if (active.size && review) console.warn('Review complex release tag filters against actual version tags');
