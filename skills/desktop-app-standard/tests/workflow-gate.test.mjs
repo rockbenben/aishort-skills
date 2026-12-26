@@ -57,6 +57,9 @@ for (const name of ['ci', 'release-electron', 'release-tauri']) {
         check(source.replace("['v*']",tags),0);
       for (const tags of ["['vNext','!vNext']","['v1.*','vNext','!vNext','vNext']"])
         assert.match(check(source.replace("['v*']",tags),1),/release triggers/);
+      for (const exclude of ['!vNext**','!vNext/test'])
+        check(source.replace("['v*']",JSON.stringify(['v1.*','vNext/test',exclude])),0);
+      assert.match(check(source.replace("['v*']","['v1.*','vNext/test','!vNext*']"),1),/release triggers/);
       const manual = source.replace(/  push:\s+tags: \['v\*'\]\s+workflow_dispatch:/,'  workflow_dispatch:');
       assert.notEqual(manual,source);
       check(manual,0);

@@ -412,9 +412,19 @@ test('Electron dispatch on a tag remains artifact-only and zero passing tests st
 });
 
 // Use the shell parser shared with the submission gate. Quoted help and comments aren't commands.
-function releaseWrite(step, verb) {
+function invokes(step, matches) {
   if (!step.run) return false;
-  return bashSubmission(step.run, ([tool,...args]) => {
+  return bashSubmission(step.run, args => {
+    if (args[0] === 'env') {
+      args.shift();
+      while (/^[A-Za-z_]\w*=/.test(args[0])) args.shift();
+    }
+    return matches(args);
+  }) !== 'none';
+}
+
+function releaseWrite(step, verb) {
+  return invokes(step, ([tool,...args]) => {
     if (!/^gh(?:\.exe)?$/i.test(tool)) return false;
     while (args[0]?.startsWith('-')) {
       const option = args.shift();
@@ -425,16 +435,24 @@ function releaseWrite(step, verb) {
     const {api,operation,endpoint,method} = command;
     if (!api) return verb ? operation === verb : ['create','edit','upload','delete','delete-asset'].includes(operation);
     return !verb && /\/releases(?:[/?#]|$)/.test(endpoint) && ['POST','PATCH','PUT','DELETE'].includes(method);
-  }) !== 'none';
+  });
+}
+
+// A sibling job does not inherit the caller's matrix.
+function jobMatrix(job) {
+  const matrix = job.strategy?.matrix ?? {};
+  if (matrix.include) return matrix.include;
+  return Object.entries(matrix).reduce((legs,[key,values]) =>
+    legs.flatMap(leg=>values.map(value=>({...leg,[key]:value}))),[{}]);
 }
 
 function checkTauriRelease(workflow, build) {
   assert.deepEqual(workflow.on,{push:{tags:['v*']},workflow_dispatch:null});
   const {jobs} = workflow, caller = jobs['publish-tauri'], job = build.jobs.build;
   assert.equal(caller.uses,'./.github/workflows/tauri-build.yml');
-  assert.equal(caller.needs,'draft');
+  assert.deepEqual([caller.needs].flat(),['draft']);
   assert.equal(build.on.workflow_call.inputs.publish.type,'boolean');
-  const matrix = caller.strategy.matrix.include;
+  const matrix = jobMatrix(caller);
   assert.ok(matrix.some(leg=>leg.platform === 'windows-latest'));
   const action = job.steps.find(s=>s.id==='tauri');
   assert.match(action.uses,/^tauri-apps\/tauri-action@/);
@@ -443,19 +461,26 @@ function checkTauriRelease(workflow, build) {
   assert.equal(action.with.releaseId, '${{ inputs.draft-id }}');
   const portable = job.steps.find(s=>s.with?.name==='portable-windows');
   assert.match(portable?.uses ?? '',/^actions\/upload-artifact@/);
-  const prepare = job.steps.find(s=>s.run?.includes('/prepare-portable.sh'));
+  const prepare = job.steps.find(s=>invokes(s, ([tool,arg]) =>
+    (tool === 'bash' ? arg : tool)?.endsWith('/prepare-portable.sh')));
+  assert.ok(prepare,'prepare portable artifact');
   assert.ok(job.steps.indexOf(action)<job.steps.indexOf(prepare) && job.steps.indexOf(prepare)<job.steps.indexOf(portable));
   const attachment = job.steps.find(s=>releaseWrite(s,'upload'));
   assert.ok(attachment && job.steps.indexOf(attachment)>job.steps.indexOf(action));
   const records = job.steps.filter(s=>s.run?.includes('/record-build.sh') || s.with?.name?.startsWith('tauri-evidence-'));
   assert.ok(records.length >= 2);
-  const writes = [...Object.values(jobs),...Object.values(build.jobs)].flatMap(owner=>
-    (owner.steps ?? []).filter(step=>releaseWrite(step)).map(step=>({owner,step})));
+  const writes = [];
+  for (const group of [jobs,build.jobs]) {
+    for (const owner of Object.values(group)) {
+      const steps = (owner.steps ?? []).filter(step=>releaseWrite(step));
+      if (steps.length) writes.push({owner,steps,legs:jobMatrix(owner),called:group===build.jobs});
+    }
+  }
 
-  // Names are deliberately unknown. Manual authorization must hold for every branch and tag.
+  // Use a real tag shape for pushes. Manual authorization must hold for every branch and tag.
   for (const [event_name,ref_type] of [['push','tag'],['workflow_dispatch','tag'],['workflow_dispatch','branch']]) {
     const release = event_name === 'push';
-    const github = new Proxy({event_name,ref_type}, {get(target,key) {
+    const github = new Proxy({event_name,ref_type,...(release ? {ref:'refs/tags/v1.0.0'} : {})}, {get(target,key) {
       if (!Object.hasOwn(target,key)) throw Error('unresolved github.' + key);
       return target[key];
     }});
@@ -464,24 +489,26 @@ function checkTauriRelease(workflow, build) {
       const context = {github,needs,matrix:leg,cancelled:()=>false,always:()=>true,failure:()=>false,
         success:()=>needs.draft.result === 'success'};
       // In this template only if: accepts unwrapped expressions.
-      function evaluate(value, condition=false) {
+      function evaluate(value, condition=false, scope=context) {
         if (typeof value !== 'string') return value;
         const wrapped = value.trim().match(/^\$\{\{([\s\S]*)\}\}$/);
         if (!wrapped && !condition) return value;
         const expr = (wrapped?.[1] ?? value).trim();
         // Actions permits hyphens in input names.
-        if (/^inputs\.[\w-]+$/.test(expr)) return context.inputs[expr.slice(7)];
-        return vm.runInNewContext(expr,context);
+        if (/^inputs\.[\w-]+$/.test(expr)) return scope.inputs[expr.slice(7)];
+        return vm.runInNewContext(expr,scope);
       }
-      function enabled(step) {
-        try { return step.if === undefined || evaluate(step.if,true); }
+      function enabled(step, scope=context) {
+        try { return step.if === undefined || evaluate(step.if,true,scope); }
         catch (error) { assert.fail((step.name ?? step.run ?? 'release gate') + ': ' + error.message); }
+      }
+      // Without a status function Actions adds success(), which excludes skipped dependencies.
+      function jobEnabled(node, ready) {
+        return (ready || hasStatusCondition(node.if)) && enabled(node,{...context,success:()=>ready});
       }
       assert.equal(enabled(jobs.draft),release);
       assert.equal(enabled(jobs['verify-draft']),release);
-      // Without a status function Actions adds success(), which excludes skipped dependencies.
-      assert.ok(release || hasStatusCondition(caller.if),'manual build must handle a skipped draft');
-      assert.equal(enabled(caller),true,'build caller');
+      assert.equal(jobEnabled(caller,needs.draft.result === 'success'),true,'build caller');
       context.success = ()=>true; // Steps in the called workflow start with a clean status.
       const inputs = Object.fromEntries(Object.entries(caller.with).map(([k,v])=>[k,evaluate(v)]));
       context.inputs = inputs;
@@ -490,7 +517,8 @@ function checkTauriRelease(workflow, build) {
       assert.equal(inputs.target,leg.target);
       assert.equal(inputs['build-args'],leg.args);
       assert.equal(evaluate(job['runs-on']),leg.platform);
-      assert.equal(enabled(job),true,'build job');
+      const ready = [job.needs ?? []].flat().every(id=>enabled(build.jobs[id]));
+      assert.equal(jobEnabled(job,ready),true,'build job');
       assert.equal(enabled(action),true,'Tauri build');
       assert.equal(evaluate(action.with.args),leg.args);
       assert.equal(evaluate(action.with.uploadWorkflowArtifacts),!release,'uploadWorkflowArtifacts');
@@ -503,8 +531,13 @@ function checkTauriRelease(workflow, build) {
       assert.equal(enabled(portable),windows,'portable artifact');
       assert.equal(enabled(attachment),windows && release,attachment.name);
       for (const step of records) assert.equal(enabled(step),release,step.name ?? step.with.name);
-      if (!release) for (const {owner,step} of writes)
-        assert.ok(!enabled(owner) || !enabled(step),'manual release write: ' + step.run);
+      if (!release) for (const {owner,steps,legs,called} of writes) {
+        for (const matrix of legs) {
+          const scope = {...context,matrix,inputs:called ? inputs : {}};
+          if (!enabled(owner,scope)) continue;
+          for (const step of steps) assert.ok(!enabled(step,scope),'manual release write: ' + step.run);
+        }
+      }
     }
   }
 }
@@ -570,6 +603,61 @@ test('Tauri requires release authorization independently of ref names', () => {
   const upload = steps.find(s=>s.run?.startsWith('gh release upload'));
   upload.if = "inputs.runner == 'windows-latest' && (inputs.publish || github.ref == 'refs/heads/release')";
   assert.throws(()=>checkTauriRelease(workflow,original),/Attach portable exe/);
+});
+
+function tauriFixture() {
+  const workflow = load(read('nextjs-to-tauri/desktop-build.yml'));
+  const build = load(read('nextjs-to-tauri/tauri-build.yml'));
+  return {workflow,build,job:build.jobs.build,check:()=>checkTauriRelease(workflow,build)};
+}
+
+test('Tauri checks the command behind env assignments for release uploads', () => {
+  const {job,check} = tauriFixture();
+  const upload = job.steps.find(s=>s.run?.startsWith('gh release upload'));
+  const extra = {...upload,run:'env GH_TOKEN="$GITHUB_TOKEN" gh release upload v1.0.0 README.md --clobber'};
+  job.steps.push(extra);
+  check();
+  delete extra.if;
+  assert.throws(check,/manual release write/);
+});
+
+test('Tauri checks release writes against the owning job matrix', () => {
+  const {workflow,check} = tauriFixture();
+  const step = {if:"matrix.platform == 'ubuntu-latest'",run:'gh release edit v1.0.0 --draft=false'};
+  workflow.jobs.extra = {strategy:{matrix:{platform:['ubuntu-latest']}},'runs-on':'${{ matrix.platform }}',
+    permissions:{contents:'write'},steps:[step]};
+  assert.throws(check,/manual release write/);
+  step.if = "github.event_name == 'push' && matrix.platform == 'ubuntu-latest'";
+  check();
+});
+
+test('Tauri requires manual builds to survive skipped prerequisites', () => {
+  const {build,job,check} = tauriFixture();
+  build.jobs.prepare = {'runs-on':'ubuntu-latest',steps:[{run:'echo ready'}]};
+  job.needs = 'prepare';
+  check();
+  build.jobs.prepare.if = 'inputs.publish';
+  assert.throws(check,/build job/);
+});
+
+test('Tauri ignores a commented portable preparation command', () => {
+  const {job,check} = tauriFixture();
+  const prepare = job.steps.find(s=>s.run?.includes('/prepare-portable.sh'));
+  prepare.run = '# ' + prepare.run;
+  assert.throws(check,/prepare portable/);
+});
+
+test('Tauri accepts the single draft dependency as an array', () => {
+  const {workflow,check} = tauriFixture();
+  workflow.jobs['publish-tauri'].needs = ['draft'];
+  check();
+});
+
+test('Tauri allows a restrictive ref condition after the publish guard', () => {
+  const {job,check} = tauriFixture();
+  const upload = job.steps.find(s=>s.run?.startsWith('gh release upload'));
+  upload.if += " && github.ref != 'refs/heads/main'";
+  check();
 });
 
 test('Tauri manual builds reach the action and artifacts with the caller matrix', () => {

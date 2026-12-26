@@ -104,7 +104,10 @@ function versionFilters(tags, stack) {
     for (const include of active) {
       const fixed = include.split(metachar,1)[0];
       const guaranteed = include[fixed.length] === '?' ? fixed.slice(0,-1) : fixed;
-      if (include === pattern || (prefix !== undefined && guaranteed.startsWith(prefix))) active.delete(include);
+      // A trailing * can cover only one path segment. Only ** spans slashes.
+      const covered = prefix !== undefined && guaranteed.startsWith(prefix) &&
+        (pattern.endsWith('**') || !include.slice(prefix.length).includes('/'));
+      if (include === pattern || covered) active.delete(include);
     }
     if (metachar.test(pattern) && prefix === undefined) review = true;
   }
