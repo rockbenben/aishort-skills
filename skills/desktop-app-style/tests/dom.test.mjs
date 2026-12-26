@@ -32,6 +32,11 @@ test('measure a rendered project and reject source regressions',{skip:!chrome &&
   for (const [page,status] of [[html,0],[changed,1]]) verify(page,'motion',['--target','h1','--limit','0'],status);
   verify(html,'contrast',['--target','h1']);
   verify(html.replace('white','black'),'contrast',['--target','h1'],1);
+  writeFileSync(join(cwd,'index.html'),'<h1>Transparent canvas</h1>');
+  const transparent=run('collect-dom','index.html','contrast','--target','h1');
+  assert.equal(transparent.status,2,transparent.stderr);
+  assert.match(transparent.stderr,/No opaque CSS background/);
+  assert.equal(transparent.stdout,'');
   verify('<input type=number min=1 max=4 step=2 value=3><output>3</output>','number',['--unit','']);
   verify('<input type=number min=1 max=4 step=2 value=3 data-unit=ms><output>3</output>','number',['--unit','ms']);
   verify('<input type=search value=abc><p data-source="abc!"><mark>abc</mark>!</p>','highlight',['--target','p','--query','abc']);

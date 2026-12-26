@@ -40,7 +40,11 @@ function lock(root) {
     (data.packages ? data.packages['node_modules/'+pkg] : data.dependencies?.[pkg])?.version);
 }
 function project(o) {
-  const manifest = json('package.json');
+  const file = o.config ?? 'src-tauri/tauri.conf.json';
+  // Static frontends can be built entirely by Cargo, without a JS package.
+  const cargoOnly = !existsSync('package.json') && existsSync(file) &&
+    existsSync('src-tauri/Cargo.toml') && !LOCKFILES.some(name => existsSync(name));
+  const manifest = cargoOnly ? {} : json('package.json');
   const deps = {...manifest.devDependencies,...manifest.dependencies,...manifest.optionalDependencies};
   const names = Object.keys(deps).filter(n => /^(?:electron(?:-builder|-updater)?|@tauri-apps\/(?:cli|api|plugin-[a-z0-9-]+))$/.test(n));
   const current = names.length && lock('.');
@@ -61,7 +65,6 @@ function project(o) {
     const rust = unique(crates.filter(c => c.name === crate),'missing or ambiguous Rust crate '+crate);
     emit('plugin',{name:plugin === 'api' ? 'core' : plugin.slice(7),js:data.installed,rust:version(rust.version)});
   }
-  const file = o.config ?? 'src-tauri/tauri.conf.json';
   if (o.config || o.mode || o.new || o.offline || existsSync(file) || names.some(n => n.startsWith('@tauri-apps/'))) {
     const cfg = json(file);
     const mode = o.mode ?? (cfg.bundle?.createUpdaterArtifacts === 'v1Compatible' ? 'v1Compatible' :

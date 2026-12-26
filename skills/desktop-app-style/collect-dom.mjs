@@ -103,6 +103,7 @@ function measure(kind, o) {
           throw Error('Complex compositing requires pixel measurements');
         if (!background && c.backgroundColor !== 'rgba(0, 0, 0, 0)') background = hex(c.backgroundColor);
       }
+      if (!background) throw Error('No opaque CSS background. Measure composited pixels in the target window.');
       return {role:o.role || 'text',foreground:hex(getComputedStyle(el).webkitTextFillColor),background};
     },
     resetScroll() {

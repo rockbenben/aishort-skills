@@ -25,6 +25,12 @@ test('collect project, configuration, artifacts, HAR and snapshots without proje
     return JSON.parse(out);
   };
   const help = run('collect',0,'--help').stdout;
+  put('src-tauri/tauri.conf.json',{identifier:'demo',app:{security:{csp:'default-src self'}}});
+  run('collect',2,'project');
+  put('src-tauri/Cargo.toml','[dependencies]\ntauri="2.13.1"');
+  assert.deepEqual(check(0,'project','--mode','manual').map(r=>r.kind),['tauri']);
+  put('package-lock.json',{});
+  run('collect',2,'project');
   for (const flag of ['--new','--offline','--cargo','--previous','--mode']) assert.ok(help.includes(flag));
   const manifest = {dependencies:{'@tauri-apps/api':'2.11.0'},scripts:{postinstall:'exit 1'}};
   const lock = {packages:{'node_modules/@tauri-apps/api':{version:'2.11.0'}}};

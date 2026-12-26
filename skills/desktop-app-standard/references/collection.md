@@ -9,6 +9,8 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
 node "$skill/scripts/check-evidence.mjs" project.json --require tauri,plugin
 ```
 
+纯 Cargo 构建的静态前端项目在含 src-tauri 的目录执行 project。无 package.json 和 JS 锁时只采集 Tauri 配置，必测项用 `--require tauri`。另按实际目标和特性运行 `cargo metadata --locked --format-version 1 --filter-platform x86_64-pc-windows-msvc --features custom-protocol`，配合 rust 模式核对工具链。
+
 用 `check-evidence.mjs --list-kinds` 查规则，[样例](../templates/evidence.example.json)给出输入形状。记录只代表实际提供的场景，缺实测或独立基线时标为待验。时间和坐标系须可比。
 
 | 替换 project 的参数 | 适用边界 |
@@ -24,7 +26,7 @@ node "$skill/scripts/check-evidence.mjs" project.json --require tauri,plugin
 
 ## Electron 实测
 
-在可信隔离主进程中按[观察模块](../scripts/observe-electron.mjs)接入。导航完成后用 observeWindow 读取实际窗口与发布文件，在对应处理器用 observeIpc 和 observeExternal 核对独立授权列表，用 observeNoUpdate 观察一次更新查询。勿开放调试端口或替换现有监听器。策略摘要、令牌特征和事件计数无法证明完整安全性。
+在可信隔离主进程中按[观察模块](../scripts/observe-electron.mjs)接入。等待 loadFile 或 loadURL 成功后用 observeWindow 读取实际窗口与发布文件。主框架仍处于加载状态时最多再等 10 秒，期间主框架重新导航或窗口销毁则放弃本次采集。在对应处理器用 observeIpc 和 observeExternal 核对独立授权列表，用 observeNoUpdate 观察一次更新查询。勿开放调试端口或替换现有监听器。策略摘要、令牌特征和事件计数无法证明完整安全性。
 
 observeIpc 第五参附独立记录的 origin、command、id 和计数，id 对应第六参场景名（默认 ipc-发送方编号）。旧记录缺 binding 仅作历史回放，严格验收用 --require ipc 重采。字段见[样例](../templates/evidence.example.json)。validated 表示正常调用通过参数校验。用独立反例统计 invalidAttempts、rejected 和 invalidEffects，不记录原始参数。核对实际处理器与副作用日志。
 

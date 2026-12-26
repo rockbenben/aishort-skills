@@ -13,6 +13,8 @@ node "{SKILL_DIR}/contrast.mjs" --file colors.json
 
 [采集器](../collect-dom.mjs)还支持 scroll、validation、repository、motion、number、highlight、icon、overlay 和 dialog。按页面指定 --target。对比度单独测量，复杂背景另取合成像素。系统快捷键、实际写入、回执和焦点来源需要宿主证据。
 
+对比度采集要求目标或祖先有不透明的纯色背景。若一直透明到根元素，窗口底色取决于宿主，采集器会退出并提示取样。用实际窗口的合成前景与背景色运行 contrast.mjs，避免假设白底。
+
 ## Windows 原生窗口
 
 在同权限交互桌面，用 Windows PowerShell 5.1、目标进程和真实 UIA 标识。多窗口指定 -Hwnd，-Json 仅采集。DWM 和 UIA 矩形无法证明无遮挡。

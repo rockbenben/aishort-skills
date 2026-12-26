@@ -21,10 +21,34 @@ async function credentials(files) {
   return hits;
 }
 
+// loadFile can resolve before Chromium clears the main-frame loading flag.
+function waitForStop(page) {
+  return new Promise((resolve,reject) => {
+    const timer = setTimeout(() => finish(new Error('Window load timed out')), 10000);
+    const stopped = () => finish();
+    const changed = () => finish(new Error('Navigation or destruction during window load'));
+    const navigate = details => { if (details?.isMainFrame !== false) changed(); };
+    function finish(error) {
+      clearTimeout(timer);
+      page.off('did-stop-loading',stopped);
+      page.off('did-start-navigation',navigate);
+      page.off('destroyed',changed);
+      if (error) reject(error);
+      else resolve();
+    }
+    page.once('did-stop-loading',stopped);
+    page.on('did-start-navigation',navigate);
+    page.once('destroyed',changed);
+  });
+}
+
 export async function observeWindow(win, files, response) {
   const page = win.webContents;
-  if (page.isLoadingMainFrame() || page.isDestroyed()) throw Error('Wait for a live loaded window');
+  if (page.isDestroyed()) throw Error('Wait for a live loaded window');
   const url = page.getURL();
+  if (page.isLoadingMainFrame()) await waitForStop(page);
+  if (page.isDestroyed() || page.isLoadingMainFrame() || page.getURL() !== url)
+    throw Error('Navigation during window load');
   const {sandbox,contextIsolation,webSecurity,nodeIntegration} = page.getLastWebPreferences();
   const ciTokens = await credentials(files);
   // Pass the existing onHeadersReceived details when CSP comes from HTTP.
@@ -37,7 +61,7 @@ export async function observeWindow(win, files, response) {
   }
   policy ||= await page.executeJavaScriptInIsolatedWorld(999, [{code:
     "Array.from(document.head.querySelectorAll('meta[http-equiv]')).find(m=>m.httpEquiv.toLowerCase()==='content-security-policy')?.content"}]);
-  if (page.isLoadingMainFrame() || page.getURL() !== url) throw Error('Navigation during measurement');
+  if (page.isDestroyed() || page.isLoadingMainFrame() || page.getURL() !== url) throw Error('Navigation during measurement');
   return {kind:'electron', id:'webContents-'+page.id, preferences:{sandbox,contextIsolation,webSecurity,nodeIntegration},
     csp:typeof policy === 'string' && policy.trim() ? createHash('sha256').update(policy).digest('hex') : '',
     devToolsOpen:page.isDevToolsOpened(), ciTokens};

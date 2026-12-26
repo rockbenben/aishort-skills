@@ -40,6 +40,26 @@ test('observe release bytes and current renderer without exporting CSP or URL se
   assert.equal(row.ciTokens,1);
   check(dir,[row],1);
 });
+test('window observation waits for load completion and releases listeners on interruption', async t => {
+  const file=join(workspace(t),'app.js');
+  writeFileSync(file,'fixture');
+  for (const event of ['did-stop-loading','destroyed','did-start-navigation']) {
+    let loading=true;
+    const webContents=Object.assign(new EventEmitter(),{
+      id:1, isDestroyed:()=>false, isLoadingMainFrame:()=>loading, getURL:()=>'file:///index.html',
+      getLastWebPreferences:()=>({}), isDevToolsOpened:()=>false,
+      executeJavaScriptInIsolatedWorld:async()=>"default-src 'self'"
+    });
+    const pending=observeWindow({webContents},[file]);
+    webContents.emit('did-start-navigation',{isMainFrame:false});
+    loading=false;
+    webContents.emit(event);
+    if (event==='did-stop-loading') assert.equal((await pending).kind,'electron');
+    else await assert.rejects(pending,/Navigation or destruction/);
+    assert.deepEqual(webContents.eventNames(),[]);
+  }
+});
+
 test('IPC rejection counts belong to one handler, origin and scenario', t => {
   const dir=workspace(t), origin='app://main';
   const args=[{senderFrame:{origin},sender:{id:5}},'save',[origin,'app://other'],['read','save']];
@@ -86,7 +106,6 @@ test('read a real Electron BrowserWindow with isolated session',
       const {observeWindow}=await import(process.env.OBSERVER_MODULE_URL);
       const w=new BrowserWindow({show:false,webPreferences:{sandbox:true,webSecurity:true,nodeIntegration:false,contextIsolation:true}});
       await w.loadFile('index.html');
-      if(w.webContents.isLoadingMainFrame()) await require('node:events').once(w.webContents,'did-stop-loading');
       const row=await observeWindow(w,[__filename]);
       require('fs').writeFileSync('out.json',JSON.stringify(row));
       app.exit();
