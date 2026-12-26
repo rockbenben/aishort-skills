@@ -10,22 +10,7 @@ A small collection of skills for AI coding assistants — works with [Claude Cod
 
 ## Install
 
-```bash
-# ClawHub / OpenClaw — install a single skill by name
-clawhub install md-web
-clawhub install deepl-translate-node
-clawhub install html-shot
-clawhub install wpf-desktop
-clawhub install nextjs-to-tauri
-clawhub install nextjs-to-electron
-clawhub install desktop-app-standard
-clawhub install ship-check
-
-# skills.sh — add the whole repo (Claude Code, Cursor, and more)
-npx skills add rockbenben/aishort-skills
-```
-
-Or clone this repo and copy (or symlink) a skill directory into your agent's skills folder — `~/.claude/skills/` for Claude Code, `~/.agents/skills/` for the cross-runtime convention Codex and Gemini CLI also read, or wherever your agent keeps them.
+Use `npx skills add rockbenben/aishort-skills`, or copy one complete directory from `skills/` into your agent’s skill folder. For published packages use e.g. `clawhub install md-web`.
 
 ## Skills
 
@@ -42,14 +27,6 @@ Or clone this repo and copy (or symlink) a skill directory into your agent's ski
 | [ship-check](skills/ship-check/) | pre-release code, UX, and product checkup |
 | [release-notes](skills/release-notes/) | GitHub release notes |
 
-## Repository layout
+## Maintenance
 
-Each skills/ directory contains its own entry point and resources. Promotional artwork stays in assets/. Run `npm ci`, `npm test` and `npm run validate` from the root. Tests install isolated ClawHub bundles. CI includes browser and Windows checks. PRs validate only. Pushes to main publish changed skills. CI checks release drafts, review reports and PR descriptions in place. See [routing cases](docs/skill-routing.md) and [rule coverage](docs/skill-rule-coverage.md).
-
-For upload failures compare the CLI, bundle bytes and protocol. For review changes record the version, digest and timestamps of both scan and verify. A passing verdict can coexist with partial parsing.
-
-## Experience feedback and maintenance
-
-Use a quoted `metadata.version` and bump the patch for published skill changes. Run `npm run validate` to check package versions, bundled resources and documentation links.
-
-Apply reusable feedback where the decision already lives. Keep routing in `SKILL.md` and load specialist references on demand. Reproduce defects in tests. Leave project history and test counts in the source project, retaining only limitations that affect future use.
+Put triggers and scope in SKILL.md, specialist decisions in linked references and reproducible failures in tests. Keep assets outside the bundle. Bump the patch version for published changes. See [routing](docs/skill-routing.md) and [validation](docs/skill-rule-coverage.md).

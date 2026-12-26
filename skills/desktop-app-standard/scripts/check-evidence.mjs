@@ -307,7 +307,9 @@ const rules = {
   },
 };
 
-try {
+if (process.argv.length === 3 && process.argv[2] === '--list-kinds') {
+  console.log(Object.keys(rules).sort().join(','));
+} else try {
   const [file, option, requested] = process.argv.slice(2);
   if (process.argv.length !== 3 && !(process.argv.length === 5 && option === '--require')) throw Error('usage');
   const required = new Set(requested?.split(','));

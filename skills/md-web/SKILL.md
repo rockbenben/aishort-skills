@@ -5,7 +5,7 @@ description: >-
   or set up its shared viewer, on explicit request. 发布 Markdown 公开链接、初始化或更新查看器。
 
 metadata:
-  version: "1.3.27"
+  version: "1.3.28"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/md-web
     emoji: "🌐"
@@ -28,32 +28,15 @@ metadata:
 
 # MD Web
 
-Use only for explicit public sharing or viewer setup. Keep previews and drafts local. Tell the user the link is public. Review front matter, private data and untrusted HTML before upload. The viewer renders unsanitized elements. Redact only in a working copy.
+Only publish on explicit public-sharing requests. Keep previews local. Tell the user the link is public. Review privacy, front matter and untrusted HTML. Redact in a copy. Follow [configuration](README.md) or [中文](README.zh.md). Keep credentials private.
 
-## Publish one document
+Use Node 20+ with the installed skill directory. Prepare UTF-8 Markdown with an H1/H2, absolute HTTPS images and alternatives for math and Mermaid. Check nested syntax manually.
 
-Use UTF-8 Markdown with an ATX or Setext H1/H2, absolute HTTPS images and text or images in place of Mermaid/math. Review complex HTML, nested Markdown and inline math separately. Quote paths and substitute the installed directory. For an offline check run `node "{SKILL_DIR}/check-markdown.mjs" "<local-file>"` (Node 20+). Upload checks the prepared copy before contacting the bucket.
-
-```bash
-node "{SKILL_DIR}/upload.js" "<local-file>" "api-docs"
+```sh
+node "{SKILL_DIR}/check-project.mjs" draft.md
+node "{SKILL_DIR}/upload.js" draft.md api-docs
 ```
 
-This uploads only Markdown to a new randomized key under `md-web/`. It leaves retention unchanged. Return the final stdout URL with the title. Check uncertain writes before retrying. On failure give the cause, recovery step and local copy or text. Clean only your own temporary files.
+Return the title and final stdout URL. If a write is uncertain, verify before retrying. On failure provide the local copy and next recovery step.
 
-## Shared viewer and retention
-
-`SETUP_REQUIRED` stops publication before the document upload. A public link request alone does not authorize setup. Explain the shared writes (versioned assets and bucket-root README.md and index.html). Check [expiry settings and permissions](README.md#auto-expiry-expire_days) first. Even `expire_days: 0` changes policy by removing this skill’s rule. Verify authorization for both shared writes and any policy change.
-
-```bash
-node "{SKILL_DIR}/upload.js" --setup --confirm-shared-writes
-```
-
-For `SETUP_CONFLICT` or lifecycle warnings, follow [upgrade and recovery](README.md#viewer-upgrades-and-recovery). Verify the remote viewer and any requested policy before retrying a pending authorized document. Report the viewer address and warnings.
-
-## Configuration
-
-Follow [bucket setup](README.md#bucket-setup) or [中文](README.zh.md). Use a dedicated public-read bucket. In `~/.md-web/config.json` set bare API hostname `endpoint`, bucket, public_url and region (auto for R2, actual AWS region). Supply object read/write credentials locally via MD_WEB_ACCESS_KEY and MD_WEB_SECRET_KEY or access_key and secret_key in the file, which take precedence. Never expose secrets in chat, logs or Git. Protect directory/file with 0700/0600 on Unix or user ACLs on Windows. Legacy adjacent config migrates automatically.
-
-Repair invalid JSON in place preserving fields. Check key, region and bucket scope on signature or access errors. Check expiry and public_url if a link shows the landing page.
-
-Run [project checks](README.md#local-project-checks) against the actual config, viewer files and publication copy before sharing. Check bucket access, deployed behavior, authorization and document privacy separately.
+SETUP_REQUIRED stops upload. A single public link request does not authorize replacing shared index.html, README.md or assets. Verify setup scope and any retention change separately, including expire_days zero. Only then run `node "{SKILL_DIR}/upload.js" --setup --confirm-shared-writes`. Follow [recovery](README.md#retention-and-recovery) on conflicts or warnings.

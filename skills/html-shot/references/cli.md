@@ -1,98 +1,13 @@
-# Rendering reference
+# Rendering
 
-## Capture modes and pixels
+Use `node "$SKILL_DIR/render.mjs" --help` for current flags and budgets. Body capture follows the rendered box. For fixed art set CSS dimensions. A viewport-filling body can leave whitespace. Use a unique selector for a component or full-page capture for scrolling content.
 
-```bash
-node "$SKILL_DIR/render.mjs" <local.html|local.svg|file-url|http-url> <output> [options]
-```
-
-Create the parent output directory first. Body capture is the default. With no explicit
-size, measure the body's rendered box at an initial viewport of 1200×630, growing only
-as needed. If viewport-dependent sizing cannot converge, capture the initial viewport
-and print a warning. Body overflow is not included. A body with no fixed width fills its
-viewport; this is not content-aware auto-cropping.
-
-- Default mode: `--width/--height` set viewport and capture dimensions on the given axes.
-- `--selector CSS`: capture one visible element; width/height set its layout viewport only.
-  A selector matching several elements is an error; make the selector unique.
-- `--full`: capture the full scrollable document; width/height set viewport, not output size.
-- If both selector and full are supplied, selector wins with a note.
-- Final pixels = CSS capture size × dpr, rounded to whole pixels. Element/full capture uses
-  the actual intermediate bitmap's size, so fractional CSS boxes may round by one pixel.
-- Render density = max(scale,dpr). Supersampling can alter fine filter/grain appearance;
-  use `--scale 1` to compare with a 1× screenshot. Never promise identical pixels across OSes.
-
-## Parameters
-
-Run `node "$SKILL_DIR/render.mjs" --help` for flags, limits and defaults. Use the installed version's help when reproducing a capture.
-
-The pixel budget covers intermediate renders too. A 1200×630 card at scale 2 first renders 2400×1260. If the budget is exceeded, reduce scale or crop before raising limits. For unexpected sandboxed iframe sizes, compare at `--scale 1 --dpr 1` in the same browser and check the frame at delivery size.
-
-For custom card filenames, use the [guarded render and inspection pair](inspect.md). Use `--palette` for flat PNG art and inspect gradients after quantization. The four `--colors` choices are CLI presets. JPEG/WebP quality and palette reduction can change pixels. Explicit `--channel` or `--executable` overrides HTML_SHOT_EXECUTABLE.
-
-## Local assets
-
-A throwaway loopback HTTP server serves the input directory first, then the explicit
-`--base` or the nearest project `public/`. Relative paths and site-absolute paths therefore
-resolve natively; MIME types and UTF-8 headers are supplied for common web resources.
-All ancillary files must reside inside those roots. Parent-directory assets outside them
-are intentionally unavailable: copy assets into a dedicated render folder or pass a suitable
-base directory. Symlink escapes and hidden path segments are refused; `.well-known` is allowed.
-
-Use a narrow asset-only base. Do not choose a home directory or a project containing secrets.
-The page can read any non-hidden file within the served roots. The server answers only the
-per-run hostname `<random-token>.localhost`, which limits other local clients; it does not
-protect those files from the page being rendered. Its responses send
-`Referrer-Policy: same-origin`, so that hostname is not passed to other origins.
-
-A `file://` source is treated as a local file and served through the same mechanism. SVG is
-wrapped in HTML, uses intrinsic dimensions/viewBox, and preserves aspect ratio when only one
-output axis is specified. Width/height without a usable viewBox are used to repair it. Relative
-SVG resources still require files under the permitted roots. The helper is not a complete XML
-validator and does not resolve DTD entities; export self-contained SVG without custom entities.
-
-## Formats and alpha
-
-Use `--optimize` for a smaller PNG, JPEG or WebP in the requested format.
-Candidates are encoded from the resized capture, with JPEG flattened on white.
-They must preserve dimensions and alpha, reach 40 dB RGB PSNR against the capture,
-and save at least 5% if pixels change. The normal render remains the fallback
-(including default JPEG/WebP quality 90). The card limit applies after selection.
-Use explicit `--quality`, `--palette` or `--colors` separately. Inspect small text
-and gradients since an average score can hide local changes.
-
-Infer PNG/JPEG/WebP from output extension, or select explicitly with `--format`. Be deliberate
-if extension and encoded format differ. PNG/WebP can retain alpha; JPEG is flattened on white.
-For photos, start with WebP quality 82 or JPEG quality 90. Use [artifact checks](inspect.md) to verify format, size and pixel opacity.
-
-## Readiness and failures
-
-Wait for page load, then network-idle for at most 10s, fonts, an optional visible marker, and
-extra wait. Browser launch, navigation, readiness checks, and capture share the
-`--timeout` budget. Service workers are blocked.
-Finish finite animations and cancel infinite animations before measurement and capture; this
-is a static capture policy, not timeline/frame capture. JS timers, canvas, videos, random data,
-and remote content are not guaranteed deterministic. Lazy below-fold images are not force-loaded;
-provide a readiness marker after the source has made required content available.
-
-Main-document HTTP errors are fatal. HTTP subresource errors, failed requests, broken decoded
-images and uncaught page JS errors print notes and exit nonzero. If a capture is available,
-the CLI reports the diagnostic image path. It uses the requested path when it is free
-and the filesystem supports atomic creation by hard link. Otherwise it writes a unique
-`*.incomplete-*.png` sibling (or the corresponding JPEG or WebP extension). For an explicitly requested partial image, `--allow-missing` writes the incomplete
-capture at the requested path and exits 0.
-Network-idle warnings alone do not fail a run. Request diagnostics skip `/favicon.ico`, including real assets at that path. A broken `<img>` still fails decoding, but a missing CSS background can go unnoticed. Verify such backgrounds separately and avoid interception that hides the icon.
-
-Encoding finishes in a sibling temporary file before publication. Normal failures close Chromium and the local server. A forced kill, crash or filesystem failure can prevent cleanup.
-
-## Examples
-
-```bash
-node "$SKILL_DIR/render.mjs" card.html preview.png --width 1280 --height 640
-node "$SKILL_DIR/render.mjs" card.html preview@2x.png --dpr 2 --offline
+```sh
 node "$SKILL_DIR/render.mjs" chart.html chart.png --selector "#chart" --wait-for "[data-ready]"
-node "$SKILL_DIR/render.mjs" logo.svg logo.png --width 1024 --transparent
-node "$SKILL_DIR/render.mjs" sheet.html mark.png --selector "#mark" --transparent \
-  --style "html,body,.cell{background:transparent!important}"
 node "$SKILL_DIR/render.mjs" https://example.com page.webp --full --quality 82
+node "$SKILL_DIR/render.mjs" mark.svg mark.png --width 1024 --transparent
 ```
+
+Choose a visible readiness signal for dynamic pages. Network idle cannot establish canvas or video readiness. Reduce area or density on budget failures. Use --optimize when smaller output matters more than exact pixels, then review gradients and fine text.
+
+A nonzero exit can leave a previous file or diagnostic capture. Use --allow-missing only for an explicitly accepted partial image. Check CSS backgrounds and favicon assets visually.

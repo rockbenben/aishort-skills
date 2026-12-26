@@ -56,10 +56,21 @@ for (const skill of skills.filter(skill => selected.includes(skill))) {
         run(['upload.js', '--help']);
       }
       const read = file => fs.readFileSync(path.join(installed, file), 'utf8');
-      if (skill === 'desktop-app-style') {
-        const example = read('references/appearance.md').split('```json')[1].split('```')[0];
-        fs.writeFileSync(path.join(installed, 'desktop-controls.json'), example);
-        run(['check-controls.mjs', 'desktop-controls.json']);
+      // Compare the shipped CLI registry to the samples exercised by the standalone suites.
+      const catalog = {
+        'desktop-app-style': ['check-controls.mjs', 'references/controls.json', 'references/observations.json'],
+        'desktop-app-standard': ['scripts/check-evidence.mjs', 'templates/evidence.example.json'],
+        'wpf-desktop': ['scripts/check-observations.mjs', 'references/observations.json'],
+      }[skill];
+      if (catalog) {
+        const [checker, ...samples] = catalog;
+        const kinds = run([checker, '--list-kinds']).stdout.trim().split(',');
+        const rows = samples.flatMap(file => JSON.parse(read(file)));
+        assert.deepEqual(kinds, [...new Set(rows.map(row => row.kind))].sort());
+        if (skill === 'desktop-app-style') {
+          fs.writeFileSync(path.join(installed, 'desktop-controls.json'), JSON.stringify(rows));
+          run([checker, 'desktop-controls.json', '--require', kinds.join(',')]);
+        }
       }
       if (skill === 'nextjs-to-electron') {
         const workflow = yaml.load(read('templates/electron.yml'));

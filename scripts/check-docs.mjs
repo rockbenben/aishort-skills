@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { join, posix } from 'node:path';
 
-// Only prose links are dependencies. Examples often refer to the user's project.
+// Ignore project paths in examples. Explicit SKILL_DIR commands are checked separately.
 function prose(text) {
   return text.replace(/\r\n/g, '\n')
     .replace(/^ {0,3}(\x60{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1\s*$/gm, '')
@@ -24,7 +24,13 @@ export function checkLinks(root, documents, bundle) {
   const read = file => fs.readFileSync(join(root, file), 'utf8');
   const cache = new Map();
   for (const file of documents) {
-    for (const [, href] of prose(read(file)).matchAll(/\]\(([^\s()]+)(?:\s+"[^"]*")?\)/g)) {
+    const text = read(file);
+    if (bundle) {
+      for (const [, script] of text.matchAll(/(?:\{SKILL_DIR\}|\$SKILL_DIR)\/([\w./-]+\.(?:m?js|ps1))\b/g)) {
+        if (!bundle.has(script)) issues.push(file + ' → ' + script + ' outside the publish bundle');
+      }
+    }
+    for (const [, href] of prose(text).matchAll(/\]\(([^\s()]+)(?:\s+"[^"]*")?\)/g)) {
       if (/^(?:[a-z][\w+.-]*:|\/\/)/i.test(href)) continue;
       let target, fragment;
       try {

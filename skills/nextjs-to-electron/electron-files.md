@@ -1,8 +1,4 @@
-# Electron files (copy-paste templates)
-
-Paths start at the Next.js root. Preserve the web build when adapting static export. Replace `TextDiff`, `app://local`, `LOCALES` and `appId` with project values.
-
-## Layout
+# Electron shell
 
 Copy the entire templates/electron/ directory including [main.js](templates/electron/main.js), CommonJS scope and tests. Copy [scripts/electron-dev.cjs](templates/scripts/electron-dev.cjs), [scripts/check-export.cjs](templates/scripts/check-export.cjs) and [electron-builder.yml](templates/electron-builder.yml) to matching project paths. Supply a square build/icon.png (≥256 px). Install [electron.yml](templates/electron.yml) under .github/workflows/ after adapting the build. Keep pure modules independent of Electron.
 
@@ -20,97 +16,15 @@ Copy the entire templates/electron/ directory including [main.js](templates/elec
   // devDependencies: electron, electron-builder  (yarn add -D electron electron-builder)
 }
 ```
-The sample assumes `next build` produces `out/`. If the web build needs its server and only the desktop build enables `output: "export"`, replace that first command in `electron:build` with the project's desktop export script. For example, use `yarn build:desktop && node scripts/check-export.cjs && electron-builder --win dir` when `build:desktop` sets the export flag. Build once from a clean output directory so stale assets cannot hide an incorrect command. CI calls the same `electron:build` script.
 
-**Runtime installation:** When the selected Electron package omits the postinstall download, use its supported installer after dependency installation. For packages shipping `install.js`, use `node node_modules/electron/install.js`; Yarn Classic projects may also expose `yarn run install-electron`. Populate the binary cache while the build environment has network access if it will later run offline.
+Adapt TextDiff, appId, scheme and locales. For a locale-only export set DEFAULT_LOCALE to an exported LOCALES entry. Preserve userData, app identity and saved keys. Compare isolated clean and prior profiles after changing language and window position.
 
-The explicit test list avoids shell glob differences. If you change discovery, keep the CI check for a nonzero pass count and match its reporter.
+Build from a clean out/ directory. If desktop export is conditional, replace next build with the matching script in local and CI builds. Preinstall the Electron runtime using the installed package's installer if required. Start the Next dev server separately.
 
 ## Check a target project
 
-From the application's root, run the checker with Node.js 22 or later. Use the absolute path to the installed skill.
-
-```sh
-node "/path/to/nextjs-to-electron/scripts/check-project.mjs"
-node "/path/to/nextjs-to-electron/scripts/check-project.mjs" --unpacked "dist-electron/win-unpacked"
-```
-
-Use `--project "path/to/app"` to select another project. Before building use `--source-only` alone. After packaging, `--unpacked` includes the export checks and resolves the directory relative to the project. The checker reads the Next export and image options, package scripts, main process, protocol, locale constants, builder resource mappings and icon. The default run also checks the default and saved-locale start pages and nonempty `_next` assets. The unpacked check requires a nonempty Windows EXE, rejects extra files in resources/out and compares each exported file and the tray icon with the source build by SHA-256. It does not launch the EXE or verify the signature. The checker exits nonzero when a rule fails. It performs local reads and does not execute target source.
-
-The source checks recognize the shell layout in this guide and the shown builder YAML or `package.json` configuration. Review custom Electron wrappers and builder formats directly. Run the installed regression with `node --test "/path/to/nextjs-to-electron/tests/check-project.test.mjs"`. It uses temporary targets to exercise both passing and broken files.
-
-Follow [runtime verification](SKILL.md#verification--delivery) and [release checks](#ci) separately.
-
-## Existing installations
-
-Keep the existing userData path, app identity and state keys. The [store](templates/electron/store.js) has a single writer in the main process. It defaults on missing state and blocks autosaves after read or parse errors. Repair a damaged file explicitly and reopen. A false result from set means the change was not persisted.
-
-Compare isolated clean and prior `app-state.json` profiles. Move the window, switch languages and quit via the tray before relaunching. Check both the saved locale and window bounds.
-
-## Packaging
-
-Keep electron/package.json inside the packaged shell even for ESM roots. Distribute the entire dist-electron/win-unpacked/ folder as a ZIP. A portable single executable extracts on each launch. Check the icon is tracked before building.
-
-### .gitignore additions
-```
-dist-electron/
-out/
-```
-Only add the `build/` pair below if some existing rule already ignores that directory —
-and note the ordering, because `!build/icon.png` under a plain `/build` rule does nothing:
-```
-/build/*
-!/build/icon.png
-```
+With Node 22+ run `node "{SKILL_DIR}/scripts/check-project.mjs" --unpacked dist-electron/win-unpacked` from the app. Use --source-only alone before build. Review custom wrappers and generated config separately. Distribute the complete unpacked folder.
 
 ## CI
 
-Keep the workflow on the default branch for dispatch and in every tagged commit. The [single-app workflow](templates/electron.yml) uploads an unpacked artifact on both triggers. Only a `v*` tag push sets the version from the tag and publishes after verifying the draft ZIP and SHA256. Pin the source SHA. Retry interrupted uploads only on a draft. Once published, fix forward with a new tag.
-
-### Building code maintained on a side branch
-
-Tag the exact Electron source commit. Select the same tag for manual rebuilds and record the resolved SHA in the run summary.
-
-### Variant: two desktop apps in one repo, released by one tag
-
-Keep the workflows on the release branch. Commit a source map, such as
-`.github/desktop-sources.json`, in the commit receiving the release tag. Record each
-desktop branch's full commit SHA in the `electron` and `tauri` fields before tagging.
-This supports separate source branches and makes a rerun select the same source.
-
-For each workflow, checkout the tagged release commit to read the map, then checkout
-the recorded source commit. The Electron workflow uses the following steps. The Tauri
-workflow uses the `tauri` field.
-
-```yaml
-      - uses: actions/checkout@v7
-      - name: Read the Electron source commit from the tagged source map
-        id: source
-        shell: bash
-        run: |
-          node <<'NODE'
-          const fs = require("node:fs");
-          const { electron } = JSON.parse(fs.readFileSync(".github/desktop-sources.json", "utf8"));
-          if (!/^[0-9a-f]{40}$/i.test(electron)) throw new Error("electron must be a full commit SHA");
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, `commit=${electron}\n`);
-          NODE
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ steps.source.outputs.commit }}
-      - name: Set the release version from the tag
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        run: npm pkg set version="${GITHUB_REF_NAME#v}"
-```
-
-Continue with dependency installation, tests and packaging after these steps. In the
-Tauri workflow, propagate the injected version into `tauri.conf.json` before building.
-
-Use one coordinator workflow to create the draft, collect both build jobs' file lists
-and digests, verify their combined asset set, and publish once. Remove the standalone
-publication steps and apply the repository promotion concurrency group to the coordinator's
-publish job; build jobs must not hold that group while waiting for each other. The
-single-app verifier intentionally rejects another application's unrecorded assets.
-The coordinator must compare the tag's current SHA to the tagged source-map commit,
-and each build's SHA to its own entry in that map, rather than comparing both to one SHA.
-For manual rebuilds, select the release tag so the source map also comes from that tag.
+Adapt frozen installs and cache to the lockfile. Manual dispatch builds artifacts only. Tag the exact source for release. For multiple desktop branches pin full source SHAs at the release commit, verify each artifact against its SHA and use a single publishing job.

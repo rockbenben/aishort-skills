@@ -110,10 +110,11 @@ test('desktop controls reject missing observations and invalid field types', t =
 });
 
 test('recorded interaction examples pass and observable regressions fail by scenario', t => {
-  const guide = readFileSync(join(import.meta.dirname, '../references/checks.md'), 'utf8');
-  const valid = JSON.parse(guide.split('```json')[1].split('```')[0]);
+  const valid = JSON.parse(readFileSync(join(import.meta.dirname, '../references/controls.json'), 'utf8'));
   run(t, valid, 0);
   const mutations = {
+    'toolbar.refresh': {name: ''},
+    'delete.no-selection': {menu: true},
     selected: {targets: ['b']},
     unselected: {targets: ['a']},
     save: {whileComposing: 1, viaAuxiliaryButton: 1, whilePending: 2},

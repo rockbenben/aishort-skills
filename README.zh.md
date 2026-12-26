@@ -10,22 +10,7 @@
 
 ## 安装
 
-```bash
-# ClawHub / OpenClaw —— 按名字装单个技能
-clawhub install md-web
-clawhub install deepl-translate-node
-clawhub install html-shot
-clawhub install wpf-desktop
-clawhub install nextjs-to-tauri
-clawhub install nextjs-to-electron
-clawhub install desktop-app-standard
-clawhub install ship-check
-
-# skills.sh —— 装整个仓库（Claude Code、Cursor 等）
-npx skills add rockbenben/aishort-skills
-```
-
-也可以直接克隆本仓库，复制（或链接）某个技能目录放进你的代理读技能的目录 —— Claude Code 用 `~/.claude/skills/`，Codex 和 Gemini CLI 这类跨运行时约定用 `~/.agents/skills/`，或者你的代理自己约定的地方。
+运行 `npx skills add rockbenben/aishort-skills`，或把 `skills/` 下的单个完整目录复制到代理的技能目录。已发布的包也可单独安装，例如 `clawhub install md-web`。
 
 ## 技能
 
@@ -42,14 +27,6 @@ npx skills add rockbenben/aishort-skills
 | [ship-check](skills/ship-check/) | 发版前代码、体验与产品体检 |
 | [release-notes](skills/release-notes/) | 撰写 GitHub 发布说明 |
 
-## 仓库结构
+## 维护
 
-单个技能的入口、脚本、参考和模板都在对应 skills/ 目录，宣传图片放在 assets/。在根目录运行 `npm ci`、`npm test`、`npm run validate`。安装测试使用 ClawHub 发布包，CI 额外跑浏览器和 Windows 回归。PR 只验证，推送 main 后按变动技能发布。CI 直接检查常见发布稿、体检报告和 PR 正文。查看[自动取数与缺失输入](docs/skill-rule-coverage.md#自动取数与缺失输入)。维护时核对[路由用例](docs/skill-routing.md)和[规则覆盖清单](docs/skill-rule-coverage.md)。
-
-上传失败时比对 CLI、包内字节和协议。审核变化时记录版本、摘要及 scan 与 verify 的时间，扫描通过仍可能存在解析缺口。
-
-## 经验回传与维护
-
-已发布技能有改动时，递增 `metadata.version` 字符串的补丁版本。用 `npm run validate` 核对包版本、打包资源和文档链接。
-
-将可复用的反馈补到原有决策位置。入口与路由留在 `SKILL.md`，专项参考按需加载。用回归测试复现缺陷。项目经过和测试统计留在源项目，只保留影响后续使用的限制。
+触发和范围留在 SKILL.md，专项判断放在按需加载的参考文档，可复现故障写成测试。宣传素材留在包外。已发布技能有改动时递增补丁版本。参见[路由用例](docs/skill-routing.md)和[验证入口](docs/skill-rule-coverage.md)。

@@ -37,3 +37,20 @@ test('same-page and cross-page anchors resolve only in shipped files', t => {
   for (const link of ['#gone', 'other.md#one-2', '../other.md', 'other.md#%XX', 'removed.md'])
     assert.equal(check(link).length, 1, link);
 });
+
+test('commands resolve explicit skill scripts from the bundle root and ignore project paths', t => {
+  const root = fixture(t);
+  const guide = 'skills/sample/guide.md';
+  fs.writeFileSync(path.join(root, guide), [
+    '`node "$SKILL_DIR/render.mjs" input.html`',
+    '```powershell',
+    'pwsh -File "{SKILL_DIR}/scripts/check.ps1" project.ps1',
+    'node ./build.js',
+    '```',
+  ].join('\n'));
+  const bundle = new Set([guide]);
+  assert.equal(checkLinks(root, [guide], bundle).length, 2);
+  bundle.add('render.mjs');
+  bundle.add('scripts/check.ps1');
+  assert.deepEqual(checkLinks(root, [guide], bundle), []);
+});

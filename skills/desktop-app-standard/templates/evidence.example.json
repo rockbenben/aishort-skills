@@ -39,5 +39,7 @@
   {"kind":"testRun","command":"editor","environment":"Windows","result":"doc.txt","expected":"doc.txt","queued":1,"completed":3,"deadline":10,"exit":0,"id":"extra-5"},
   {"kind":"channel","expected":"https://example.org/stable","opened":"https://example.org/stable","id":"extra-6"},
   {"kind":"winget","submitters":["central"],"finalUrl":"https://example.org/app","manifestUrl":"https://example.org/app","silentArgs":"/S","installerExit":0,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","file":"app.bin","id":"extra-7"},
-  {"kind":"delivery","sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","builtSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","publishedSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","version":"1","installed":"1","manifest":"1","feed":"1","arch":"x64","downloadedArch":"x64","download":"copy.bin","local":"app.bin","id":"extra-8"}
+  {"kind":"delivery","sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","builtSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","publishedSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","version":"1","installed":"1","manifest":"1","feed":"1","arch":"x64","downloadedArch":"x64","download":"copy.bin","local":"app.bin","id":"extra-8"},
+  {"kind":"lockInstalled","package":"electron","resolved":"45.0.0","installed":"45.0.0","id":"locked"},
+  {"kind":"artifact","file":"app.bin","sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","id":"download"}
 ]

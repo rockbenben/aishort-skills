@@ -1,6 +1,6 @@
-# 自动采集并检查
+# 项目和窗口采集
 
-在应用仓库中用 PowerShell 7.4+、Node.js 22+ 执行。按项目替换路径、控件名和预期值。命令直接采集并检查，不启动应用、安装更新或写自启项。只读任务优先使用已有导出，先核对下列命令的构建、还原与联网要求。
+从应用根用 Node 22+、PowerShell 7.4+。仅针对可信项目选择命令，替换路径和独立确定的期望值。packages 会运行 MSBuild 并联网，自启检查需还原 .NET 依赖。只读时优先已有导出。
 
 ```powershell
 $dir = '{SKILL_DIR}'
@@ -12,10 +12,33 @@ pwsh -NoProfile -File "$dir/scripts/collect.ps1" archive installed/App.deps.json
 pwsh -NoProfile -File "$dir/scripts/check-startup.ps1" -Executable publish/App.exe -AppId Example.App -Mode plain
 ```
 
-- pill 静态读取具名 Border 的 Width、Height、单值 CornerRadius 及其与直接子 TextBlock 的 VerticalAlignment。仅用于字面量。样式、绑定、实际渲染另测。
-- comparison 从两份完整单机 TRX 提取用例名、机器名、执行与失败计数。要求同一批用例、前组复现、后组全通过。还要控制 DPI、系统与数据差异。
-- packages 对单个已还原的受信项目用 .NET 10 依次运行清单、漏洞与过时查询，包含传递包。会执行 MSBuild 并查询配置的包源。过滤结果只有项目路径时从未过滤清单恢复框架名。无安全数据的源不能证明没有漏洞。
-- runtime 将当前目录实际选中的 dotnet SDK 及自包含产物中两个 includedFrameworks 版本与微软 .NET 10 通道原始 releases.json 比较。在构建同一环境执行，历史构建的 SDK 另查日志。
-- archive 将已安装版本的 deps 项目名、版本、RID 与 GitHub 单个 Release API 原始响应中的 tag_name、assets 名称和 digest 对照，验证本地 ZIP 的 SHA256。仅适用于同名项目及稳定版，缺少独立摘要时失败。需另核来源可信度及客户端是否提示更新。
-- 自启直接读取当前 Windows SID、任务 XML、HKCU Run、启动目录快捷方式。按应用约定指定 off、plain 或 admin，可附 -LegacyRunValueName、-TrayArguments、-PlainArguments、-LogonDelaySeconds 或 -UseStartupShortcut。保留 [已有报告](deployment-checks.md#文件与系统导出) 模式。检查要求模板命名和 .NET 10 还原依赖，实际登录触发另验。
-- 正在运行的窗口用[窗口采集](native-window.md)。已有资源、TRX、截图和交互记录见[文件与实测检查](coverage.md)，包报告与部署事件见[部署检查](deployment-checks.md)。内部事件顺序、用户选择、写入次数和跨会话结果需宿主记录。
+## 文件与交互
+
+```powershell
+pwsh -NoProfile -File "{SKILL_DIR}/scripts/check-files.ps1" resx Resources/Strings.resx -Expected fr,fr-CA,de -Fallback fr-CA -Banned retired.txt
+pwsh -NoProfile -File "{SKILL_DIR}/scripts/check-files.ps1" trx results/run-123 -Expected net10.0,net10.0-windows -Minimum 1
+pwsh -NoProfile -File "{SKILL_DIR}/scripts/check-files.ps1" xaml App.xaml -SmokeApp
+pwsh -NoProfile -File "{SKILL_DIR}/scripts/check-files.ps1" xaml MainWindow.xaml -Expected StatusBadge
+pwsh -NoProfile -File "{SKILL_DIR}/scripts/check-files.ps1" shots output -Expected main-de.png,settings-zh.png
+```
+
+```powershell
+node "{SKILL_DIR}/scripts/test-source.mjs" ./src/SettingsFile.cs
+node "{SKILL_DIR}/scripts/test-source.mjs" ./src/MySettings.cs SettingsFile.cs
+```
+
+```powershell
+node "{SKILL_DIR}/scripts/check-observations.mjs" run.json --require smoke,layout
+```
+
+用 `check-observations.mjs --list-kinds` 查支持项，按承诺调整 --require。[记录样例](observations.json)仅示范字段。只有同一环境、用例和数据才适合比较前后 TRX。源码探针在 Windows 临时编译执行受信任的模板兼容文件。部署另见[专项检查](deployment-checks.md)。
+
+## 原生窗口
+
+同权限交互桌面用 Windows PowerShell 5.1。按进程和 UIA 标识选择，多个窗口加 -Hwnd。默认直接校验，-Json 只采集。
+
+```powershell
+powershell.exe -NoProfile -Sta -File "{SKILL_DIR}/scripts/collect-window.ps1" -ProcessId 4321 -ActionId Save
+```
+
+-TitleId Heading 需在采样时用键盘移到主操作。标准贴靠用 -Half Left 或 Right。-Anchor BottomRight 配合 -Verbose，等待 Ready 后在同屏移动再改变内容尺寸。统一使用物理像素。可见矩形与单点焦点不能证明无遮挡或完整键盘路径。

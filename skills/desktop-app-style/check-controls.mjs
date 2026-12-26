@@ -337,7 +337,9 @@ const rules = new Map([
   }],
 ]);
 
-try {
+if (process.argv.length === 3 && process.argv[2] === '--list-kinds') {
+  console.log([...rules.keys()].sort().join(','));
+} else try {
   const [file, option, kinds] = process.argv.slice(2);
   if (process.argv.length !== 3 && !(process.argv.length === 5 && option === '--require'))
     throw Error('Usage: node check-controls.mjs <desktop-controls.json> [--require icon,command,...]');

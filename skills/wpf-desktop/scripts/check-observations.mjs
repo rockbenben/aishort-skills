@@ -195,7 +195,9 @@ rule('probe', {pid:count,observedPid:count,control:id,observedControl:id,visible
   s => s.pid > 0 && s.pid === s.observedPid && s.control === s.observedControl && s.visible &&
     s.boundsApi === 'DWMWA_EXTENDED_FRAME_BOUNDS', 'wrong process, UIA control or visible DWM frame');
 
-try {
+if (process.argv.length === 3 && process.argv[2] === '--list-kinds') {
+  console.log([...rules.keys()].sort().join(','));
+} else try {
   const [file, option, kinds] = process.argv.slice(2);
   if (!file || (process.argv.length !== 3 && !(process.argv.length === 5 && option === '--require' && kinds)))
     throw Error('Usage: node check-observations.mjs <records.json> [--require kind,kind]');

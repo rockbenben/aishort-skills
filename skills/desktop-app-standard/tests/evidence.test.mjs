@@ -44,6 +44,7 @@ test('target observations check every documented scenario and reject drift', t =
   write('empty.bin','');
   assert.match(run([{...delivery,local:'blank.bin',download:'empty.bin'}],1), /empty/);
   const changes = {
+    lockInstalled:{installed:'44.0.0'}, artifact:{sha256:'0'.repeat(64)},
     storage:{plaintextWrites:1}, capability:{window:'settings'}, noUpdate:{feedback:'error'},
     handoff:{pendingEdits:1}, lock:{write:3},
     template:{stack:'electron'},version:{target:'46.0.0'},plugin:{rust:'2.11.0'},telemetry:{firstSend:1},
