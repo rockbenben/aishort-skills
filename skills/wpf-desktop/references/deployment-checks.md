@@ -27,6 +27,12 @@ node "{SKILL_DIR}/scripts/check-deployment.mjs" trace deployment-trace.json
 
 ## 部署事件
 
+全用户安装在 trace 数组中使用 kind 为 machine 的记录。programFiles 填目标机 x64 Program Files 根目录，executable 填预期安装的 EXE 绝对路径。每次独立测量 before（旧版已启动并保存设置）、upgraded（新版已重开）、removed（卸载已完成）。
+
+- 三个快照都提供 keys、commonShortcut、uninstaller 和 userData。keys 收集当前 HKCU 和 HKLM 两个注册表视图中属于该安装的所有卸载项完整键名，使用 HKEY_LOCAL_MACHINE 等完整根名。commonShortcut 来自公共开始菜单 .lnk 的实际目标，uninstaller 表示卸载程序是否存在，userData 是原样保留的用户文件 SHA-256。
+- 前两份快照另填登记 version、实际启动回读 running、安装载荷摘要 payload 及独立发布载荷摘要 expectedPayload。两边使用相同文件清单与摘要算法。卸载后应无登记和公共快捷方式，keys 为空数组，commonShortcut 为 null，remainingManaged 填实测受管残留数量。
+- 该检查不执行提权操作，不能从路径推断目录权限或 EXE 架构。另核实际 ACL、PE 架构和安装器日志。当前登录用户的结果不能代表其他账户。
+
 按[部署测试](../tests/deployment.test.mjs)替换下面的实测数据，按场景提交。窗口记录另见[项目采集](collection.md)。
 
 ```json

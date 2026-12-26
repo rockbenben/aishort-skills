@@ -31,6 +31,12 @@ test('installer checks expanded Inno configuration and policy overrides', t => {
     '[Languages]', 'Name: "english"; MessagesFile: "compiler:Default.isl"'
   ].join('\n');
   check('installer',input);
+  const machine = input.replace('lowest','admin').replace('{localappdata}\\Programs','{autopf}');
+  check('installer',machine);
+  check('installer',machine.replace('{autopf}','{commonpf64}'));
+  for (const userPath of ['{userpf}','{UserPF64}','{userdesktop}','{userdocs}','{userprograms}'])
+    check('installer',machine.replace('{autopf}',userPath),/scope/);
+  check('installer',machine.replace('{autopf}\\App','"{userpf}\\App"'),/scope/);
   write('policy.json',{installerLanguage:{innoMessagesFile:'French.isl'}});
   check('installer',input.replace('Default.isl','French.isl').replace('compiler:','').replace('english','french'),null,'policy.json');
   for (const [source,reason] of [
@@ -42,6 +48,31 @@ test('installer checks expanded Inno configuration and policy overrides', t => {
     [input+'\n[UninstallDelete]\nType: filesandordirs; Name: "{app}"',/blanket/],
     [input.replace('[Setup]','[Setup]\nAppId=Other'),/duplicate/],
   ]) check('installer',source,reason);
+});
+
+test('machine installation checks both registry views, public shortcut, payload and cleanup', t => {
+  const {check} = project(t);
+  const programFiles = 'C:\\Program Files', executable = programFiles+'\\Sample 测试\\App.exe';
+  const key = 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Sample';
+  const before = {keys:[key],version:'0.9.0',running:'0.9.0',payload:'a'.repeat(64),expectedPayload:'a'.repeat(64),
+    commonShortcut:executable,uninstaller:true,userData:'b'.repeat(64)};
+  const upgraded = {...before,version:'0.10.0',running:'0.10.0'};
+  const removed = {keys:[],commonShortcut:null,uninstaller:false,remainingManaged:0,userData:before.userData};
+  const row = {kind:'machine',programFiles,executable,before,upgraded,removed};
+  check('trace',[row]);
+  const keys=[key.replace('SOFTWARE','SOFTWARE\\WOW6432Node')];
+  check('trace',[{...row,before:{...before,keys},upgraded:{...upgraded,keys}}]);
+  for (const [patch,why] of [
+    [{executable:'C:\\Program Files Fake\\App.exe'},/private directory/],
+    [{before:{...before,keys:[key.replace('LOCAL_MACHINE','CURRENT_USER')]}},/HKLM/],
+    [{upgraded:{...upgraded,keys:[key,...keys]}},/HKLM/],
+    [{upgraded:{...upgraded,keys}},/identity/],
+    [{upgraded:before},/order/],
+    [{upgraded:{...upgraded,commonShortcut:'D:\\App.exe'}},/shortcut/],
+    [{upgraded:{...upgraded,payload:'c'.repeat(64)}},/payload/],
+    [{removed:{...removed,keys}},/incomplete/],
+    [{removed:{...removed,userData:null}},/user data/]
+  ]) check('trace',[{...row,...patch}],why);
 });
 
 test('release metadata, package updates, transitive vulnerability and source failures', t => {

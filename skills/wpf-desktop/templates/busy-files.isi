@@ -1,4 +1,5 @@
-// Include under [Code] for a per-user installation. Define ManagedExe first.
+// Include under [Code]. Define ManagedExe first. For an administrative install
+// use only fixed package paths below a protected installation directory.
 // Only probe files owned by this package. Never create or truncate a file.
 function OpenManagedFile(Name: String; Access, Sharing: Cardinal; Security: THandle;
   Disposition, Flags: Cardinal; Template: THandle): THandle;

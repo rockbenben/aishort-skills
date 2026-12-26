@@ -12,7 +12,7 @@
 
 ## 升级与卸载
 
-Inno Setup 的 CloseApplications 处理安装阶段。卸载时主程序仍运行可能导致登记被删除而 EXE 留在原处。当前用户包可在 [Code] 下引入[占用检查](../templates/busy-files.isi)，放在清理逻辑之前。替换固定文件名，未分发独立资源时省略 ManagedData。已有同类事件时合并检查。
+Inno Setup 的 CloseApplications 处理安装阶段。卸载时主程序仍运行可能导致登记被删除而 EXE 留在原处。可在 [Code] 下引入[占用检查](../templates/busy-files.isi)，放在清理逻辑之前。替换固定文件名，未分发独立资源时省略 ManagedData。已有同类事件时合并检查。
 
 ```ini
 #define ManagedExe "Xxx.exe"
@@ -26,3 +26,9 @@ Inno Setup 的 CloseApplications 处理安装阶段。卸载时主程序仍运�
 分别测全新安装与旧版覆盖升级后卸载。隔离安装身份、目录和用户文件，检查历史卸载日志是否仍会删除用户内容。只清理本应用拥有的文件和注册项。
 
 [按用户清理](../templates/per-user-uninstall.isi)仅用于原账户普通权限卸载器。全用户或跨账户提权使用内置或受保护组件，不能以高权限执行用户可写目录的程序。按安装范围分派，保留其他副本和账户的启动项。
+
+## x64 全用户包
+
+沿用稳定 AppId，在 [Setup] 下包含 [x64 指令](../templates/setup-x64.isi)，设置 `PrivilegesRequired=admin` 和 `DefaultDirName={autopf}\Xxx`。开始菜单使用 {commonprograms}。应用数据仍由普通权限的程序写入用户目录。不要在全用户卸载器包含 per-user-uninstall.isi。随附 test-installed-release.ps1 针对 HKCU，不能代替全用户验收。
+
+分别测空闲、运行中和资源占用。只提权安装和卸载，用普通权限启动已安装的 EXE。普通用户无法写入 Program Files 不能证明文件被占用。先独占读并关闭，再只读共享持有测试资源，确认第二次独占读发生共享冲突。检查安装日志中的管理权限和 64 位安装模式。用[部署记录](deployment-checks.md)核对版本、范围、公共快捷方式和用户数据。

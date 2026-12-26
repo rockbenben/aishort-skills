@@ -30,6 +30,14 @@ electron-builder 26 的当前用户 NSIS 包可用 build.nsis.include 指向下�
 !macroend
 ```
 
+### 全用户 NSIS
+
+electron-builder 26.18 的默认进程检查可能在关闭等待后强制结束旧进程。静默卸载调用它的时点早于 customUnInit。对不能丢失编辑的全用户包，设置 `build.nsis.perMachine=true`，将 [electron-machine.nsh](../templates/electron-machine.nsh) 与 [nsis-busy.nsh](../templates/nsis-busy.nsh) 放在同一目录，令 `build.nsis.include` 指向前者。用其中的 `customCheckAppRunning` 替换上面的接入方式，在升级和卸载修改文件前检查主程序和受管资源。将 busy.dat 换成应用实际文件，可按需增加检查。
+
+此宏替代默认进程处理。应用内更新先保存并退出，外部升级受阻时保留运行实例，退出后再试。按[全用户验收](desktop-acceptance.md)测试两个版本，旧卸载器仍执行原有脚本。特别检查原进程正常关闭回执和实际 EXE 是否删除。
+
+### 分发协议
+
 新应用可评估 Forge。保留已安装客户端认可的包型、标识、签名、渠道与协议。
 
 - 原生更新按 Squirrel、MSIX 或商店实际分发机制验收。builder 使用 electron-updater 时对照包内 app-update.yml、架构清单和下载文件。macOS 自动更新需要签名和 ZIP，便携包不可套用 NSIS 更新。

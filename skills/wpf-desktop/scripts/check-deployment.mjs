@@ -46,9 +46,10 @@ function installer(file, policy) {
   require(!setup.has('uninstalliconfile'), 'obsolete UninstallIconFile');
   const scope = setup.get('privilegesrequired')?.toLowerCase();
   require(['lowest','admin'].includes(scope), 'declare PrivilegesRequired');
-  const dir = setup.get('defaultdirname');
+  const dir = setup.get('defaultdirname').replace(/^"(.*)"$/, '$1').trim();
   require(!(scope === 'lowest' && /^\{(?:commonpf|pf)(?:32|64)?\}/i.test(dir)) &&
-    !(scope === 'admin' && /^\{(?:localappdata|userappdata)\}/i.test(dir)), 'scope conflicts with DefaultDirName');
+    !(scope === 'admin' && /^\{(?:localappdata|userappdata|userpf(?:32|64)?|userdesktop|userdocs|userprograms|userstartmenu|userstartup)\}/i.test(dir)),
+    'scope conflicts with DefaultDirName');
   require(/^(no|false|0)$/i.test(setup.get('showlanguagedialog')), 'disable ShowLanguageDialog');
   const entry = languages[0] ?? '';
   const message = entry.match(/(?:^|;)\s*MessagesFile:\s*"?([^";]+)"?\s*(?:;|$)/i)?.[1]?.trim();
@@ -114,12 +115,16 @@ function startup(s) {
   }
 }
 
+function isNewer(remote,local) {
+  const parts = local.split('.'), latest = remote.split('.');
+  const index = parts.findIndex((part,i) => part !== latest[i]);
+  return index !== -1 && BigInt(latest[index]) > BigInt(parts[index]);
+}
+
 function update(s, archiveOnly = false) {
   const local = stable(s.local), remote = stable(s.remote);
   require(local && remote && ['x64','arm64'].includes(s.arch), 'versions and architecture');
-  const parts = local.split('.'), latest = remote.split('.');
-  const index = parts.findIndex((part,i) => part !== latest[i]);
-  const newer = index !== -1 && BigInt(latest[index]) > BigInt(parts[index]);
+  const newer = isNewer(remote,local);
   if (archiveOnly) require(text(s.asset), 'missing archive');
   else require(typeof s.prompt === 'boolean' && (!s.prompt || newer), 'prompt for non-newer version');
   if (s.asset !== undefined) {
@@ -159,6 +164,31 @@ function uninstall(s) {
   if (s.result === 'removed') require(s.registration === false, 'uninstall registration remains');
 }
 
+// Compare observed state across a machine-wide upgrade and subsequent removal.
+function machine(s) {
+  const {programFiles, executable, before, upgraded, removed} = s;
+  const absolute = p => text(p) && /^[A-Za-z]:\\/.test(p) && win32.normalize(p) === p;
+  require(absolute(programFiles) && absolute(executable) && /\.exe$/i.test(executable), 'absolute machine paths');
+  const relative = win32.relative(programFiles, executable);
+  require(!win32.isAbsolute(relative) && !relative.startsWith('..\\') && relative.includes('\\'),
+    'expected a private directory under Program Files');
+  const key = /^HKEY_LOCAL_MACHINE\\SOFTWARE\\(?:WOW6432Node\\)?Microsoft\\Windows\\CurrentVersion\\Uninstall\\[^\\]+$/i;
+  for (const state of [before,upgraded]) {
+    require(state?.keys?.length === 1 && Array.isArray(state.keys) && key.test(state.keys[0]),
+      'expected one HKLM uninstall registration');
+    require(stable(state.version) && state.version === state.running && hash(state.payload) &&
+      state.payload === state.expectedPayload, 'installed version or payload mismatch');
+    require(state.uninstaller === true && text(state.commonShortcut) &&
+      state.commonShortcut.toLowerCase() === executable.toLowerCase(), 'machine shortcut or uninstaller');
+  }
+  require(before.keys[0].toLowerCase() === upgraded.keys[0].toLowerCase() &&
+    isNewer(stable(upgraded.version),stable(before.version)), 'machine identity or upgrade order');
+  require(Array.isArray(removed?.keys) && !removed.keys.length && removed.commonShortcut === null &&
+    removed.uninstaller === false && removed.remainingManaged === 0, 'machine uninstall incomplete');
+  require(hash(before.userData) && before.userData === upgraded.userData && before.userData === removed.userData,
+    'user data changed during machine maintenance');
+}
+
 function winget(s) {
   require(/^https:\/\//i.test(s.url) && URL.canParse(s.url) && s.url === s.assetUrl &&
     hash(s.sha256) && digest(s.file) === s.sha256.toLowerCase(), 'winget URL or SHA256 mismatch');
@@ -167,7 +197,7 @@ function winget(s) {
     s.args.some(a => a.toLowerCase() === arg)), 'silent installer flags');
 }
 
-const checks = new Map(Object.entries({startup,update,archive: s => update(s,true),cache,uninstall,winget}));
+const checks = new Map(Object.entries({startup,update,archive: s => update(s,true),cache,uninstall,machine,winget}));
 try {
   const [mode, file, ...args] = process.argv.slice(2);
   if (mode === 'installer' && args.length <= 1) installer(file, args[0]);

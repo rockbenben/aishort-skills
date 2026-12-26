@@ -1,4 +1,5 @@
-; Current-user installs. Pass a fixed relative path to a managed file.
+; Pass a fixed relative path to a managed file in the selected installation.
+; For per-machine installs use only a trusted, protected installation directory.
 ; OPEN_EXISTING checks for conflicting handles without truncating the file.
 !include "LogicLib.nsh"
 !macro RequireIdleFile RelativePath
