@@ -461,8 +461,10 @@ function checkTauriRelease(workflow, build) {
   assert.equal(action.with.releaseId, '${{ inputs.draft-id }}');
   const portable = job.steps.find(s=>s.with?.name==='portable-windows');
   assert.match(portable?.uses ?? '',/^actions\/upload-artifact@/);
-  const prepare = job.steps.find(s=>invokes(s, ([tool,arg]) =>
-    (tool === 'bash' ? arg : tool)?.endsWith('/prepare-portable.sh')));
+  const prepare = job.steps.find(s=>invokes(s, ([tool,...args]) => {
+    const script = tool === 'bash' ? args[args[0] === '-e' ? 1 : 0] : tool;
+    return script?.endsWith('/prepare-portable.sh');
+  }));
   assert.ok(prepare,'prepare portable artifact');
   assert.ok(job.steps.indexOf(action)<job.steps.indexOf(prepare) && job.steps.indexOf(prepare)<job.steps.indexOf(portable));
   const attachment = job.steps.find(s=>releaseWrite(s,'upload'));
@@ -640,12 +642,16 @@ test('Tauri requires manual builds to survive skipped prerequisites', () => {
   assert.throws(check,/build job/);
 });
 
-test('Tauri ignores a commented portable preparation command', () => {
-  const {job,check} = tauriFixture();
-  const prepare = job.steps.find(s=>s.run?.includes('/prepare-portable.sh'));
-  prepare.run = '# ' + prepare.run;
-  assert.throws(check,/prepare portable/);
-});
+for (const shell of ['bash','bash -e']) {
+  test(`Tauri accepts portable preparation via ${shell} only when uncommented`, () => {
+    const {job,check} = tauriFixture();
+    const prepare = job.steps.find(s=>s.run?.includes('/prepare-portable.sh'));
+    prepare.run = shell + ' .github/scripts/ci/prepare-portable.sh';
+    check();
+    prepare.run = '# ' + prepare.run;
+    assert.throws(check,/prepare portable/);
+  });
+}
 
 test('Tauri accepts the single draft dependency as an array', () => {
   const {workflow,check} = tauriFixture();
