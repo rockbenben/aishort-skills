@@ -13,7 +13,9 @@ test('default desktop workflows publish automatically through gated release jobs
   const tauri = yaml.load(fs.readFileSync(path.join(skill, 'templates/workflows/release-tauri.yml'), 'utf8'));
   const electron = yaml.load(fs.readFileSync(path.join(skill, 'templates/workflows/release-electron.yml'), 'utf8'));
   for (const [config, publisher] of [[tauri, tauri.jobs.verify], [electron, electron.jobs.publish]]) {
-    assert.equal(config.on.workflow_dispatch, null);
+    assert.deepEqual(config.on, {push:{tags:['v*']},workflow_dispatch:null});
+    for (const job of [config.jobs.validate,config.jobs.build,publisher]) assert.equal(job.if,undefined);
+    assert.equal(publisher.steps.at(-1).if,undefined);
     assert.equal(config.env.TAG, '${{ github.ref_name }}');
     assert.equal(config.jobs.validate.steps[0].if, "github.ref_type != 'tag'");
     assert.equal(config.jobs.validate.steps[1].with.ref, '${{ github.sha }}');

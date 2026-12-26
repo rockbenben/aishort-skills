@@ -86,6 +86,12 @@ if (option?.endsWith('tauri') && !tauri) fail('workflow', 'missing tauri-action'
 if (option?.startsWith('--release-')) checkRelease(option === '--release-tauri');
 
 function checkRelease(isTauri) {
+  // Both templates publish after a successful tag run, including manual dispatch.
+  const push = workflow.on?.push;
+  if (events.some(e => !['push','workflow_dispatch'].includes(e)) ||
+      !Array.isArray(push?.tags) || push.tags.length !== 1 || push.tags[0] !== 'v*' ||
+      Object.keys(push).some(key => key !== 'tags'))
+    fail('release', 'expected release triggers: v* tags and optional manual dispatch');
   const {validate, build} = workflow.jobs;
   const publisher = isTauri ? workflow.jobs.verify : workflow.jobs.publish;
   const required = step => step && step.if === undefined && !step['continue-on-error'];

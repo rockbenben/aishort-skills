@@ -76,7 +76,11 @@ function measure(kind, o) {
       if (marks.length !== 1) throw Error('Expected one mark');
       const source = el.dataset.source, start = source.indexOf(o.query);
       if (!o.query || start < 0) throw Error('Expected literal query in data-source');
+      const prefix = document.createRange();
+      prefix.selectNodeContents(el);
+      prefix.setEndBefore(marks[0]);
       return {source,rendered:el.textContent,match:[start,start+o.query.length],marked:marks[0].textContent,
+        markedStart:prefix.toString().length,
         insertedElements:el.querySelectorAll('*:not(mark)').length,query:o.query,current:one(o.search || 'input[type=search]').value};
     },
     duration() {
@@ -256,10 +260,30 @@ async function collect(send, url, kinds, options) {
   return rows;
 }
 
-try {
+const required = {
+  scroll:['target','content'], motion:['target','limit'], number:['unit'], highlight:['target','query'],
+  icon:['target'], overlay:['target','overlay'], dialog:['primary','destructive'], contrast:['target'],
+};
+if (process.argv.length === 3 && process.argv[2] === '--help') {
+  console.log([
+    'Usage: node collect-dom.mjs <file-or-loopback-url> <kind,...> [options]',
+    'Use unique selectors on a trusted test page. Collect contrast separately.',
+    'Shared: --width --height --ready selector --wait ms. Optional --target overrides defaults.',
+    ...Object.entries(required).map(([kind,keys]) => kind+' requires '+keys.map(k=>'--'+k).join(' ')),
+    'window: --title --primary. progress: --percent. validation: form. repository: --repo owner/name.',
+    'motion: limit in ms. number: expected unit vs data-unit, --saved selects persisted readback (default output).',
+    'highlight: first literal query in data-source, one mark, --search selects the search input.',
+    'scroll: focusable area and inner content. icon: --tooltip. overlay: closed initially, trigger needs id.',
+    'dialog: --dialog and --layers in stacking order, focusable controls need ids. contrast: --role.',
+  ].join('\n'));
+} else try {
   const keys = 'target title primary width height wait ready repo limit percent unit saved query search role tooltip overlay dialog layers destructive content';
   const {positionals:[file,kinds,...rest],values:o} = parseArgs({allowPositionals:true,options:Object.fromEntries(keys.split(' ').map(k => [k,{type:'string'}]))});
   if (!kinds || rest.length) throw Error('Usage: node collect-dom.mjs <file-or-loopback-url> <kind,...> [--target selector]');
+  for (const kind of kinds.split(',')) {
+    for (const option of required[kind] ?? [])
+      if (!o[option]?.trim()) throw Error(kind + ' requires --' + option);
+  }
   if (kinds.split(',').includes('repository') && !o.repo && existsSync('package.json')) {
     const repo = JSON.parse(readFileSync('package.json','utf8')).repository;
     o.repo = (repo?.url || repo || '').match(/^(?:(?:git\+)?https:\/\/github\.com\/|git@github\.com:|github:)?([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/)?.[1];

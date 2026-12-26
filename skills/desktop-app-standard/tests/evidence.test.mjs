@@ -36,6 +36,10 @@ test('target observations check every documented scenario and reject drift', t =
   run(rows,2,'--require','unknown');
   for (const invalid of [[],[null],[{kind:'unknown',id:'s'}],{},'bad']) run(invalid,2);
   const sample = kind => rows.find(r => r.kind === kind);
+  const ipc = sample('ipc');
+  for (const patch of [{invalidAttempts:undefined},{invalidAttempts:0},{rejected:0},{invalidEffects:1},
+    {validated:false},{origin:'app://other'},{command:'unknown'}])
+    assert.match(run([{...ipc,...patch}],1,'--require','ipc'), /ipc/);
   const delivery = sample('delivery');
   fs.linkSync(join(cwd,delivery.local),join(cwd,'alias.bin'));
   for (const download of [delivery.local, 'alias.bin'])

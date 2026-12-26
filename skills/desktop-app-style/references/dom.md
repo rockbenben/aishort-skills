@@ -2,7 +2,7 @@
 
 ## 浏览器
 
-仅对可信隔离页面使用 Chrome 或 Edge。页面会执行脚本、发起网络请求和业务操作。模块页面使用回环服务器。替换唯一选择器，异步页面用 --ready 等待。每步检查退出状态，使用独立 UTF-8 输出。
+仅对可信隔离页面使用 Chrome 或 Edge。页面会执行脚本、发起网络请求和业务操作。模块页面使用回环服务器。用 `node "{SKILL_DIR}/collect-dom.mjs" --help` 查场景参数。替换唯一选择器，异步页面用 --ready 等待。每步检查退出状态，使用独立 UTF-8 输出。
 
 ```sh
 node "{SKILL_DIR}/collect-dom.mjs" dist/index.html window,progress --width 800 --height 620 > controls.json

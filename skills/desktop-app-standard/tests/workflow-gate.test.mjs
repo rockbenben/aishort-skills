@@ -40,6 +40,11 @@ for (const name of ['ci', 'release-electron', 'release-tauri']) {
     assert.match(check(source.replace('run: npm ci', 'run: npm install'), 1), /restore using/);
     assert.match(check(source.replace('run: npm ci', 'if: false\n        run: npm ci'), 1), /restore using/);
     if (name !== 'ci') {
+      assert.match(check(source.replace('workflow_dispatch:', 'pull_request:'), 1), /release triggers/);
+      assert.match(check(source.replace("tags: ['v*']", "branches: [main]"), 1), /release triggers/);
+      assert.match(check(source.replace('ref_type', 'event_name'), 1), /require a tag/);
+      check(source.replace('  workflow_dispatch:', ''), 0);
+      assert.match(check(source.replace('workflow_dispatch:', 'release:'), 1), /release triggers/);
       assert.match(check(source.replace('npm test','echo skip'), 1), /project tests/);
       assert.match(check(source.replace('cancel-in-progress: false','cancel-in-progress: true'), 1), /cancellation/);
       assert.match(check(source.replace('release-version.mjs resolve','echo skip'), 1), /resolve tag/);

@@ -7,7 +7,7 @@
   {"kind":"handoff","id":"nsis","platform":"windows","installed":"nsis","asset":"nsis","method":"nsis","verifiedAt":3,"installAt":4,"pendingEdits":0},
   {"kind":"lock","id":"locked","acquiredToken":"fixture","writeToken":"fixture","acquired":1,"write":2,"expiry":3,"competingAttempts":1,"competingWritesAccepted":0},
   {"kind":"external","id":"sample-2","origins":["https://example.org"],"opened":"https://example.org/home"},
-  {"kind":"ipc","id":"sample-3","origin":"app://main","command":"read","allowedOrigins":["app://main"],"allowedCommands":["read"]},
+  {"kind":"ipc","id":"sample-3","origin":"app://main","command":"read","allowedOrigins":["app://main"],"allowedCommands":["read"],"validated":true,"invalidAttempts":2,"rejected":2,"invalidEffects":0},
   {"kind":"tauri","id":"sample-4","file":"tauri.conf.json","mode":"online","previous":"previous.json","newProject":true,"offlineWindows":true},
   {"kind":"appUpdate","id":"sample-5","file":"app-update.yml","provider":"github","channel":"latest"},
   {"kind":"rust","id":"sample-6","toolchain":"1.92.0","msrv":["1.90.0","1.91.0"],"tauri":"2.12.0","windows7":false},

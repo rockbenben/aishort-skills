@@ -48,6 +48,11 @@ test('WPF guide measures the initial content and restores a minimized tool windo
       static void Pump(Window w) => w.Dispatcher.Invoke(() => {}, DispatcherPriority.ApplicationIdle);
 
       [STAThread] static void Main() {
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        string BuildTraySnapshot() => "dark";
+        string snapshot = dispatcher.Invoke(BuildTraySnapshot, DispatcherPriority.Send,
+          System.Threading.CancellationToken.None, TimeSpan.FromSeconds(2));
+        if (snapshot != "dark") throw new Exception("Expected typed tray snapshot");
         var content = new MeasuredContent();
         var w = new Window { Content=content, Width=240, Height=160, Opacity=0,
           ShowActivated=false, ShowInTaskbar=false, WindowStyle=WindowStyle.ToolWindow };

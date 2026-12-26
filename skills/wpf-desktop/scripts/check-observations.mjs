@@ -139,8 +139,12 @@ rule('warning', {owner:id,editor:id,events:nonempty,errors:count,pending:count},
     !s.errors && !s.pending, 'modal callback escaped, leaked or closed the wrong dialog');
 rule('retrySave', {draft:snapshot,afterFailure:snapshot,reopened:snapshot},
   s => same(s.draft,s.afterFailure) && same(s.draft,s.reopened), 'save failure or retry lost the draft');
-rule('recovery', {expected:snapshot,first:snapshot,second:snapshot,pending:count},
-  s => same(s.first,s.expected) && same(s.first,s.second) && !s.pending, 'recovery not idempotent or left pending work');
+const phases = ['beforeCommit','afterCommit','afterReceipt'];
+rule('recovery', {expected:snapshot,first:snapshot,second:snapshot,pending:count,
+  phase:id,termination:id,workerPid:count,restartedPid:count},
+  s => phases.includes(s.phase) && s.termination === 'kill' && s.workerPid > 0 && s.restartedPid > 0 &&
+    s.workerPid !== s.restartedPid && same(s.first,s.expected) && same(s.first,s.second) && !s.pending,
+  'expected a terminated worker, independent restart and idempotent recovery');
 rule('shelf', {visible:flag,processes:count,rows:count},
   s => !s.visible && s.processes === 1 && !s.rows, 'empty shelf should hide without exit or retained rows');
 rule('drop', {expected:snapshot,actual:snapshot},
@@ -205,6 +209,8 @@ if (process.argv.length === 3 && process.argv[2] === '--list-kinds') {
   if (!Array.isArray(samples) || !samples.length) throw Error('expected nonempty observation array');
   const missing = new Set(kinds?.split(',') ?? []);
   for (const kind of missing) if (!rules.has(kind)) throw Error('unknown required kind ' + kind);
+  const requireRecovery = missing.has('recovery');
+  const recovered = new Map();
   for (const [i,s] of samples.entries()) {
     const spec = rules.get(s?.kind);
     if (!spec || !id(s.id)) throw Error(`[${i}] expected known kind and scenario id`);
@@ -215,8 +221,15 @@ if (process.argv.length === 3 && process.argv[2] === '--list-kinds') {
       console.error(label + ': ' + spec.message);
       process.exitCode = 1;
     }
+    if (requireRecovery && s.kind === 'recovery') {
+      if (!recovered.has(s.id)) recovered.set(s.id,new Set());
+      recovered.get(s.id).add(s.phase);
+    }
     missing.delete(s.kind);
   }
+  for (const [scenario,observed] of recovered)
+    for (const phase of phases)
+      if (!observed.has(phase)) throw Error(scenario + ' missing recovery phase ' + phase);
   if (missing.size) throw Error('missing observations: ' + [...missing].join(', '));
   if (!process.exitCode) console.log('Checked ' + samples.length + ' WPF observations');
 } catch (error) {

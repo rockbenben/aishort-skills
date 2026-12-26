@@ -28,3 +28,7 @@
 WindowChrome 中只让交互区域参与命中。核对空白拖动、双击、贴靠和还原。跟随系统主题时同步已有窗口、新窗口、原生标题栏和弹层。按产品约定分清界面语言与区域格式，核对绑定 Language 和 ConverterCulture。
 
 托盘菜单按目标屏工作区定位，比较首帧和稳定帧。跨线程传递主题快照，避免持锁同步等待 UI。
+
+浮窗测试先查截图模式或 ShowActivated=false 是否使 SourceInitialized 跳过定位。必要时先 EnsureHandle() 再禁止激活并透明展示。保留 SizeToContent，按[锚点采集](collection.md)在同屏移动后改变内容尺寸，复核 HWND 物理边界。移除 SizeChanged 重定位的对照应失败。
+
+托盘线程同步取快照时显式选泛型重载 `dispatcher.Invoke(BuildTraySnapshot, DispatcherPriority.Send, CancellationToken.None, timeout)`。仅传委托和超时可能返回 object。超时或 UI 退出时用缓存或默认主题。

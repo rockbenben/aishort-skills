@@ -24,6 +24,8 @@ test('collect project, configuration, artifacts, HAR and snapshots without proje
     run('check-evidence',status,'results.json');
     return JSON.parse(out);
   };
+  const help = run('collect',0,'--help').stdout;
+  for (const flag of ['--new','--offline','--cargo','--previous','--mode']) assert.ok(help.includes(flag));
   const manifest = {dependencies:{'@tauri-apps/api':'2.11.0'},scripts:{postinstall:'exit 1'}};
   const lock = {packages:{'node_modules/@tauri-apps/api':{version:'2.11.0'}}};
   for (const root of ['.','old']) {

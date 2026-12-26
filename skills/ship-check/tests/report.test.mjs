@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const root = join(import.meta.dirname, '..');
@@ -137,4 +137,29 @@ test('read walkthrough text, derive totals and distinguish unverified cases',t=>
   assert.equal(data.rounds[0].discarded, 0);
   check('collect.mjs',['--notes','product',put('p.md',product.replace('S1','建议 · S1'))],1,/unexpected product row/);
   check('collect.mjs',['--notes','product',put('p.md',product.replace('S1','S3'))],1,/expected S1/);
+});
+
+test('snapshot identity preserves high file IDs and rejects aliases',t => {
+  const put = temporary(t);
+  const saved = put('saved','abc'), reopened = put('reopened','abc');
+  const alias = join(saved,'..','alias');
+  linkSync(saved,alias);
+  for (const path of [saved,alias])
+    check('collect.mjs',['--saved',saved,'--reopened',path],1,/independent/);
+
+  // These distinct NTFS file IDs round to the same Number even on non-Windows hosts.
+  const preload = put('file-ids.cjs',`
+    const fs = require('node:fs'), stat = fs.statSync;
+    fs.statSync = (path, options) => {
+      const info = stat(path, options);
+      const id = path === process.argv.at(-1) ? 9007199261517269n : 9007199261517267n;
+      info.ino = options?.bigint ? id : Number(id);
+      return info;
+    };
+    require('node:module').syncBuiltinESMExports();
+  `);
+  const result = spawnSync(process.execPath,['--require',preload,join(root,'collect.mjs'),
+    '--saved',saved,'--reopened',reopened],{encoding:'utf8',timeout:5000});
+  assert.equal(result.status,0,result.stderr);
+  assert.equal(JSON.parse(result.stdout).retainedBytes,3);
 });

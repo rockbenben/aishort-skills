@@ -43,10 +43,12 @@ export async function observeWindow(win, files, response) {
     devToolsOpen:page.isDevToolsOpened(), ciTokens};
 }
 
-export function observeIpc(event, command, allowedOrigins, allowedCommands) {
+export function observeIpc(event, command, allowedOrigins, allowedCommands, evidence) {
   const origin = event.senderFrame?.origin;
   if (!origin || origin === 'null') throw Error('Missing or opaque sender origin');
-  return {kind:'ipc',id:'ipc-'+event.sender.id,origin,command,allowedOrigins,allowedCommands};
+  const {validated,invalidAttempts,rejected,invalidEffects} = evidence ?? {};
+  return {kind:'ipc',id:'ipc-'+event.sender.id,origin,command,allowedOrigins,allowedCommands,
+    validated,invalidAttempts,rejected,invalidEffects};
 }
 
 export function observeExternal(url, origins) {

@@ -22,7 +22,7 @@
   {"kind":"systemToggle","id":"systemToggle","requested":true,"readback":true,"readAt":1,"successAt":2},
   {"kind":"list","id":"list","before":["a","b"],"after":["b","a"],"selected":["a"],"restored":["a"],"focus":"a","newFocus":"a","anchor":"b","newAnchor":"b","syncReads":0},
   {"kind":"request","id":"request","previous":1,"next":2,"cancelled":["r1"],"oldTask":"r1","currentTask":"other","oldImage":"","oldError":""},
-  {"kind":"highlight","id":"highlight","source":"ab<","rendered":"ab<","match":[0,2],"marked":"ab","insertedElements":0,"query":"ab","current":"ab"},
+  {"kind":"highlight","id":"highlight","source":"ab<","rendered":"ab<","match":[0,2],"marked":"ab","markedStart":0,"insertedElements":0,"query":"ab","current":"ab"},
   {"kind":"cancelDrag","id":"cancelDrag","reason":"escape","before":["a","b"],"after":["a","b"],"writes":0},
   {"kind":"emptyState","id":"emptyState","librarySize":3,"matches":0,"error":"","visible":"noMatch","actions":["clear"]},
   {"kind":"progress","id":"progress","done":2,"total":3,"percent":67},

@@ -15,3 +15,7 @@
 - 原生更新按 Squirrel、MSIX 或商店实际分发机制验收。builder 使用 electron-updater 时对照包内 app-update.yml、架构清单和下载文件。macOS 自动更新需要签名和 ZIP，便携包不可套用 NSIS 更新。
 - 多架构清单防同名覆盖，原生模块在对应 runner 验证。私有更新使用用户认证或受控代理，禁止分发 CI 凭据。
 - Windows 更改 appId 前核对派生的 NSIS GUID、旧登录项和固定快捷方式。图标异常按[安装路径](verification-performance.md)排查。
+
+## 特权调用
+
+preload 仅暴露具体操作，不透传 ipcRenderer、文件系统或任意命令。主进程逐次核实发送帧来源、操作授权与参数结构及取值范围。用允许的来源和命令传入越界或错型参数，确认拒绝且无业务副作用。

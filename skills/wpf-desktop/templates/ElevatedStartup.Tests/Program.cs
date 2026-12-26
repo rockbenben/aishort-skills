@@ -174,6 +174,7 @@ Test("helper accepts only fixed startup operations for the original account", ()
         ElevatedStartup.ParseHelper([ElevatedStartup.HelperSwitch, operation, target.UserSid], target.UserSid);
     Error(() => ElevatedStartup.ParseHelper([ElevatedStartup.HelperSwitch, "install", "S-1-5-18"], target.UserSid));
     Error(() => ElevatedStartup.ParseHelper([ElevatedStartup.HelperSwitch, "run", target.UserSid], target.UserSid));
+    Error(() => ElevatedStartup.ParseHelper([ElevatedStartup.HelperSwitch, "install", target.UserSid, "10", "extra"], target.UserSid));
     Error(() => ElevatedStartup.ParseHelper([ElevatedStartup.HelperSwitch, "install", target.UserSid, "arbitrary.exe"], target.UserSid));
 });
 Test("task names isolate users", () =>

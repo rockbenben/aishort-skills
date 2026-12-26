@@ -74,10 +74,19 @@ test('WPF checks target observations and reports each broken scenario', t => {
     assert.equal(r.status, status, r.error?.message || r.stderr + r.stdout);
     return r.stderr;
   }
-  assert.deepEqual(valid.map(s => s.kind), Object.keys(faults));
+  assert.deepEqual([...new Set(valid.map(s => s.kind))], Object.keys(faults));
   check(valid, 0, '--require', Object.keys(faults).join(','));
   const errors = check(valid.map(s => ({...s,...faults[s.kind]})), 1);
   for (const {id} of valid) assert.ok(errors.includes(' ' + id + ':'), id);
+  const recovery = valid.find(r=>r.kind==='recovery');
+  const legacy = {kind:'recovery',id:'in-process',expected:{x:2},first:{x:2},second:{x:2},pending:0};
+  check([legacy],2,'--require','recovery');
+  for (const patch of [{termination:'exception'}, {restartedPid:recovery.workerPid}, {phase:'unknown'}, {pending:1}])
+    check([{...recovery,...patch}],1);
+  const phases = valid.filter(r=>r.kind==='recovery');
+  for (const item of phases)
+    check(phases.filter(r=>r!==item),2,'--require','recovery');
+  check([{...recovery,id:'other'},...phases.slice(1)],2,'--require','recovery');
   check([{...valid[0], events:undefined}], 2);
   check([valid[0]], 2, '--require', 'focus');
   check([], 2);

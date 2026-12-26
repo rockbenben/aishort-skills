@@ -54,3 +54,19 @@ test('commands resolve explicit skill scripts from the bundle root and ignore pr
   bundle.add('scripts/check.ps1');
   assert.deepEqual(checkLinks(root, [guide], bundle), []);
 });
+
+test('PowerShell skill aliases are scoped to their command block', t => {
+  const root = fixture(t);
+  const file = 'guide.md';
+  const fence = '~'.repeat(3);
+  fs.writeFileSync(path.join(root,file), [
+    fence + 'powershell', '$dir = "{SKILL_DIR}"', 'pwsh "$dir/scripts/collect.ps1"', fence,
+    fence + 'powershell', "$skill = '{SKILL_DIR}'", 'node "$skill/scripts/collect.mjs"', fence,
+    fence + 'powershell', '$dir = "project"', 'pwsh "$dir/tools/run.ps1"', fence,
+  ].join('\n'));
+  const bundle = new Set([file]);
+  assert.deepEqual(checkLinks(root,[file],bundle).map(s=>s.split(' ')[2]), ['scripts/collect.ps1','scripts/collect.mjs']);
+  bundle.add('scripts/collect.ps1');
+  bundle.add('scripts/collect.mjs');
+  assert.deepEqual(checkLinks(root,[file],bundle), []);
+});

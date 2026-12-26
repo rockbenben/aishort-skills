@@ -1,6 +1,6 @@
 # 采集与判断
 
-从已安装依赖的应用根用 Node 22.13+、PowerShell 7.4+ 或 Bash 执行。选独立输出路径，采集成功后再判定。依应用和平台分别指定必测项。
+从已安装依赖的应用根用 Node 22.13+、PowerShell 7.4+ 或 Bash 执行。用 `node "{SKILL_DIR}/scripts/collect.mjs" --help` 查选项。选独立输出路径，采集成功后再判定。依应用和平台分别指定必测项。
 
 ```powershell
 $skill = "{SKILL_DIR}"
@@ -25,3 +25,7 @@ node "$skill/scripts/check-evidence.mjs" project.json --require tauri,plugin
 ## Electron 实测
 
 在可信隔离主进程中按[观察模块](../scripts/observe-electron.mjs)接入。导航完成后用 observeWindow 读取实际窗口与发布文件，在对应处理器用 observeIpc 和 observeExternal 核对独立授权列表，用 observeNoUpdate 观察一次更新查询。勿开放调试端口或替换现有监听器。策略摘要、令牌特征和事件计数无法证明完整安全性。
+
+observeIpc 第五参仅传同一命令的验证结果与计数，字段见[样例](../templates/evidence.example.json)。validated 表示正常调用通过参数校验。用独立反例统计 invalidAttempts、rejected 和 invalidEffects，不记录原始参数。核对实际处理器与副作用日志。
+
+真实窗口另设 DESKTOP_TEST_ELECTRON 为可信 Electron 可执行文件的绝对路径，运行 `node --test "{SKILL_DIR}/tests/observe-electron.test.mjs"`。未设置时此项跳过。

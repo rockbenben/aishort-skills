@@ -26,8 +26,19 @@ export function checkLinks(root, documents, bundle) {
   for (const file of documents) {
     const text = read(file);
     if (bundle) {
-      for (const [, script] of text.matchAll(/(?:\{SKILL_DIR\}|\$SKILL_DIR)\/([\w./-]+\.(?:m?js|ps1))\b/g)) {
-        if (!bundle.has(script)) issues.push(file + ' → ' + script + ' outside the publish bundle');
+      const aliases = new Set();
+      for (const line of text.split(/\r?\n/)) {
+        if (/^ {0,3}(?:\x60{3,}|~{3,})/.test(line)) aliases.clear();
+        const assignment = line.match(/^\s*\$(\w+)\s*=\s*(.*)$/);
+        if (assignment) {
+          const variable = assignment[1].toLowerCase();
+          if (/^(['"])\{SKILL_DIR\}\1\s*$/.test(assignment[2])) aliases.add(variable);
+          else aliases.delete(variable);
+        }
+        for (const [, variable, script] of line.matchAll(/(?:\{SKILL_DIR\}|\$(\w+))\/([\w./-]+\.(?:m?js|ps1))\b/g)) {
+          if (variable && variable !== 'SKILL_DIR' && !aliases.has(variable.toLowerCase())) continue;
+          if (!bundle.has(script)) issues.push(file + ' → ' + script + ' outside the publish bundle');
+        }
       }
     }
     for (const [, href] of prose(text).matchAll(/\]\(([^\s()]+)(?:\s+"[^"]*")?\)/g)) {

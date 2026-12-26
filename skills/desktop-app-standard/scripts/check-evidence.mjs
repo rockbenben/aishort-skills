@@ -146,6 +146,8 @@ const rules = {
   },
   ipc(r) {
     strings(r, 'origin command');
+    need(r.validated === true && count(r.invalidAttempts) && r.invalidAttempts > 0 &&
+      r.rejected === r.invalidAttempts && r.invalidEffects === 0, 'missing argument validation or invalid IPC had effects');
     need(list(r.allowedOrigins) && list(r.allowedCommands), 'missing IPC policy');
     need(r.allowedOrigins.includes(r.origin) && r.allowedCommands.includes(r.command), 'unauthorized IPC execution');
   },

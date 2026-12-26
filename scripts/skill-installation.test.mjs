@@ -191,6 +191,8 @@ for (const skill of skills.filter(skill => selected.includes(skill))) {
       const concurrency = windowsWpf ? ['--test-concurrency=2'] : [];
       const result = run(['--test', ...concurrency, ...standalone.map(file => path.join(installed, directory, file))], 0, 300000, project);
       assert.match(result.stdout, /(?:#|ℹ) pass [1-9]\d*/);
+      if (skill === 'desktop-app-standard' && !env.DESKTOP_TEST_ELECTRON)
+        console.log('NO INPUT for a real Electron window: set DESKTOP_TEST_ELECTRON');
       if (windowsWpf)
         assert.match(result.stdout, /(?:#|ℹ) skipped 0\b/);
       for (const resource of metadata.metadata?.openclaw?.files ?? []) {

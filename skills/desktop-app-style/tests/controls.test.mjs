@@ -58,7 +58,7 @@ test('every extended observation rejects each mutated field and identifies the f
     systemToggle: {"readback":false,"readAt":3,"successAt":0},
     list: {"restored":["b"],"newFocus":"b","newAnchor":"a","syncReads":1},
     request: {"next":1,"cancelled":["other"],"oldImage":"old","oldError":"old"},
-    highlight: {"rendered":"ab","match":[0,1],"marked":"aX","insertedElements":1,"current":""},
+    highlight: {"markedStart":1,"rendered":"ab","match":[0,1],"marked":"aX","insertedElements":1,"current":""},
     cancelDrag: {"after":["b","a"],"writes":1},
     emptyState: {"visible":"empty","actions":[]},
     progress: {"total":null,"percent":90},
@@ -119,7 +119,7 @@ test('recorded interaction examples pass and observable regressions fail by scen
     unselected: {targets: ['a']},
     save: {whileComposing: 1, viaAuxiliaryButton: 1, whilePending: 2},
     rename: {initialWrites: 1, afterRead: {name: 'A'}, afterFailure: {name: 'A'}, reopened: {name: ''}},
-    preview: {after: {image: 'new', error: 'old request failed', busy: false}},
+    preview: {after: {image: 'new', error: 'old request failed', busy: false, enabled:true, focus:'save'}},
     move: {moved: ['c','b','a'], afterFailure: ['c','a','b']},
     batch: {retried: ['a']},
     close: {afterEscape: 'body', focusable: true},
@@ -134,4 +134,21 @@ test('recorded interaction examples pass and observable regressions fail by scen
     const field = Object.keys(record).find(k => !['kind', 'id'].includes(k));
     run(t, [{...record, [field]: null}], 2);
   }
+});
+
+test('a partial stale snapshot or wrong highlighted word cannot establish a pass', t => {
+  const row = {kind:'staleResult',id:'preview',before:{image:'new'},after:{image:'new'}};
+  run(t,[row],2,'--require','staleResult');
+  const cases = JSON.parse(readFileSync(join(import.meta.dirname,'../references/controls.json'),'utf8'))
+    .filter(r=>r.kind==='staleResult');
+  run(t,cases,0,'--require','staleResult');
+  for (const item of cases) {
+    run(t,cases.filter(s=>s!==item),2,'--require','staleResult');
+    run(t,[{...item,after:{...item.after,busy:!item.after.busy}}],1);
+  }
+  run(t,[{...cases[0],before:row.before,after:row.after}],2);
+  const wrong = {kind:'highlight',id:'word',source:'cat dog',rendered:'cat dog',query:'dog',current:'dog',
+    match:[0,3],markedStart:0,marked:'cat',insertedElements:0};
+  run(t,[wrong],1,'--require','highlight');
+  run(t,[{...wrong,match:[4,7],markedStart:4,marked:'dog'}],0);
 });

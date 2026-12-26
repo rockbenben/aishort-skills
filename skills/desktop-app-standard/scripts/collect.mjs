@@ -194,7 +194,17 @@ function upgrade(o, old, target, running, before, after) {
 }
 const commands = {project:[project,0],rust:[rust,2],capability:[capability,2],artifact:[artifact,2,Infinity],
   webdav:[webdav,1],lock:[davLock,1],settings:[settings,3],upgrade:[upgrade,5]};
-try {
+if (process.argv.length === 3 && process.argv[2] === '--help') {
+  console.log([
+    'Usage: node collect.mjs [project] [options] or collect.mjs <command> <paths...>',
+    'Commands: '+Object.keys(commands).join(', ')+'. Path order: references/collection.md.',
+    'project: --previous old-project compares identity and key. --cargo Cargo.lock --config merged.json',
+    '--mode online|manual|v1Compatible sets independent updater policy. Auto-detection can miss a removed updater.',
+    '--offline requires bundled Windows WebView2. --new requires the root package version source.',
+    '--builder electron-builder.yml --update app-update.yml --stack electron|tauri',
+    'rust: --modern or --windows7. webdav: --create for a new object.',
+  ].join('\n'));
+} else try {
   const options = Object.fromEntries(['config','mode','previous','cargo','update','builder','stack'].map(k => [k,{type:'string'}]));
   for (const k of ['new','offline','windows7','modern','create']) options[k] = {type:'boolean'};
   const {values,positionals:[cmd='project',...files]} = parseArgs({options,allowPositionals:true});

@@ -27,4 +27,4 @@ With Node 22+ run `node "{SKILL_DIR}/scripts/check-project.mjs" --unpacked dist-
 
 ## CI
 
-Adapt frozen installs and cache to the lockfile. Manual dispatch builds artifacts only. Tag the exact source for release. For multiple desktop branches pin full source SHAs at the release commit, verify each artifact against its SHA and use a single publishing job.
+Adapt frozen installs and cache to the lockfile. Manual dispatch builds artifacts only, even on a tag. A v* tag push publishes automatically after draft verification. Confirm publication scope and source SHA first. Retry only a draft. For multiple desktop branches pin full source SHAs at the release commit, verify each artifact against its SHA and use a single publishing job.

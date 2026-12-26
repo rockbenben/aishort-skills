@@ -408,6 +408,21 @@ test('Electron dispatch on a tag remains artifact-only and zero passing tests st
   }
 });
 
+test('Tauri dispatch skips draft creation, upload and verification even on a tag', () => {
+  const workflow = load(read('nextjs-to-tauri/desktop-build.yml'));
+  assert.deepEqual(workflow.on,{push:{tags:['v*']},workflow_dispatch:null});
+  const jobs = workflow.jobs;
+  const upload = load(read('nextjs-to-tauri/tauri-build.yml')).jobs.build.steps.find(s=>s.id==='tauri');
+  assert.equal(upload.with.releaseDraft, true);
+  assert.equal(upload.with.uploadWorkflowArtifacts, '${{ !inputs.publish }}');
+  for (const event_name of ['push','workflow_dispatch']) {
+    const github = {event_name,ref:'refs/tags/v1.0.0'};
+    const publish = jobs['publish-tauri'].with.publish.slice(3,-2);
+    for (const condition of [jobs.draft.if,publish,jobs['verify-draft'].if])
+      assert.equal(vm.runInNewContext(condition,{github}),event_name === 'push');
+  }
+});
+
 test('Tauri checks the pinned source, tracked config and private keys before draft and build', t => {
   const script = 'ci/check-source.sh';
   for (const [file, name, next] of [['desktop-build.yml', 'draft', 'draft'], ['tauri-build.yml', 'build', 'tauri']]) {

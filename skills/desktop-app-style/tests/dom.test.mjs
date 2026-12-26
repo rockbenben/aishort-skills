@@ -34,6 +34,7 @@ test('measure a rendered project and reject source regressions',{skip:!chrome &&
   verify(html.replace('white','black'),'contrast',['--target','h1'],1);
   verify('<input type=number min=1 max=4 step=2 value=3 data-unit=ms><output>3</output>','number',['--unit','ms']);
   verify('<input type=search value=abc><p data-source="abc!"><mark>abc</mark>!</p>','highlight',['--target','p','--query','abc']);
+  verify('<input type=search value=abc><p data-source="abc abc">abc <mark>abc</mark></p>','highlight',['--target','p','--query','abc'],1);
   verify('<button id=open onclick="document.querySelector(\'dialog\').showModal()">Open</button><dialog><button>OK</button></dialog>','overlay',['--target','#open','--overlay','dialog']);
   verify('<button aria-label=Test onkeydown="if(event.key===\'Escape\')tip.hidden=true">Test</button><div id=tip role=tooltip hidden>Text</div><script>const b=document.querySelector("button");document.onkeydown=b.onkeydown;b.onmouseenter=b.onfocus=()=>tip.hidden=false</script>','icon',['--target','button']);
   verify('<dialog id=d><button id=no>No</button><button id=yes>Yes</button></dialog><script>d.showModal();d.onkeydown=e=>{if(e.key==="Tab"){e.preventDefault();(document.activeElement===no?yes:no).focus()}}</script>','dialog',['--primary','#yes','--destructive','#yes']);
@@ -45,4 +46,16 @@ test('measure a rendered project and reject source regressions',{skip:!chrome &&
   const scroll='<section tabindex="0" style="height:200px;overflow:auto"><article style="height:900px">Text</article></section>';
   for (const [page,status] of [[scroll,0],[scroll.replace('overflow:auto','overflow:hidden'),1]])
     verify(page,'scroll',['--target','section','--content','article'],status);
+});
+
+test('DOM help and missing required options work without launching a browser', () => {
+  const run = (...args) => spawnSync(process.execPath,[join(import.meta.dirname,'../collect-dom.mjs'),...args],{encoding:'utf8'});
+  const help = run('--help');
+  assert.equal(help.status,0,help.stderr);
+  for (const [kind,option] of Object.entries({number:'unit',highlight:'query',motion:'limit',overlay:'overlay',dialog:'primary'})) {
+    assert.ok(help.stdout.includes('--'+option));
+    const missing = run('missing.html',kind,'--target','p');
+    assert.equal(missing.status,2);
+    assert.ok(missing.stderr.includes('--'+option),missing.stderr);
+  }
 });

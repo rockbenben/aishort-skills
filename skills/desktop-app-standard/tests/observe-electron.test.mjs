@@ -10,7 +10,8 @@ import {observeWindow,observeExternal,observeIpc,observeNoUpdate} from '../scrip
 
 function workspace(t) {
   const dir=mkdtempSync(join(tmpdir(),'release app '));
-  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  // Electron subprocesses can briefly retain handles to the isolated profile on Windows.
+  t.after(()=>rmSync(dir,{recursive:true,force:true,maxRetries:8,retryDelay:100}));
   return dir;
 }
 function check(dir,rows,expected=0) {
@@ -26,7 +27,8 @@ test('observe release bytes and current renderer without exporting CSP or URL se
     isDevToolsOpened:()=>false,executeJavaScriptInIsolatedWorld:async()=>null}};
   const response={resourceType:'mainFrame',url:'https://app.test/',webContentsId:5,responseHeaders:{'Content-Security-Policy':["script-src 'nonce-private'"]}};
   const policy=['https://app.test'];
-  const ipc=observeIpc({senderFrame:{origin:policy[0]},sender:{id:5}},'read',policy,['read']);
+  const ipc=observeIpc({senderFrame:{origin:policy[0]},sender:{id:5}},'read',policy,['read'],
+    {validated:true,invalidAttempts:2,rejected:2,invalidEffects:0,args:'private'});
   const rows=[await observeWindow(win,[file],response),observeExternal('https://app.test/?token=private',policy),ipc];
   assert.ok(!JSON.stringify(rows).includes('private'));
   check(dir,rows);
@@ -49,7 +51,8 @@ test('sample updater events until UI readback, then unsubscribe',async t=>{
   }
 });
 
-if(process.env.DESKTOP_TEST_ELECTRON) test('read a real Electron BrowserWindow with isolated session',t=>{
+test('read a real Electron BrowserWindow with isolated session',
+  {skip: !process.env.DESKTOP_TEST_ELECTRON && 'set DESKTOP_TEST_ELECTRON to an Electron executable'},t=>{
   const dir=workspace(t);
   const moduleUrl=new URL('../scripts/observe-electron.mjs',import.meta.url).href;
   writeFileSync(join(dir,'main.cjs'),`

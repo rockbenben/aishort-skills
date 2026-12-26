@@ -7,6 +7,9 @@ const flag = value => typeof value === 'boolean';
 const count = value => Number.isSafeInteger(value) && value >= 0;
 const ids = value => Array.isArray(value) && value.every(key) && new Set(value).size === value.length;
 const snapshot = value => value !== null && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length > 0;
+const preview = s => snapshot(s) && (Object.hasOwn(s,'content') || Object.hasOwn(s,'image')) &&
+  (s.error === null || text(s.error)) && flag(s.busy) && flag(s.enabled) && (s.focus === null || text(s.focus));
+const outcomes = ['success','failure','finally','closed'];
 const rect = value => Array.isArray(value) && value.length === 4 && value.every(Number.isFinite) &&
   value[0] < value[2] && value[1] < value[3];
 const contains = ([l, t, r, b], [x, y, right, bottom]) => x >= l && y >= t && right <= r && bottom <= b;
@@ -200,12 +203,13 @@ const rules = new Map([
     },
   }],
   ['highlight', {
-    fields: {source: key, rendered: text, match: v => Array.isArray(v) && v.length === 2 && v.every(count), marked: text, insertedElements: count, query: text, current: text},
+    fields: {source: key, rendered: text, match: v => Array.isArray(v) && v.length === 2 && v.every(count), marked: text, markedStart: count, insertedElements: count, query: text, current: text},
     check(s, fail) {
       const [start, end] = s.match;
       const boundaries = new Set([...new Intl.Segmenter().segment(s.source)].map(part => part.index));
       boundaries.add(s.source.length);
-      if (start >= end || !boundaries.has(start) || !boundaries.has(end) || s.source.slice(start, end) !== s.marked) fail('highlight differs from original match');
+      if (!key(s.query) || s.marked.normalize() !== s.query.normalize() || s.markedStart !== start ||
+          start >= end || !boundaries.has(start) || !boundaries.has(end) || s.source.slice(start, end) !== s.marked) fail('highlight differs from original match');
       if (s.rendered !== s.source || s.insertedElements || s.query !== s.current) fail('unsafe rendering or changed query');
     },
   }],
@@ -298,7 +302,7 @@ const rules = new Map([
     },
   }],
   ['staleResult', {
-    fields: {before: snapshot, after: snapshot},
+    fields: {outcome: oneOf(...outcomes), before: preview, after: preview},
     check(s, fail) {
       if (!equal(s.before, s.after)) fail('stale request changed current state');
     },
@@ -345,6 +349,8 @@ if (process.argv.length === 3 && process.argv[2] === '--list-kinds') {
     throw Error('Usage: node check-controls.mjs <desktop-controls.json> [--require icon,command,...]');
   const required = new Set(kinds?.split(','));
   for (const kind of required) if (!rules.has(kind)) throw Error('unknown required kind ' + kind);
+  const requireStale = required.has('staleResult');
+  const seen = new Map();
   const samples = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
   if (!Array.isArray(samples) || !samples.length) throw Error('Expected a non-empty array of control observations');
   for (const [index, sample] of samples.entries()) {
@@ -355,12 +361,19 @@ if (process.argv.length === 3 && process.argv[2] === '--list-kinds') {
     for (const [field, valid] of Object.entries(rule.fields)) {
       if (!valid(sample[field])) throw Error(`${label} missing or invalid ${field}`);
     }
+    if (requireStale && sample.kind === 'staleResult') {
+      if (!seen.has(sample.id)) seen.set(sample.id,new Set());
+      seen.get(sample.id).add(sample.outcome);
+    }
     required.delete(sample.kind);
     rule.check(sample, message => {
       console.error(label, message);
       process.exitCode = 1;
     });
   }
+  for (const [id,observed] of seen)
+    for (const outcome of outcomes)
+      if (!observed.has(outcome)) throw Error(id + ' missing staleResult outcome ' + outcome);
   if (required.size) throw Error('missing required observations: ' + [...required].join(', '));
   if (!process.exitCode) console.log(`Checked ${samples.length} control observations`);
 } catch (error) {

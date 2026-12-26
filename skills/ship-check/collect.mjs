@@ -183,10 +183,10 @@ if (import.meta.main) {
     if (files.length) output.rounds = rounds(files,root,o.complete,o.notes);
     if (o.tap) output.regression = regression(o.tap);
     if (o.saved) {
-      const a = statSync(o.saved), b = statSync(o.reopened);
+      const a = statSync(o.saved,{bigint:true}), b = statSync(o.reopened,{bigint:true});
       if (!a.isFile() || !b.isFile() || !a.size || (a.dev===b.dev && a.ino===b.ino) ||
           !readFileSync(o.saved).equals(readFileSync(o.reopened))) throw Error('expected identical independent nonempty snapshots');
-      output.retainedBytes = a.size;
+      output.retainedBytes = Number(a.size);
     }
     console.log(JSON.stringify(output,null,2));
   } catch (error) {
