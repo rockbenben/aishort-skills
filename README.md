@@ -24,6 +24,7 @@ Use `npx skills add rockbenben/aishort-skills`, or copy one complete directory f
 | [nextjs-to-tauri](skills/nextjs-to-tauri/) | Next.js 16 → Tauri 2 desktop app |
 | [nextjs-to-electron](skills/nextjs-to-electron/) | Next.js → Electron desktop app |
 | [desktop-app-standard](skills/desktop-app-standard/) | build or upgrade a Tauri/Electron app to our house style, and audit .NET runtime/SDK |
+| [local-ai-app](skills/local-ai-app/) | Build and verify local AI apps, model inference and portable Windows bundles |
 | [ship-check](skills/ship-check/) | pre-release code, UX, and product checkup |
 | [release-notes](skills/release-notes/) | GitHub release notes |
 

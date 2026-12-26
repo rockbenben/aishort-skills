@@ -4,9 +4,9 @@ description: >-
   Use when a tool or app has just been built, rebuilt, or changed significantly and needs pre-release quality verification: hunting reproducible code bugs, dogfooding as a first-time user to fix UX friction, or producing prioritized product and UX proposals.
   新建或翻新工具后的发版前体检：对抗性查真 bug、以普通新用户视角真实走查并修复体验卡点，或输出带点菜菜单的功能与交互改进建议。
 metadata:
-  version: "1.0.14"
+  version: "1.0.15"
   author: rockbenben
-  dated: "2026-12-09"
+  dated: "2026-12-26"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/ship-check
     files:
@@ -20,6 +20,8 @@ metadata:
 ---
 
 # 发版前体检
+
+本地 AI 应用的全面体检同时核对随包入口、模型来源、实际设备与可解码输出。可用 local-ai-app 时按其验收路径取证，复用到 code 和 ux。仅打开首页时将推理标为未测。只查模型或 Python 整合包时直接走该专项。
 
 已知单点故障直接定位。指定模式只做该项，全面体检按顺序独立汇报。
 

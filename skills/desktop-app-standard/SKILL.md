@@ -11,7 +11,7 @@ permissions:
   - shell
 
 metadata:
-  version: "0.9.96"
+  version: "0.9.97"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"
@@ -67,6 +67,8 @@ metadata:
 # Desktop App Standard
 
 ## 任务入口
+
+以浏览器为界面的本地 Python 推理工具，模型与整合包验收优先用 local-ai-app。若同时包含桌面壳，这里负责安装、更新和进程退出，另查随包推理和模型缓存。纯本地 Web 服务无需引入桌面壳。
 
 定位应用、锁文件和工作流。首次封装 Next.js 用 nextjs-to-electron 或 nextjs-to-tauri，WPF 原生问题用 wpf-desktop，界面用 desktop-app-style。新建查[搭建](references/bootstrap.md)，维护查 [Electron](references/electron.md) 或 [Tauri](references/tauri.md)。
 

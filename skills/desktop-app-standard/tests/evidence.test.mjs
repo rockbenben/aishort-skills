@@ -69,7 +69,7 @@ test('target observations check every documented scenario and reject drift', t =
     isolated:{data:'test/../profile'}, invalidProfile:{writes:1}, parallel:{installedPort:3001},
     window:{restored:[0,0,100,100]}, titlebar:{dragClicks:1}, lifecycle:{callbacksAfterClose:1},
     protected:{snapshots:['b'.repeat(64)]}, settings:{reopened:{a:'',b:'k',c:3}}, migration:{retried:27},
-    cleanup:{remaining:16}, package:{sha256:'f'.repeat(64)}, upgrade:{running:'1'},
+    cleanup:{remaining:16}, busy:{released:false}, package:{sha256:'f'.repeat(64)}, upgrade:{running:'1'},
     updateFailure:{feedback:'current'}, webdav:{headers:{}}, sync:{events:['unknownWrite','write']},
     performance:{after:{...sample('performance').after,power:'battery'}}
   };

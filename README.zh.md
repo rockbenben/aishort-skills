@@ -24,6 +24,7 @@
 | [nextjs-to-tauri](skills/nextjs-to-tauri/) | Next.js 16 → Tauri 2 桌面应用 |
 | [nextjs-to-electron](skills/nextjs-to-electron/) | Next.js → Electron 桌面应用 |
 | [desktop-app-standard](skills/desktop-app-standard/) | 按 house style 建与升 Tauri/Electron 桌面应用，并审计 .NET 运行时/SDK |
+| [local-ai-app](skills/local-ai-app/) | 本地 AI 应用开发、模型推理与 Windows 整合包验收 |
 | [ship-check](skills/ship-check/) | 发版前代码、体验与产品体检 |
 | [release-notes](skills/release-notes/) | 撰写 GitHub 发布说明 |
 

@@ -4,6 +4,7 @@
 
 | 需要确认 | 可执行依据 | 仍需判断 |
 | --- | --- | --- |
+| 本地 AI 交付 | [隔离检查测试](../skills/local-ai-app/tests/verify.test.mjs)、[验收路径](../skills/local-ai-app/references/acceptance.md) | 模型质量、真实设备、缓存与联网条件 |
 | 入口与发布包 | [版本、声明及资源](../scripts/validate-skills.mjs)、[隔离安装](../scripts/skill-installation.test.mjs) | [选路](skill-routing.md)、权限与任务边界 |
 | 模板与发布 | [规则测试](../scripts/skill-rules.test.mjs)、[回归测试](../scripts/review-regressions.test.mjs) | 目标应用的实际构建、历史用户升级和发布渠道 |
 | 桌面记录 | 三个桌面技能的检查器支持 `--list-kinds`，安装测试比对随包样例与规则集合 | 按项目承诺用 `--require` 指定必测类型，核实来源和环境 |
