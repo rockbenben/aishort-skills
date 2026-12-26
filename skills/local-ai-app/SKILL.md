@@ -4,7 +4,7 @@ description: >-
   Build, migrate or verify local AI apps with Python inference and a local Web UI. Use for offline models, CPU/CUDA runtime selection, PyInstaller or conda-pack bundles, and real inference acceptance.
   本地 AI 工具开发、Gradio 迁移、模型缓存与推理、Windows 整合包首启排障和真实模型验收。
 metadata:
-  version: "1.0.2"
+  version: "1.0.3"
   author: rockbenben
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/local-ai-app

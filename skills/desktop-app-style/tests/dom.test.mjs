@@ -2,28 +2,53 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
-import {join} from 'node:path';
+import {join,posix} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {chrome} from '../chromium.mjs';
 
-// Only read literal arguments from the guide. Never run its shell, URLs or paths.
+// Tokenize the guide's literal arguments without running a shell. Only an
+// unquoted operator can redirect output, even when a word contains the same text.
+const redirect = Symbol('>');
+function commandTokens(line) {
+  const tokens = [];
+  let word, quote;
+  for (const ch of line) {
+    if (quote) {
+      if (ch===quote) quote = undefined;
+      else word += ch;
+    } else if (ch==='#' && word===undefined) {
+      break;
+    } else if (ch==='>' || /\s/.test(ch)) {
+      if (word!==undefined) tokens.push(word);
+      word = undefined;
+      if (ch==='>') tokens.push(redirect);
+    } else {
+      word ??= '';
+      if (ch==='"' || ch==="'") quote = ch;
+      else word += ch;
+    }
+  }
+  assert.ok(!quote,'unclosed quote');
+  if (word!==undefined) tokens.push(word);
+  return tokens;
+}
+
 function domExamples(guide) {
   const pending = new Map(), examples = [];
   for (const line of guide.split(/\r?\n/)) {
     if (!/^\s*node\s/.test(line)) continue;
-    const words = [...line.matchAll(/"([^"]*)"|'([^']*)'|([^\s'">]+|>)/g)]
-      .map(([,double,single,bare])=>double ?? single ?? bare);
-    const [,script,...args] = words;
+    const [,script,...args] = commandTokens(line);
     if (script==='{SKILL_DIR}/collect-dom.mjs') {
       const [,kinds,...options] = args;
       const output = options.pop();
-      assert.equal(options.pop(),'>','missing collection output');
-      pending.set(output,{kinds,options});
+      assert.equal(options.pop(),redirect,'missing collection output');
+      pending.set(posix.normalize(output),{kinds,options});
     } else if (script==='{SKILL_DIR}/check-controls.mjs' || script==='{SKILL_DIR}/contrast.mjs') {
       const contrast = script==='{SKILL_DIR}/contrast.mjs';
       const input = args[contrast ? 1 : 0];
-      const example = pending.get(input);
+      const key = posix.normalize(input);
+      const example = pending.get(key);
       assert.ok(example,'no collection for '+input);
       assert.equal(contrast,example.kinds==='contrast','wrong validator');
       if (contrast) assert.deepEqual(args,['--file',input]);
@@ -32,7 +57,7 @@ function domExamples(guide) {
         assert.deepEqual(new Set(args[2].split(',')),new Set(example.kinds.split(',')),'wrong required kinds');
       }
       examples.push(example);
-      pending.delete(input);
+      pending.delete(key);
     }
   }
   assert.equal(pending.size,0,'unvalidated collection');
@@ -46,6 +71,21 @@ test('DOM examples match quoted arguments, validator inputs and required kinds',
   assert.throws(()=>domExamples(example.replace('my file.json','wrong.json')),/no collection/);
   assert.throws(()=>domExamples(example.replace('progress,window','bogus')),/wrong required kinds/);
   assert.throws(()=>domExamples(example.split('\n')[0]),/unvalidated collection/);
+});
+
+test('DOM output redirection must be an operator, not a quoted argument', () => {
+  const example = 'node "{SKILL_DIR}/collect-dom.mjs" index.html window,progress > controls.json\n'+
+    'node "{SKILL_DIR}/check-controls.mjs" controls.json --require window,progress';
+  assert.equal(domExamples(example).length,1);
+  assert.throws(()=>domExamples(example.replace('>','">"')),/missing collection output/);
+});
+
+test('DOM examples allow trailing comments and equivalent relative paths', () => {
+  const example = 'node "{SKILL_DIR}/collect-dom.mjs" index.html contrast --target "#title" > colors.json\n'+
+    'node "{SKILL_DIR}/contrast.mjs" --file colors.json';
+  const expected = [{kinds:'contrast',options:['--target','#title']}];
+  assert.deepEqual(domExamples(example.replace('colors.json','./colors.json')),expected);
+  assert.deepEqual(domExamples(example.replace('\n',' # measurements\n')+' # validate'),expected);
 });
 
 test('measure a rendered project and reject source regressions',{skip:!chrome && !process.env.CI},t=>{

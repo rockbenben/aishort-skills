@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {linkSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -58,6 +58,11 @@ test('the expected list cannot certify itself as a staged asset', t => {
   writeFileSync(external,data['expected.json']);
   run([...args,'--expected',external]);
   run([...args,'--expected',list],/outside the staging directory/);
+  const alias = join(fixture(t),'linked.json');
+  linkSync(list,alias);
+  run([...args,'--expected',alias],/same file as a staged asset/);
+  run([...args,'--expected',external]);
+  run(args);
 });
 
 test('independent release list catches omissions shared by staging and checksums', t => {

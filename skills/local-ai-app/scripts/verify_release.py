@@ -39,6 +39,8 @@ def verify(root, manifests, expected_list=None):
     if expected_list is not None:
         if expected_list.resolve().is_relative_to(root.resolve()):
             raise ValueError("Expected asset list must be outside the staging directory")
+        if any(expected_list.samefile(path) for path in files.values()):
+            raise ValueError("Expected asset list cannot be the same file as a staged asset")
         names = json.loads(expected_list.read_text(encoding="utf-8-sig"))
         if (not isinstance(names, list) or not names
                 or not all(isinstance(name, str) and name.strip() for name in names)

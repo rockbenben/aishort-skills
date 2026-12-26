@@ -8,8 +8,9 @@ import {join,win32} from 'node:path';
 function startupExample(example,exe) {
   assert.equal(example.Mode,'plain');
   const path = example.Executable;
-  assert.ok(win32.isAbsolute(path) && win32.parse(path).root.length > 1,'expected full executable path');
-  assert.equal(win32.basename(path).toLowerCase(),example.Options.ExecutableName.toLowerCase(),'executable name mismatch');
+  assert.ok(!path.includes('"') && win32.isAbsolute(path) && win32.parse(path).root.length > 1,'expected full executable path');
+  // Like .NET Path.GetFileName, keep an empty last segment after a trailing separator.
+  assert.equal(path.split(/[\\/]/).at(-1).toLowerCase(),example.Options.ExecutableName.toLowerCase(),'executable name mismatch');
   return {...example,Executable:exe,Run:example.Run.replace(path,()=>exe)};
 }
 
@@ -19,6 +20,8 @@ test('validate the original Windows executable before substituting the fixture',
   assert.equal(startupExample(plain('C:\\Program Files\\APP.exe'),exe).Run,'"'+exe+'" --tray');
   assert.throws(()=>startupExample(plain('App.exe'),exe),/full executable path/);
   assert.throws(()=>startupExample(plain('C:\\test\\Other.exe'),exe),/name mismatch/);
+  assert.throws(()=>startupExample(plain('C:\\test\\App.exe\\'),exe),/name mismatch/);
+  assert.throws(()=>startupExample(plain('C:\\te"st\\App.exe'),exe),/full executable path/);
 });
 
 test('startup checks exported state without registering or launching anything', {skip: process.platform !== 'win32'}, t => {
