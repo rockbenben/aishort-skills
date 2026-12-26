@@ -2,10 +2,10 @@
 name: wpf-desktop
 description: >-
   Use when building, debugging, upgrading or packaging Windows WPF/XAML apps.
-  用于 WPF 原生实现与排障，包括窗口生命周期、多屏 DPI、热键录制与选择、常驻应用热键失效、后台执行与框架替换评估、Windows 自动化（剪贴板、UIA、断点恢复）、可选键盘钩子、登录自启、NuGet、.NET 10 LTS 发布与 .NET 11 STS 升级。
+  用于 WPF 原生实现与排障，包括窗口生命周期、多屏 DPI、热键录制与选择、常驻应用热键失效、后台执行、架构重构与框架替换评估、Windows 自动化（剪贴板、UIA、断点恢复）、可选键盘钩子、登录自启、NuGet、.NET 10 LTS 发布与 .NET 11 STS 升级。
 
 metadata:
-  version: "1.3.108"
+  version: "1.3.109"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/wpf-desktop
     emoji: "🪟"
@@ -45,7 +45,7 @@ metadata:
 
 ## 按任务选择
 
-- 新建、组件选择、评估替换框架或拆后台查[项目配置](references/project-setup.md)。
+- 新建、组件选择、框架替换查[项目配置](references/project-setup.md)。拆分后台引擎、移除 WPF 依赖查[架构边界](references/architecture-boundaries.md)。
 - 白闪、托盘、重复启动、失焦和唤出慢查[窗口生命周期](references/window-lifecycle.md)。多屏、贴靠、主题与长文本查[布局](references/window-layout.md)。
 - [Shell 与输入](references/shell-input.md)、[热键录制](references/hotkeys.md)、[热键运行时](references/hotkey-runtime.md)按故障阶段选择。剪贴板、外部控制与断点恢复查[自动化](references/windows-automation.md)。
 - [数据与设置](references/data-settings.md)、[登录自启](references/startup.md)保留旧版身份、路径和迁移逻辑。管理员模式见[模板](references/startup-template.md)。
