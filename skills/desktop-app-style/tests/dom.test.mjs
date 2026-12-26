@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+import {mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
@@ -26,6 +26,16 @@ test('measure a rendered project and reject source regressions',{skip:!chrome &&
     '<h1>Title</h1><button data-primary>Save</button><progress value=1 max=2></progress><output>50%</output>'+
     '<a aria-label="Home" href="https://github.com/acme/tool"><svg width=12 height=12></svg></a>';
   const changed=html.replace('50%','52%').replace('data-primary','data-primary style="margin-left:2000px"').replace('acme','evil').replace('transition:none','transition:color 1s');
+  // Replay only the documented scenario and options against our own page, never the URL or shell.
+  const guide = readFileSync(join(import.meta.dirname,'../references/dom.md'),'utf8');
+  const examples = [...guide.matchAll(/^node "\{SKILL_DIR\}\/collect-dom\.mjs" \S+ ([^>\r\n]+)/gm)];
+  const covered = new Set();
+  for (const [,args] of examples) {
+    const [kinds,...options] = args.trim().split(/\s+/);
+    verify(html,kinds,options);
+    for (const kind of kinds.split(',')) covered.add(kind);
+  }
+  for (const kind of ['window','progress','contrast']) assert.ok(covered.has(kind),kind);
   verify(html,'window,repository,progress',['--wait','0.5']);
   const errors=verify(changed,'window,repository,progress',[],1);
   for (const id of ['window','repository','progress']) assert.match(errors,new RegExp(id));
@@ -70,9 +80,9 @@ test('DOM help and missing required options work without launching a browser', (
   }
   const help = run('--help');
   assert.equal(help.status,0,help.stderr);
-  for (const [kind,option] of Object.entries({number:'unit',highlight:'query',motion:'limit',overlay:'overlay',dialog:'primary'})) {
+  for (const [kind,option] of Object.entries({number:'unit',highlight:'query',motion:'limit',overlay:'overlay',dialog:'primary',contrast:'target'})) {
     assert.ok(help.stdout.includes('--'+option));
-    const missing = run('missing.html',kind,'--target','p');
+    const missing = run('missing.html',kind,...(option==='target'?[]:['--target','p']));
     assert.equal(missing.status,2);
     assert.ok(missing.stderr.includes('--'+option),missing.stderr);
   }

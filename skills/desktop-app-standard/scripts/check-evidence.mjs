@@ -354,11 +354,34 @@ const rules = {
   },
 };
 
+function checkBusyMatrix(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    if (row.kind !== 'busy') continue;
+    need(row.framework === undefined || text(row.framework), 'invalid busy framework');
+    const group = JSON.stringify([row.framework ?? null, row.crossAccount ? 'crossAccount' : 'standard']);
+    if (!groups.has(group)) groups.set(group,{ids:new Set(),seen:new Set()});
+    const {ids,seen} = groups.get(group);
+    need(!ids.has(row.id), 'duplicate busy id: ' + row.id);
+    ids.add(row.id);
+    seen.add(row.condition + '/' + row.action);
+  }
+  need(groups.size, 'Missing required evidence: busy');
+  for (const [group,{seen}] of groups) {
+    const missing = ['locked/uninstall','locked/upgrade','running/uninstall','running/upgrade']
+      .filter(pair=>!seen.has(pair));
+    need(!missing.length, 'Incomplete busy matrix ' + group + ': ' + missing.join(', '));
+  }
+}
+
 if (process.argv.length === 3 && process.argv[2] === '--list-kinds') {
   console.log(Object.keys(rules).sort().join(','));
 } else try {
-  const [file, option, requested] = process.argv.slice(2);
-  if (process.argv.length !== 3 && !(process.argv.length === 5 && option === '--require')) throw Error('usage');
+  const [file,...args] = process.argv.slice(2);
+  const matrix = args.indexOf('--busy-matrix');
+  if (matrix !== -1) args.splice(matrix,1);
+  if (!file || (args.length && !(args.length === 2 && args[0] === '--require'))) throw Error('usage');
+  const requested = args[1];
   const required = new Set(requested?.split(','));
   for (const kind of required) need(Object.hasOwn(rules, kind), 'unknown kind');
   const strictIpc = required.has('ipc');
@@ -377,8 +400,16 @@ if (process.argv.length === 3 && process.argv[2] === '--list-kinds') {
     console.error('Missing required evidence: ' + [...required].join(', '));
     process.exitCode = 1;
   }
+  if (!process.exitCode && matrix !== -1) {
+    try { checkBusyMatrix(data); }
+    catch (error) {
+      if (!(error instanceof Violation)) throw error;
+      console.error(error.message);
+      process.exitCode = 1;
+    }
+  }
   if (!process.exitCode) console.log('Checked ' + data.length + ' records');
 } catch {
-  console.error('Expected a nonempty JSON array with known kind and id: node check-evidence.mjs <evidence.json> [--require kind,...]');
+  console.error('Expected a nonempty JSON array with known kind and id: node check-evidence.mjs <evidence.json> [--require kind,...] [--busy-matrix]');
   process.exitCode = 2;
 }

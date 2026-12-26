@@ -43,6 +43,34 @@ test('manifest binds names and bytes, rejects duplicates, missing and stale volu
   run(args, /Unlisted assets/);
 });
 
+test('independent release list catches omissions shared by staging and checksums', t => {
+  const root = fixture(t);
+  const list = join(fixture(t), 'expected.json');
+  const args = [script('verify_release'),root,'SHA256SUMS'];
+  const strict = [...args,'--expected',list];
+  const digest = createHash('sha256').update('data').digest('hex');
+  const names = ['App cpu.zip.001','App cpu.zip.002'];
+  const stage = files => {
+    for (const name of files) writeFileSync(join(root,name),'data');
+    writeFileSync(join(root,'SHA256SUMS'),files.map(name=>digest+'  '+name+'\n').join(''));
+  };
+  stage(names.slice(0,1));
+  writeFileSync(list, JSON.stringify(names));
+  run(args);
+  run(strict,/Missing expected assets.*App cpu\.zip\.002/);
+  stage(names);
+  run(strict);
+  writeFileSync(list,JSON.stringify(names.slice(0,1)));
+  run(strict,/Unexpected assets.*App cpu\.zip\.002/);
+  for (const bad of [[],[...names,names[0]],[''],[null],{}]) {
+    writeFileSync(list,JSON.stringify(bad));
+    run(strict,/expected asset list/i);
+  }
+  writeFileSync(list,JSON.stringify(names));
+  writeFileSync(join(root,names[0]),'changed');
+  run(strict,/SHA256 mismatch/);
+});
+
 test('ZIP requires nonempty members and rejects unsafe or ambiguous paths', t => {
   const archive = join(fixture(t), 'app.zip');
   const args = [script('verify_package'), archive, 'App/main.exe'];

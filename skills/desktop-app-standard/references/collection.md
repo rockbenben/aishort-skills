@@ -26,13 +26,17 @@ node "$skill/scripts/check-evidence.mjs" project.json --require tauri,plugin
 
 ## 占用时升级与卸载
 
-按[实测步骤](desktop-acceptance.md)从测试进程、安装日志和安装目录生成 JSON 数组，执行 `node "{SKILL_DIR}/scripts/check-evidence.mjs" results.json --require busy`。每个框架各测 running、locked 与 upgrade、uninstall 的四种组合，逐项核对覆盖范围。全用户包另核 HKLM、公共快捷方式与普通用户回读，busy 单独不能证明安装范围。
+按[实测步骤](desktop-acceptance.md)采集 `busy` 数组。单项用 `--require busy`，完整验收用以下命令。
 
-跨账户记录在每份快照增加 otherData（第二个账户独立测试文件的 SHA-256），并在记录顶层添加 crossAccount 对象。填写维护进程 installerSid、普通账户 userSid、占用进程实测 holderSid、pid 和首次操作结束时该进程的 aliveAfterAttempt。使用本地或域账户 SID。locked 还应记录独占读失败的 Win32 sharingViolation（32）。这四种跨账户组合都应先受阻，再由占用账户主动释放后重试。未提供 crossAccount 的记录只验证一般占用行为。
+```sh
+node "{SKILL_DIR}/scripts/check-evidence.mjs" results.json --busy-matrix
+```
 
-- 每条记录含 kind 为 busy、唯一 id、condition、action、firstExit、blocked，以及操作前 before、首次操作后 first、最终 final 三份独立快照。每份记录卸载登记 version、受管文件集合摘要 payload、用户数据摘要 userData、布尔值 shortcut 和 uninstaller。摘要用一致顺序和 SHA-256，版本用稳定 x.y.z。卸载完成时 version、payload 为 null，另填 remainingManaged 为实测残留数量。
-- 受阻时核对 first 与 before 完全一致。运行中的应用须确认原进程仍在，记录 stillRunning。解除占用并重试后填 released、retryExit。直接完成时记录 closedNormally，用退出码和关闭回执确认正常退出，first 和 final 应一致。
-- 升级另填 target、从独立发布载荷计算的 expectedPayload 和已安装应用重启回读的 running。对照真实用户数据，不要将用户内容写入报告。
+每个框架单独交付，混合时逐条标明 framework。普通与跨账户记录分别覆盖 running、locked 各自的 upgrade 和 uninstall。组内 id 唯一，重测不能替代缺项。全用户范围另核 HKLM、公共快捷方式和普通用户回读。
+
+按[样例](../templates/evidence.example.json)独立采集 before、first、final。摘要用相同顺序和 SHA-256，升级的 expectedPayload 来自独立发布载荷。另记目标版本和实际启动回读。区分正常关闭与受阻重试，核实原进程和释放时机，勿写入用户内容。
+
+跨账户用不同的合成数据，逐次复读 otherData。crossAccount 取维护账户、普通账户及占用进程的真实 SID、PID 与首次操作后存活状态。locked 核对共享冲突码 32，拒绝访问不能证明有锁。字段见[占用测试](../tests/evidence.test.mjs)。
 
 ## Electron 实测
 

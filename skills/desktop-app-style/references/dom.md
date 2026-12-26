@@ -2,7 +2,7 @@
 
 ## 浏览器
 
-仅对可信隔离页面使用 Chrome 或 Edge。页面会执行脚本、发起网络请求和业务操作。模块页面使用回环服务器。用 `node "{SKILL_DIR}/collect-dom.mjs" --help` 查场景参数。替换唯一选择器，异步页面用 --ready 等待。每步检查退出状态，使用独立 UTF-8 输出。
+Chrome 或 Edge 会执行脚本和业务请求，仅测可信隔离页面。模块页用回环服务器。用 `node "{SKILL_DIR}/collect-dom.mjs" --help` 查参数。选择器应唯一，异步页面用 --ready。逐步核对退出码，分文件保存 UTF-8 输出。
 
 ```sh
 node "{SKILL_DIR}/collect-dom.mjs" dist/index.html window,progress --width 800 --height 620 > controls.json
@@ -11,9 +11,7 @@ node "{SKILL_DIR}/collect-dom.mjs" http://localhost:5173 contrast --target h1 > 
 node "{SKILL_DIR}/contrast.mjs" --file colors.json
 ```
 
-[采集器](../collect-dom.mjs)还支持 scroll、validation、repository、motion、number、highlight、icon、overlay 和 dialog。按页面指定 --target。对比度单独测量，复杂背景另取合成像素。系统快捷键、实际写入、回执和焦点来源需要宿主证据。
-
-对比度采集要求目标或祖先有不透明的纯色背景。若一直透明到根元素，窗口底色取决于宿主，采集器会退出并提示取样。用实际窗口的合成前景与背景色运行 contrast.mjs，避免假设白底。
+对比度单独采集。复杂背景或一直透明到根元素时，用实窗合成像素运行 contrast.mjs。底色由宿主决定，勿假设白底。系统快捷键、写入回执与焦点来源另取宿主证据。
 
 ## Windows 原生窗口
 

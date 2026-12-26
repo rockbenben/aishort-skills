@@ -4,7 +4,7 @@ description: >-
   Use when a tool or app has just been built, rebuilt, or changed significantly and needs pre-release quality verification: hunting reproducible code bugs, dogfooding as a first-time user to fix UX friction, or producing prioritized product and UX proposals.
   新建或翻新工具后的发版前体检：对抗性查真 bug、以普通新用户视角真实走查并修复体验卡点，或输出带点菜菜单的功能与交互改进建议。
 metadata:
-  version: "1.0.15"
+  version: "1.0.16"
   author: rockbenben
   dated: "2026-12-26"
   openclaw:

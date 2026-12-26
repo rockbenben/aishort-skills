@@ -23,7 +23,12 @@ test('startup checks exported state without registering or launching anything', 
     '<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>'+
     '<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>true</StartWhenAvailable><Priority>4</Priority><ExecutionTimeLimit>PT0S</ExecutionTimeLimit></Settings>'+
     '<Actions Context="User"><Exec><Command>'+exe+'</Command><Arguments>--tray</Arguments><WorkingDirectory>'+cwd+'</WorkingDirectory></Exec></Actions></Task>'};
-  const plain = {...base,Mode:'plain',Run:'"'+exe+'" --tray'};
+  const guide = fs.readFileSync(join(import.meta.dirname,'../references/deployment-checks.md'),'utf8');
+  const [example] = JSON.parse(guide.match(/\x60{3}json\s+([\s\S]*?)\x60{3}/)[1]);
+  // Only substitute the path to the temporary executable. Validate the documented command as written.
+  assert.equal(example.Mode,'plain');
+  assert.equal(example.Options.ExecutableName,'App.exe');
+  const plain = {...example,Executable:exe,Run:example.Run.replace(example.Executable,()=>exe)};
   const run = (rows, expected) => {
     fs.writeFileSync(join(cwd,'report.json'),JSON.stringify(rows));
     const r = spawnSync('pwsh',['-NoProfile','-File',join(import.meta.dirname,'../scripts/check-startup.ps1'),'-Report','report.json'],{cwd,encoding:'utf8',timeout:90000,env:{...process.env,TEMP:cwd,TMP:cwd}});
@@ -37,4 +42,5 @@ test('startup checks exported state without registering or launching anything', 
   run([{...admin,TaskXml:admin.TaskXml.replace('PT3S','PT4S')}],/Task identity/);
   run([{...plain,Approval:'AwAAAAAAAAAAAAAA'}],/disabled by StartupApproved/);
   run([{...plain,LegacyRun:'old'}],/legacy Run/);
+  run([{...plain,Run:null}],/shortcut mismatch/);
 });

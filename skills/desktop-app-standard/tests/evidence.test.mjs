@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 
-test('target observations check every documented scenario and reject drift', t => {
+function evidenceProject(t) {
   const cwd = fs.mkdtempSync(join(tmpdir(), 'target evidence '));
   t.after(() => fs.rmSync(cwd, {force:true, recursive:true}));
   const write = (file, value) => fs.writeFileSync(join(cwd,file), typeof value === 'string' ? value : JSON.stringify(value));
@@ -15,6 +15,38 @@ test('target observations check every documented scenario and reject drift', t =
     assert.equal(result.status,status,result.stderr);
     return result.stderr;
   };
+  return {cwd,write,run};
+}
+
+test('busy matrix requires four distinct combinations without changing single-case checks', t => {
+  const {run} = evidenceProject(t);
+  const sample = JSON.parse(fs.readFileSync(join(import.meta.dirname,'../templates/evidence.example.json'),'utf8'))
+    .find(r=>r.kind==='busy');
+  const upgrade = {...sample,action:'upgrade',target:'0.4.0',running:'0.4.0',expectedPayload:'c'.repeat(64),
+    final:{...sample.before,version:'0.4.0',payload:'c'.repeat(64)}};
+  const rows = [sample,upgrade].flatMap(row=>['locked','running'].map(condition=>({
+    ...row,id:condition+'-'+row.action,condition,stillRunning:condition==='running'
+  })));
+  const strict = '--busy-matrix';
+  run([sample],0,'--require','busy');
+  assert.match(run([sample],1,strict),/running\/upgrade/);
+  run(rows,0,strict);
+  run([...rows,{...sample,id:'repeat'}],0,'--require','busy',strict);
+  assert.match(run([...rows.slice(1),{...rows[1],id:'repeat'}],1,strict),/locked\/uninstall/);
+  assert.match(run([...rows.slice(1),{...rows[0],id:rows[1].id}],1,strict),/duplicate/i);
+  assert.match(run(rows.map((r,i)=>({...r,framework:i?'electron':'tauri'})),1,strict),/incomplete/i);
+  assert.match(run(rows,1,strict,'--require','ipc'),/Missing required evidence: ipc/);
+  const identity = {installerSid:'S-1-5-21-1-2-3-500',userSid:'S-1-5-21-1-2-3-1002',
+    holderSid:'S-1-5-21-1-2-3-1002',pid:510,aliveAfterAttempt:true,sharingViolation:32};
+  const other = snapshot=>({...snapshot,otherData:'d'.repeat(64)});
+  const cross = rows.map(r=>({...r,crossAccount:identity,before:other(r.before),first:other(r.first),final:other(r.final)}));
+  run(cross,0,strict);
+  assert.match(run([cross[0],...rows.slice(1)],1,strict),/incomplete/i);
+  assert.match(run([{...rows[0],released:false},...rows.slice(1)],1,strict),/missing retry/);
+});
+
+test('target observations check every documented scenario and reject drift', t => {
+  const {cwd,write,run} = evidenceProject(t);
   const rows = JSON.parse(fs.readFileSync(join(import.meta.dirname,'../templates/evidence.example.json'),'utf8'));
   const config = {version:'../package.json', identifier:'app', app:{security:{csp:"default-src 'self'"}},
     plugins:{updater:{pubkey:'key',endpoints:['https://example.org/feed']}},

@@ -109,6 +109,22 @@ test('release metadata, package updates, transitive vulnerability and source fai
   check('packages',{...packages({}),logs:[{level:'Error'}]},/diagnostics/);
 });
 
+test('published deployment traces pass and reject broken dispatch, prompt and cache events', t => {
+  const {check} = project(t);
+  const guide = fs.readFileSync(join(import.meta.dirname,'../references/deployment-checks.md'),'utf8');
+  const rows = JSON.parse(guide.match(/## 部署事件[\s\S]*?\x60{3}json\s+([\s\S]*?)\x60{3}/)[1]);
+  check('trace',rows);
+  for (const [kind,change,reason] of [
+    ['startup',{operations:[]},/startup dispatch/],
+    ['update',{prompt:true},/non-newer/],
+    ['cache',{events:['marker','hit']},/cache sequence/]
+  ]) {
+    const sample = rows.find(row=>row.kind===kind);
+    assert.ok(sample,kind);
+    check('trace',[{...sample,...change}],reason);
+  }
+});
+
 test('startup dispatch, protected data, update cache and package delivery', t => {
   const {check,write} = project(t);
   const pending = {kind:'startup',state:'pending',action:'other',mode:'admin',needsRepair:true,dirty:true,

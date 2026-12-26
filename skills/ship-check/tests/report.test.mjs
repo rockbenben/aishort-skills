@@ -25,13 +25,23 @@ function check(script, args, status = 0, message) {
 
 test('check-report.mjs verifies published examples, evidence and decision counts', t => {
   const write = temporary(t);
-  const [code, product] = [...read('references/report.md').matchAll(/\x60{3}json\r?\n([^\x60]+)/g)]
-    .map(match => JSON.parse(match[1]));
+  const guide = read('references/report.md');
+  const {code,product,ux} = Object.fromEntries(
+    [...guide.matchAll(/^## (code|product|ux)\s+\x60{3}json\s+([^\x60]+)/gm)]
+      .map(([,mode,data])=>[mode,JSON.parse(data)]));
   function run(mode, value, reason) {
     check('check-report.mjs', [mode, write('report.json', JSON.stringify(value))], reason ? 1 : 0, reason);
   }
   run('code', code);
   run('product', product);
+  run('ux', ux);
+  run('ux',{...ux,fixed:ux.fixed+1},/fixed/);
+  run('ux',{...ux,walkthrough:[{...ux.walkthrough[0],evidence:'绕过验证'}]},/uncovered/);
+  run('ux',{...ux,items:[{...ux.items[0],evidence:'未验证'}]},/unverified/);
+  const note = guide.match(/\x60{3}text\s+([^\x60]*?^问题 · [^\x60]*)\x60{3}/m)?.[1];
+  assert.ok(note,'missing UX walkthrough');
+  const [round] = JSON.parse(check('collect.mjs',['--notes','ux',write('ux.md',note)])).rounds;
+  assert.deepEqual([round.confirmed,round.fixed,round.discarded],[1,0,1]);
   run('code', {...code, discarded: -1}, /discarded/);
   run('product', {...product, counts: [2,0,0]}, /counts/);
   run('product', {...product, confirmed: 3}, /confirmed/);

@@ -1,6 +1,6 @@
 # 报告与证据
 
-从目标项目根用 Node 22.18+ 按需运行。--complete 仅用于从首轮开始的完整记录。核对测试原进程退出码，快照比较仅用于原样保留的数据。
+从项目根用 Node 22.18+ 运行。仅完整轮次用 `--complete`。另核原测试退出码，快照只比原样保留的数据。
 
 ```sh
 node "{SKILL_DIR}/collect.mjs" --inventory
@@ -14,7 +14,7 @@ node --test "{SKILL_DIR}/tests/report.test.mjs"
 
 ## 走查笔记
 
-每轮一份，字段内避免中点。未修复填「仅建议」。绕过验证加未覆盖范围，未验证只写走查并附尝试、阻碍和复验方法。
+每轮一份，字段内避用中点。未修复填「仅建议」。绕过验证注明盲区，未验证只记尝试、阻碍和复验方法。
 
 ```text
 入口 · 编辑页
@@ -34,7 +34,7 @@ node --test "{SKILL_DIR}/tests/report.test.mjs"
 S1 · ❌ · 按钮颜色偏好 · 没有可验证的影响
 ```
 
-✅ 依次填编号、裁决、优先级、类型、位置、期望、实际、影响、方案、保留行为、验证、规模、置信度。🟡 再补取舍与倾向。旧版 JSON 用 `node "{SKILL_DIR}/check-report.mjs" code report.json`，替换实际模式。
+✅ 按下方 product 首项字段顺序填写，🟡 追加取舍与倾向。旧 JSON 按模式运行 `node "{SKILL_DIR}/check-report.mjs" code report.json`。
 
 ## code
 
@@ -55,7 +55,7 @@ S1 · ❌ · 按钮颜色偏好 · 没有可验证的影响
 ]}
 ```
 
-`confirmed` 等于 `items` 长度，`counts` 依次统计 ✅、🟡、❌。🟡 在 ✅ 字段上补充 tradeoff 和 recommendation。
+🟡 另填 tradeoff 和 recommendation。
 
 ## ux
 
