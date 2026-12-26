@@ -267,6 +267,29 @@ const rules = {
     need(hex(r.sha256) && sha(r.file) === r.sha256.toLowerCase(), 'artifact digest mismatch');
     need(r.exit === 0 && count(r.passed) && r.passed > 0, 'failed or empty smoke');
   },
+  busy(r) {
+    const {before,first,final} = r;
+    const installed = s => object(s) && exact(s.version) && hex(s.payload) && s.uninstaller === true &&
+      typeof s.shortcut === 'boolean' && hex(s.userData);
+    need(['upgrade','uninstall'].includes(r.action) && ['running','locked'].includes(r.condition) &&
+      installed(before) && count(r.firstExit) && object(final), 'invalid maintenance observation');
+    if (r.blocked === true) {
+      need(same(before,first) && r.retryExit === 0 && r.released === true, 'partial change or missing retry');
+      if (r.condition === 'running') need(r.stillRunning === true, 'app terminated before retry');
+    } else {
+      need(r.blocked === false && r.condition === 'running' && r.closedNormally === true &&
+        r.firstExit === 0 && same(first,final), 'unexpected exit or unconfirmed close');
+    }
+    need(final.userData === before.userData, 'retained user data changed');
+    if (r.action === 'upgrade') {
+      need(installed(final) && compare(before.version,final.version) < 0 &&
+        final.version === r.target && final.version === r.running && final.payload === r.expectedPayload &&
+        final.shortcut === before.shortcut, 'incomplete upgrade');
+    } else {
+      need(final.version === null && final.payload === null && final.uninstaller === false &&
+        final.shortcut === false && final.remainingManaged === 0, 'incomplete uninstall');
+    }
+  },
   upgrade(r) {
     strings(r, 'target running previous');
     need(r.previous !== r.target && r.target === r.running && object(r.retained) &&

@@ -18,6 +18,18 @@
 
 ## 选择打包和更新协议
 
+electron-builder 26 的当前用户 NSIS 包可用 build.nsis.include 指向下列 .nsh。将 [nsis-busy.nsh](../templates/nsis-busy.nsh) 放在同目录，替换示例资源路径。保留默认进程关闭流程，验证 before-quit 和数据落盘。应用自身长期持有的文件需要等退出后再检查。已有宏合并宏体，特别注意旧版卸载器仍使用旧逻辑。
+
+```nsis
+!include "${__FILEDIR__}\nsis-busy.nsh"
+!macro customInit
+  !insertmacro RequireIdleFile "busy.dat"
+!macroend
+!macro customUnInit
+  !insertmacro RequireIdleFile "busy.dat"
+!macroend
+```
+
 新应用可评估 Forge。保留已安装客户端认可的包型、标识、签名、渠道与协议。
 
 - 原生更新按 Squirrel、MSIX 或商店实际分发机制验收。builder 使用 electron-updater 时对照包内 app-update.yml、架构清单和下载文件。macOS 自动更新需要签名和 ZIP，便携包不可套用 NSIS 更新。

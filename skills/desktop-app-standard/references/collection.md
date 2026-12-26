@@ -24,6 +24,14 @@ node "$skill/scripts/check-evidence.mjs" project.json --require tauri,plugin
 | `settings before.json expected.json reopened.json` | 独立预期与重开快照 |
 | `upgrade old/package.json package.json installed/package.json old/data.db installed/data.db` | 仅适用于原样保留的数据 |
 
+## 占用时升级与卸载
+
+按[实测步骤](desktop-acceptance.md)从测试进程、安装日志和安装目录生成 JSON 数组，执行 `node "{SKILL_DIR}/scripts/check-evidence.mjs" results.json --require busy`。每个框架各测 running、locked 与 upgrade、uninstall 的四种组合，逐项核对覆盖范围。此规则适用于保留用户数据的当前用户包。
+
+- 每条记录含 kind 为 busy、唯一 id、condition、action、firstExit、blocked，以及操作前 before、首次操作后 first、最终 final 三份独立快照。每份记录卸载登记 version、受管文件集合摘要 payload、用户数据摘要 userData、布尔值 shortcut 和 uninstaller。摘要用一致顺序和 SHA-256，版本用稳定 x.y.z。卸载完成时 version、payload 为 null，另填 remainingManaged 为实测残留数量。
+- 受阻时核对 first 与 before 完全一致。运行中的应用须确认原进程仍在，记录 stillRunning。解除占用并重试后填 released、retryExit。直接完成时记录 closedNormally，用退出码和关闭回执确认正常退出，first 和 final 应一致。
+- 升级另填 target、从独立发布载荷计算的 expectedPayload 和已安装应用重启回读的 running。对照真实用户数据，不要将用户内容写入报告。
+
 ## Electron 实测
 
 在可信隔离主进程中按[观察模块](../scripts/observe-electron.mjs)接入。等待 loadFile 或 loadURL 成功后用 observeWindow 读取实际窗口与发布文件。主框架仍处于加载状态时最多再等 10 秒，期间主框架重新导航或窗口销毁则放弃本次采集。在对应处理器用 observeIpc 和 observeExternal 核对独立授权列表，用 observeNoUpdate 观察一次更新查询。勿开放调试端口或替换现有监听器。策略摘要、令牌特征和事件计数无法证明完整安全性。

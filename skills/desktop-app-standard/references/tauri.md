@@ -12,6 +12,20 @@
 
 ## 宿主与更新
 
+静默升级若会直接结束应用，或锁定资源时登记版本已变但资源仍旧，使用 bundle.windows.nsis.installerHooks 指向下列 .nsh。将[文件检查宏](../templates/nsis-busy.nsh)放在同目录。用实际受管资源替换 busy.dat，已有钩子合并宏体。应用内更新先保存并正常退出，否则运行中的 EXE 会阻止替换。核对目标版本生成的安装脚本中各钩子和旧版卸载器的调用顺序。
+
+```nsis
+!include "${__FILEDIR__}\nsis-busy.nsh"
+!macro NSIS_HOOK_PREINSTALL
+  !insertmacro RequireIdleFile "${MAINBINARYNAME}.exe"
+  !insertmacro RequireIdleFile "busy.dat"
+!macroend
+!macro NSIS_HOOK_PREUNINSTALL
+  !insertmacro RequireIdleFile "${MAINBINARYNAME}.exe"
+  !insertmacro RequireIdleFile "busy.dat"
+!macroend
+```
+
 Windows 当前用户 NSIS 卸载后若只剩 uninstall.exe，先检查卸载参数、进程退出和文件占用。独立安装目录可将[清理钩子](../templates/tauri-uninstall.nsh)复制到 src-tauri，在 bundle.windows.nsis.installerHooks 指向该文件。已有钩子合并宏体。此示例依赖 2.13 的 UpdateMode 和文件名，升级 CLI 后核对生成的 installer.nsi。覆盖升级跳过重试，正常卸载只重试删除指定文件。按[安装验收](desktop-acceptance.md)检查实际残留，保留用户文件，不能只看退出码。
 
 按窗口和业务动作限制 capability、来源和路径。Rust command 独立检查调用权限、参数及解析链接后的路径范围。用越界路径和未授权窗口验证拒绝且无写入。保留 CSP，联测 JS、Rust 注册与实际操作。自绘标题栏的拖动属性只标实际命中的空白面。更换任务栏标识时保留安装 identifier，核对旧快捷方式和增量构建资源。

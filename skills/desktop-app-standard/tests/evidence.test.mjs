@@ -86,6 +86,20 @@ test('target observations check every documented scenario and reject drift', t =
   assert.match(bad('rust',{...older,tauri:'2.13.0'}),/1\.92/);
   bad('version',{installed:'44.0.0'});
   bad('upgrade',{retained:{},reopened:{}});
+  const before = {version:'0.3.0',payload:'a'.repeat(64),shortcut:true,uninstaller:true,userData:'b'.repeat(64)};
+  const final = {...before,version:null,payload:null,shortcut:false,uninstaller:false,remainingManaged:0};
+  const busy = {kind:'busy',id:'locked-uninstall',action:'uninstall',condition:'locked',blocked:true,
+    firstExit:0,released:true,retryExit:0,before,first:before,final};
+  run([busy],0,'--require','busy');
+  for (const patch of [{first:{...before,uninstaller:false}},{released:false},{retryExit:1},
+    {final:{...final,remainingManaged:1}},{final:{...final,userData:'c'.repeat(64)}},{condition:'running'}])
+    run([{...busy,...patch}],1);
+  const next = {...before,version:'0.4.0',payload:'c'.repeat(64)};
+  const live = {kind:'busy',id:'live-upgrade',action:'upgrade',condition:'running',blocked:false,
+    firstExit:0,closedNormally:true,before,first:next,final:next,target:next.version,running:next.version,expectedPayload:next.payload};
+  run([live],0,'--require','busy');
+  for (const patch of [{closedNormally:false},{expectedPayload:before.payload},{running:before.version}])
+    run([{...live,...patch}],1);
   bad('storage',{syncCalls:1});
   bad('lock',{competingWritesAccepted:1});
   bad('handoff',{installed:'portable',asset:'portable'});

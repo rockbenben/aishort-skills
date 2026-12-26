@@ -11,7 +11,7 @@ permissions:
   - shell
 
 metadata:
-  version: "0.9.95"
+  version: "0.9.96"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/desktop-app-standard
     emoji: "📐"
@@ -26,6 +26,7 @@ metadata:
       - references/collection.md
       - templates/evidence.example.json
       - templates/tauri-uninstall.nsh
+      - templates/nsis-busy.nsh
       - tests/**
       - scripts/core.mjs
       - scripts/app-context.mjs
