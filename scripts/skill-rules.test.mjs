@@ -408,18 +408,60 @@ test('Electron dispatch on a tag remains artifact-only and zero passing tests st
   }
 });
 
-test('Tauri dispatch skips draft creation, upload and verification even on a tag', () => {
-  const workflow = load(read('nextjs-to-tauri/desktop-build.yml'));
+function checkTauriRelease(workflow, build) {
   assert.deepEqual(workflow.on,{push:{tags:['v*']},workflow_dispatch:null});
   const jobs = workflow.jobs;
-  const upload = load(read('nextjs-to-tauri/tauri-build.yml')).jobs.build.steps.find(s=>s.id==='tauri');
-  assert.equal(upload.with.releaseDraft, true);
-  assert.equal(upload.with.uploadWorkflowArtifacts, '${{ !inputs.publish }}');
+  const caller = jobs['publish-tauri'].with;
+  const runners = new Set(jobs['publish-tauri'].strategy.matrix.include.map(leg=>leg.platform));
+  const steps = build.jobs.build.steps;
+  const action = steps.find(s=>s.id==='tauri').with;
+  assert.equal(action.releaseDraft, true);
+  assert.equal(caller['draft-id'], '${{ needs.draft.outputs.id }}');
+  assert.equal(action.releaseId, '${{ inputs.draft-id }}');
+  const attachments = steps.filter(s=>/\bgh\s+release\s+upload\b/.test(s.run));
+  const records = steps.filter(s=>s.run?.includes('/record-build.sh') || s.with?.name?.startsWith('tauri-evidence-'));
+  assert.ok(attachments.length && records.length >= 2);
   for (const event_name of ['push','workflow_dispatch']) {
     const github = {event_name,ref:'refs/tags/v1.0.0'};
-    const publish = jobs['publish-tauri'].with.publish.slice(3,-2);
-    for (const condition of [jobs.draft.if,publish,jobs['verify-draft'].if])
-      assert.equal(vm.runInNewContext(condition,{github}),event_name === 'push');
+    const release = event_name === 'push';
+    const evaluate = (expr, inputs) => vm.runInNewContext(expr.replace(/^\$\{\{(.*)\}\}$/, '$1'),{github,inputs});
+    const publish = evaluate(caller.publish);
+    assert.equal(publish,release);
+    for (const condition of [jobs.draft.if,jobs['verify-draft'].if])
+      assert.equal(evaluate(condition),release);
+    for (const runner of runners) {
+      const inputs = {publish,runner};
+      assert.equal(evaluate(action.uploadWorkflowArtifacts,inputs),!release);
+      for (const key of ['tagName','releaseName']) {
+        const value = evaluate(action[key],inputs);
+        if (release) assert.match(value,/v__VERSION__/,key);
+        else assert.equal(value,'',key);
+      }
+      for (const step of [...attachments,...records]) {
+        const expected = release && (!attachments.includes(step) || runner === 'windows-latest');
+        assert.equal(step.if === undefined || evaluate(step.if,inputs),expected,step.name ?? step.with.name);
+      }
+    }
+  }
+}
+
+test('Tauri dispatch skips draft creation, upload and verification even on a tag', () => {
+  const workflow = load(read('nextjs-to-tauri/desktop-build.yml'));
+  const build = load(read('nextjs-to-tauri/tauri-build.yml'));
+  checkTauriRelease(workflow,build);
+  for (const key of ['tagName','releaseName','releaseId','uploadWorkflowArtifacts','attachment','record','draft']) {
+    const broken = structuredClone(build);
+    const steps = broken.jobs.build.steps;
+    if (key === 'draft') {
+      const caller = structuredClone(workflow);
+      caller.jobs['publish-tauri'].with['draft-id'] = '123';
+      assert.throws(()=>checkTauriRelease(caller,build),/123/);
+      continue;
+    }
+    if (key === 'attachment') steps.find(s=>s.run?.includes('gh release upload')).if = "inputs.runner == 'windows-latest'";
+    else if (key === 'record') delete steps.find(s=>s.run?.includes('/record-build.sh')).if;
+    else steps.find(s=>s.id==='tauri').with[key] = key === 'uploadWorkflowArtifacts' ? 'true' : "'v__VERSION__'";
+    assert.throws(()=>checkTauriRelease(workflow,broken),assert.AssertionError,key);
   }
 });
 
@@ -496,6 +538,18 @@ test('validation discovers native drafts and reports, and refuses missing requir
   assert.equal(good.status, 0, good.stderr);
   assert.match(good.stdout, /release-notes.*1/);
   assert.match(good.stdout, /controls: 1/);
+  write('reports/desktop-controls.json', JSON.stringify([{
+    kind:'staleResult',id:'preview',before:{image:'new'},after:{image:'new'},
+  }]));
+  const legacy = validate();
+  assert.equal(legacy.status,0,legacy.stderr);
+  assert.match(legacy.stdout,/LEGACY.*outcome/);
+  assert.equal(validate('--require','controls').status,1);
+  write('reports/desktop-controls.json', JSON.stringify([
+    {kind:'staleResult',id:'preview',before:{image:'new'},after:{image:'new'}},
+    {kind:'command',id:'save',menu:true,button:true,shortcut:true},
+  ]));
+  assert.equal(validate('--require','controls').status,0);
   write('reports/ship-check.json', '{"items":[],"confirmed":0,"discarded":0,"mode":"invalid"}');
   assert.equal(validate().status, 1);
 });

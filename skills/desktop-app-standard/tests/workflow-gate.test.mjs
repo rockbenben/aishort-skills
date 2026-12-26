@@ -44,6 +44,16 @@ for (const name of ['ci', 'release-electron', 'release-tauri']) {
       assert.match(check(source.replace("tags: ['v*']", "branches: [main]"), 1), /release triggers/);
       assert.match(check(source.replace('ref_type', 'event_name'), 1), /require a tag/);
       check(source.replace('  workflow_dispatch:', ''), 0);
+      for (const tags of ["['v1.*']","['v1.*','v2.*','!v2.*-beta']"])
+        check(source.replace("['v*']",tags),0);
+      const manual = source.replace(/  push:\s+tags: \['v\*'\]\s+workflow_dispatch:/,'  workflow_dispatch:');
+      assert.notEqual(manual,source);
+      check(manual,0);
+      check(manual.replace(/on:\s+workflow_dispatch:/,'on: workflow_dispatch'),0);
+      assert.match(check(manual.replace('ref_type','event_name'),1),/require a tag/);
+      for (const tags of ["['*']","['v*','other']","['!v1.*']","[]"])
+        assert.match(check(source.replace("['v*']",tags),1),/release triggers/);
+      assert.match(check(manual.replace('workflow_dispatch:','{}'),1),/release triggers/);
       assert.match(check(source.replace('workflow_dispatch:', 'release:'), 1), /release triggers/);
       assert.match(check(source.replace('npm test','echo skip'), 1), /project tests/);
       assert.match(check(source.replace('cancel-in-progress: false','cancel-in-progress: true'), 1), /cancellation/);

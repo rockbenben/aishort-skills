@@ -8,6 +8,7 @@ export function checkTool(tool, ...args) {
     {encoding: 'utf8', timeout: 15000});
   if (result.status !== 0)
     throw Error(result.error?.message || result.stderr?.trim() || tool + ' failed');
+  return result.stdout;
 }
 
 const require = createRequire(import.meta.url);

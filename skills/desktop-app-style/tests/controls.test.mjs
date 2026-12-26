@@ -136,6 +136,31 @@ test('recorded interaction examples pass and observable regressions fail by scen
   }
 });
 
+test('legacy observations retain original checks but cannot supply required evidence', t => {
+  const stale = {kind:'staleResult',id:'preview',before:{image:'new',error:null,busy:false},after:{image:'new',error:null,busy:false}};
+  const {markedStart,...hit} = observations.find(r=>r.kind==='highlight');
+  for (const row of [hit,stale]) {
+    assert.match(run(t,[row],0),/LEGACY/);
+    assert.match(run(t,[row],2,'--require',row.kind),/LEGACY/);
+  }
+  run(t,[{...stale,after:{image:'stale'}}],1);
+  run(t,[{...hit,insertedElements:1}],1);
+  run(t,[{...hit,markedStart:null}],2);
+  run(t,[{...hit,markedStart},hit],2,'--require','highlight');
+});
+
+test('literal highlights use the first exact UTF-16 match unless explicitly given a range', t => {
+  const row = {kind:'highlight',id:'hit',source:'abc abc',rendered:'abc abc',match:[4,7],
+    query:'abc',current:'abc',marked:'abc',markedStart:4,insertedElements:0};
+  run(t,[row],1,'--require','highlight');
+  run(t,[{...row,mode:'range'}],0,'--require','highlight');
+  run(t,[{...row,mode:'unknown'}],2);
+  run(t,[{...row,match:[0,3],markedStart:0}],0);
+  const accent = {...row,source:'é',rendered:'é',match:[0,1],marked:'é',markedStart:0,query:'e\u0301',current:'e\u0301'};
+  run(t,[accent],1);
+  run(t,[{...accent,query:'é',current:'é'}],0);
+});
+
 test('a partial stale snapshot or wrong highlighted word cannot establish a pass', t => {
   const row = {kind:'staleResult',id:'preview',before:{image:'new'},after:{image:'new'}};
   run(t,[row],2,'--require','staleResult');

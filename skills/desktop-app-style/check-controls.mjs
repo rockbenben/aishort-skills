@@ -208,7 +208,10 @@ const rules = new Map([
       const [start, end] = s.match;
       const boundaries = new Set([...new Intl.Segmenter().segment(s.source)].map(part => part.index));
       boundaries.add(s.source.length);
-      if (!key(s.query) || s.marked.normalize() !== s.query.normalize() || s.markedStart !== start ||
+      if (s.mode !== undefined && !['first','range'].includes(s.mode)) throw Error('unknown highlight mode');
+      const literal = s.markedStart !== undefined;
+      if ((literal && (!key(s.query) || s.marked !== s.query || s.markedStart !== start ||
+          (s.mode !== 'range' && s.source.indexOf(s.query) !== start))) ||
           start >= end || !boundaries.has(start) || !boundaries.has(end) || s.source.slice(start, end) !== s.marked) fail('highlight differs from original match');
       if (s.rendered !== s.source || s.insertedElements || s.query !== s.current) fail('unsafe rendering or changed query');
     },
@@ -345,11 +348,13 @@ if (process.argv.length === 3 && process.argv[2] === '--list-kinds') {
   console.log([...rules.keys()].sort().join(','));
 } else try {
   const [file, option, kinds] = process.argv.slice(2);
-  if (process.argv.length !== 3 && !(process.argv.length === 5 && option === '--require'))
-    throw Error('Usage: node check-controls.mjs <desktop-controls.json> [--require icon,command,...]');
+  const summary = process.argv.length === 4 && option === '--summary-json';
+  if (!summary && process.argv.length !== 3 && !(process.argv.length === 5 && option === '--require'))
+    throw Error('Usage: node check-controls.mjs <desktop-controls.json> [--require icon,command,... | --summary-json]');
   const required = new Set(kinds?.split(','));
   for (const kind of required) if (!rules.has(kind)) throw Error('unknown required kind ' + kind);
-  const requireStale = required.has('staleResult');
+  const strict = new Set(required);
+  const legacy = [];
   const seen = new Map();
   const samples = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
   if (!Array.isArray(samples) || !samples.length) throw Error('Expected a non-empty array of control observations');
@@ -358,10 +363,20 @@ if (process.argv.length === 3 && process.argv[2] === '--list-kinds') {
     if (!rule) throw Error(`[${index}] unknown kind, expected one of ${[...rules.keys()].join(', ')}`);
     if (!key(sample.id)) throw Error(`[${index}] needs a non-empty id`);
     const label = `[${index}] ${sample.id}`;
-    for (const [field, valid] of Object.entries(rule.fields)) {
+    let fields = rule.fields;
+    const legacyStale = sample.kind === 'staleResult' && !Object.hasOwn(sample,'outcome');
+    const legacyHit = sample.kind === 'highlight' && !Object.hasOwn(sample,'markedStart') && !Object.hasOwn(sample,'mode');
+    if (legacyStale || legacyHit) {
+      const hint = 'LEGACY ' + label + ': recollect ' + (legacyStale ? 'outcome and full snapshots' : 'markedStart');
+      if (strict.has(sample.kind)) throw Error(hint);
+      legacy.push(hint);
+      if (!summary) console.warn(hint);
+      fields = legacyStale ? {before:snapshot,after:snapshot} : {...fields,markedStart:v=>v===undefined};
+    }
+    for (const [field, valid] of Object.entries(fields)) {
       if (!valid(sample[field])) throw Error(`${label} missing or invalid ${field}`);
     }
-    if (requireStale && sample.kind === 'staleResult') {
+    if (strict.has('staleResult') && sample.kind === 'staleResult') {
       if (!seen.has(sample.id)) seen.set(sample.id,new Set());
       seen.get(sample.id).add(sample.outcome);
     }
@@ -375,7 +390,9 @@ if (process.argv.length === 3 && process.argv[2] === '--list-kinds') {
     for (const outcome of outcomes)
       if (!observed.has(outcome)) throw Error(id + ' missing staleResult outcome ' + outcome);
   if (required.size) throw Error('missing required observations: ' + [...required].join(', '));
-  if (!process.exitCode) console.log(`Checked ${samples.length} control observations`);
+  if (!process.exitCode) console.log(summary
+    ? JSON.stringify({current:samples.length-legacy.length,legacy})
+    : 'Checked ' + samples.length + ' control observations');
 } catch (error) {
   console.error(error.message);
   process.exitCode = 2;

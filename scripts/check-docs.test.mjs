@@ -55,6 +55,28 @@ test('commands resolve explicit skill scripts from the bundle root and ignore pr
   assert.deepEqual(checkLinks(root, [guide], bundle), []);
 });
 
+test('PowerShell paths respect quoting, comments and Windows separators', t => {
+  const root = fixture(t);
+  const file = 'guide.md';
+  fs.writeFileSync(path.join(root,file), [
+    '~~~powershell',
+    '$dir = "{SKILL_DIR}" # comment',
+    'pwsh "$dir/scripts/first.ps1" # "$dir/ignored.ps1"',
+    '& "$DIR\\scripts\\second.ps1"',
+    '# & "$dir/scripts/disabled.ps1"',
+    "& '$dir/literal.ps1'",
+    '$dir = "{SKILL_DIR}"',
+    '# node "$dir/disabled.mjs"',
+    'node "$dir\\scripts\\run.mjs"',
+    '$dir = "project"',
+    'node "$dir/local.mjs"',
+    '~~~',
+  ].join('\n'));
+  const expected = ['scripts/first.ps1','scripts/second.ps1','scripts/run.mjs'];
+  assert.deepEqual(checkLinks(root,[file],new Set()).map(s=>s.split(' ')[2]),expected);
+  assert.deepEqual(checkLinks(root,[file],new Set(expected)),[]);
+});
+
 test('PowerShell skill aliases are scoped to their command block', t => {
   const root = fixture(t);
   const file = 'guide.md';

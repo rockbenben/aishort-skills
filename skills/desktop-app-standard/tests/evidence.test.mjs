@@ -40,6 +40,16 @@ test('target observations check every documented scenario and reject drift', t =
   for (const patch of [{invalidAttempts:undefined},{invalidAttempts:0},{rejected:0},{invalidEffects:1},
     {validated:false},{origin:'app://other'},{command:'unknown'}])
     assert.match(run([{...ipc,...patch}],1,'--require','ipc'), /ipc/);
+  const legacy = {kind:'ipc',id:ipc.id,origin:ipc.origin,command:ipc.command,
+    allowedOrigins:[ipc.origin,'app://other'],allowedCommands:['read','save']};
+  for (const row of [legacy,{...ipc,binding:undefined}]) {
+    assert.match(run([row],0),/LEGACY.*binding/);
+    assert.match(run([ipc,row],1,'--require','ipc'),/binding/);
+  }
+  run([{...legacy,command:'bad'}],1);
+  run([{...legacy,invalidAttempts:1}],1);
+  for (const patch of [{origin:'app://other'},{command:'save'},{id:'other'}])
+    assert.match(run([{...ipc,...legacy,...patch}],1),/binding/);
   const delivery = sample('delivery');
   fs.linkSync(join(cwd,delivery.local),join(cwd,'alias.bin'));
   for (const download of [delivery.local, 'alias.bin'])

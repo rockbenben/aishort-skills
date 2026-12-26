@@ -144,12 +144,20 @@ const rules = {
     need(list(r.origins) && r.origins.every(o => https(o) && new URL(o).origin === o), 'trusted HTTPS origins');
     need(https(r.opened) && r.origins.includes(new URL(r.opened).origin), 'unexpected external URL');
   },
-  ipc(r) {
+  ipc(r, strict) {
     strings(r, 'origin command');
-    need(r.validated === true && count(r.invalidAttempts) && r.invalidAttempts > 0 &&
-      r.rejected === r.invalidAttempts && r.invalidEffects === 0, 'missing argument validation or invalid IPC had effects');
     need(list(r.allowedOrigins) && list(r.allowedCommands), 'missing IPC policy');
     need(r.allowedOrigins.includes(r.origin) && r.allowedCommands.includes(r.command), 'unauthorized IPC execution');
+    if (!Object.hasOwn(r,'binding')) {
+      const hint = 'recollect IPC with id, origin and command binding';
+      need(!strict,hint);
+      console.warn('LEGACY IPC',r.id,hint);
+      if (!['validated','invalidAttempts','rejected','invalidEffects'].some(key=>Object.hasOwn(r,key))) return;
+    } else {
+      need(object(r.binding) && ['id','origin','command'].every(k=>r.binding[k] === r[k]),'IPC binding mismatch');
+    }
+    need(r.validated === true && count(r.invalidAttempts) && r.invalidAttempts > 0 &&
+      r.rejected === r.invalidAttempts && r.invalidEffects === 0, 'missing argument validation or invalid IPC had effects');
   },
   tauri(r) {
     for (const key of ['newProject','offlineWindows'])
@@ -316,12 +324,13 @@ if (process.argv.length === 3 && process.argv[2] === '--list-kinds') {
   if (process.argv.length !== 3 && !(process.argv.length === 5 && option === '--require')) throw Error('usage');
   const required = new Set(requested?.split(','));
   for (const kind of required) need(Object.hasOwn(rules, kind), 'unknown kind');
+  const strictIpc = required.has('ipc');
   const data = JSON.parse(read(file));
   need(Array.isArray(data) && data.length, 'empty');
   for (const [i,r] of data.entries()) {
     if (!object(r) || !text(r.kind) || !text(r.id) || !Object.hasOwn(rules,r.kind)) throw Error('invalid row ' + i);
     required.delete(r.kind);
-    try { rules[r.kind](r); }
+    try { rules[r.kind](r,strictIpc); }
     catch (e) {
       console.error('[' + i + '] ' + r.kind + ' ' + JSON.stringify(r.id) + ': ' + (e instanceof Violation ? e.message : 'unreadable or invalid evidence'));
       process.exitCode = 1;

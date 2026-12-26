@@ -43,11 +43,17 @@ export async function observeWindow(win, files, response) {
     devToolsOpen:page.isDevToolsOpened(), ciTokens};
 }
 
-export function observeIpc(event, command, allowedOrigins, allowedCommands, evidence) {
+export function observeIpc(event, command, allowedOrigins, allowedCommands, evidence, id = 'ipc-'+event.sender.id) {
   const origin = event.senderFrame?.origin;
   if (!origin || origin === 'null') throw Error('Missing or opaque sender origin');
   const {validated,invalidAttempts,rejected,invalidEffects} = evidence ?? {};
-  return {kind:'ipc',id:'ipc-'+event.sender.id,origin,command,allowedOrigins,allowedCommands,
+  let binding;
+  if (evidence && ['id','origin','command'].some(key=>Object.hasOwn(evidence,key))) {
+    if (evidence.origin !== origin || evidence.command !== command || evidence.id !== id)
+      throw Error('IPC evidence binding mismatch');
+    binding = {id,origin,command};
+  }
+  return {kind:'ipc',id,origin,command,allowedOrigins,allowedCommands,binding,
     validated,invalidAttempts,rejected,invalidEffects};
 }
 

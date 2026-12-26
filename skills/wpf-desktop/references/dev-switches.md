@@ -23,4 +23,4 @@ MTP 按项目预期设置 --minimum-expected-tests。VSTest 每次使用新目�
 
 只终止本轮隔离 worker。分别在提交前、提交后未记账、记账后强制终止，重启后恢复两次，对照独立预期的内容、历史和未决项。支持撤销时另测撤销链。异常或取消无法代替强杀，强杀也不证明断电安全。
 
-用 `--require recovery` 按同一场景 id 核对三阶段记录，撤销用独立 id。保留终止方式及重启前后进程证据，另查原始日志。
+用 `--require recovery` 按同一场景 id 核对三阶段记录，撤销用独立 id。每次强杀独立生成 runId，workerInstance 和 restartedInstance 取进程启动时生成的唯一标识，允许 PID 复用。旧记录仅供回放，严格验收须重采并对照日志。

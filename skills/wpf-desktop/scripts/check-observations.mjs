@@ -140,11 +140,35 @@ rule('warning', {owner:id,editor:id,events:nonempty,errors:count,pending:count},
 rule('retrySave', {draft:snapshot,afterFailure:snapshot,reopened:snapshot},
   s => same(s.draft,s.afterFailure) && same(s.draft,s.reopened), 'save failure or retry lost the draft');
 const phases = ['beforeCommit','afterCommit','afterReceipt'];
-rule('recovery', {expected:snapshot,first:snapshot,second:snapshot,pending:count,
-  phase:id,termination:id,workerPid:count,restartedPid:count},
-  s => phases.includes(s.phase) && s.termination === 'kill' && s.workerPid > 0 && s.restartedPid > 0 &&
-    s.workerPid !== s.restartedPid && same(s.first,s.expected) && same(s.first,s.second) && !s.pending,
+const crashFields = {phase:id,termination:id,workerPid:count,restartedPid:count};
+const instanceFields = {runId:id,workerInstance:id,restartedInstance:id};
+rule('recovery', {expected:snapshot,first:snapshot,second:snapshot,pending:count},
+  s => same(s.first,s.expected) && same(s.first,s.second) && !s.pending &&
+    (!s.phase || (phases.includes(s.phase) && s.termination === 'kill' && s.workerPid > 0 && s.restartedPid > 0 &&
+      (s.runId ? s.workerInstance !== s.restartedInstance : s.workerPid !== s.restartedPid))),
   'expected a terminated worker, independent restart and idempotent recovery');
+
+function checkRecovery(s, label, strict, recovered) {
+  const has = fields => Object.keys(fields).some(k=>Object.hasOwn(s,k));
+  const current = has(instanceFields);
+  const fields = current ? {...crashFields,...instanceFields} : has(crashFields) ? crashFields : {};
+  for (const [key,valid] of Object.entries(fields))
+    if (!valid(s[key])) throw Error(label + ': invalid ' + key);
+  if (!current) {
+    const hint = 'LEGACY ' + label + ': recollect runId, workerInstance and restartedInstance for each kill';
+    if (strict) throw Error(hint);
+    console.warn(hint);
+    return;
+  }
+  if (!recovered.has(s.id)) recovered.set(s.id,{runs:new Set(),instances:new Set(),observed:new Set()});
+  const {runs,instances,observed} = recovered.get(s.id);
+  if (runs.has(s.runId) || instances.has(s.workerInstance) || instances.has(s.restartedInstance))
+    throw Error(label + ': reused recovery run or process instance');
+  runs.add(s.runId);
+  instances.add(s.workerInstance).add(s.restartedInstance);
+  observed.add(s.phase);
+}
+
 rule('shelf', {visible:flag,processes:count,rows:count},
   s => !s.visible && s.processes === 1 && !s.rows, 'empty shelf should hide without exit or retained rows');
 rule('drop', {expected:snapshot,actual:snapshot},
@@ -217,17 +241,14 @@ if (process.argv.length === 3 && process.argv[2] === '--list-kinds') {
     const label = `[${i}] ${s.kind} ${s.id}`;
     for (const [key,valid] of Object.entries(spec.fields))
       if (!valid(s[key])) throw Error(label + ': invalid ' + key);
+    if (s.kind === 'recovery') checkRecovery(s,label,requireRecovery,recovered);
     if (!spec.matches(s)) {
       console.error(label + ': ' + spec.message);
       process.exitCode = 1;
     }
-    if (requireRecovery && s.kind === 'recovery') {
-      if (!recovered.has(s.id)) recovered.set(s.id,new Set());
-      recovered.get(s.id).add(s.phase);
-    }
     missing.delete(s.kind);
   }
-  for (const [scenario,observed] of recovered)
+  if (requireRecovery) for (const [scenario,{observed}] of recovered)
     for (const phase of phases)
       if (!observed.has(phase)) throw Error(scenario + ' missing recovery phase ' + phase);
   if (missing.size) throw Error('missing observations: ' + [...missing].join(', '));

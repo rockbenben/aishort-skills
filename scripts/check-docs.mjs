@@ -19,6 +19,24 @@ function anchors(text) {
   return ids;
 }
 
+// Keep literal {SKILL_DIR} placeholders, but ignore non-interpolating PowerShell variables.
+function powerShellLine(line) {
+  let quote = '', code = '';
+  for (let i=0; i<line.length; i++) {
+    const c = line[i];
+    if (!quote && c === '#' && (!i || /[\s;]/.test(line[i-1]))) break;
+    if (c === '\x60' && quote !== "'") {
+      code += ' ';
+      i++;
+      continue;
+    }
+    if (c === quote) quote = '';
+    else if (!quote && (c === '"' || c === "'")) quote = c;
+    code += quote === "'" && c === '$' ? ' ' : c;
+  }
+  return code;
+}
+
 export function checkLinks(root, documents, bundle) {
   const issues = [];
   const read = file => fs.readFileSync(join(root, file), 'utf8');
@@ -27,16 +45,23 @@ export function checkLinks(root, documents, bundle) {
     const text = read(file);
     if (bundle) {
       const aliases = new Set();
-      for (const line of text.split(/\r?\n/)) {
-        if (/^ {0,3}(?:\x60{3,}|~{3,})/.test(line)) aliases.clear();
+      let powershell = false;
+      for (const raw of text.split(/\r?\n/)) {
+        const fence = raw.match(/^ {0,3}(?:\x60{3,}|~{3,})\s*(\w*)/);
+        if (fence) {
+          aliases.clear();
+          powershell = /^(powershell|pwsh|ps1)$/i.test(fence[1]);
+          continue;
+        }
+        const line = (powershell || aliases.size || /^\s*\$\w+\s*=/.test(raw) ? powerShellLine(raw) : raw).replaceAll('\\','/');
         const assignment = line.match(/^\s*\$(\w+)\s*=\s*(.*)$/);
         if (assignment) {
           const variable = assignment[1].toLowerCase();
-          if (/^(['"])\{SKILL_DIR\}\1\s*$/.test(assignment[2])) aliases.add(variable);
+          if (/^(['"])\{SKILL_DIR\}\1\s*;?\s*$/.test(assignment[2])) aliases.add(variable);
           else aliases.delete(variable);
         }
         for (const [, variable, script] of line.matchAll(/(?:\{SKILL_DIR\}|\$(\w+))\/([\w./-]+\.(?:m?js|ps1))\b/g)) {
-          if (variable && variable !== 'SKILL_DIR' && !aliases.has(variable.toLowerCase())) continue;
+          if (variable && variable.toUpperCase() !== 'SKILL_DIR' && !aliases.has(variable.toLowerCase())) continue;
           if (!bundle.has(script)) issues.push(file + ' → ' + script + ' outside the publish bundle');
         }
       }

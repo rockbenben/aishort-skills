@@ -28,7 +28,7 @@ test('observe release bytes and current renderer without exporting CSP or URL se
   const response={resourceType:'mainFrame',url:'https://app.test/',webContentsId:5,responseHeaders:{'Content-Security-Policy':["script-src 'nonce-private'"]}};
   const policy=['https://app.test'];
   const ipc=observeIpc({senderFrame:{origin:policy[0]},sender:{id:5}},'read',policy,['read'],
-    {validated:true,invalidAttempts:2,rejected:2,invalidEffects:0,args:'private'});
+    {id:'ipc-5',origin:policy[0],command:'read',validated:true,invalidAttempts:2,rejected:2,invalidEffects:0,args:'private'});
   const rows=[await observeWindow(win,[file],response),observeExternal('https://app.test/?token=private',policy),ipc];
   assert.ok(!JSON.stringify(rows).includes('private'));
   check(dir,rows);
@@ -38,6 +38,16 @@ test('observe release bytes and current renderer without exporting CSP or URL se
   const row=await observeWindow(win,[file],response);
   assert.equal(row.ciTokens,1);
   check(dir,[row],1);
+});
+test('IPC rejection counts belong to one handler, origin and scenario', t => {
+  const dir=workspace(t), origin='app://main';
+  const args=[{senderFrame:{origin},sender:{id:5}},'save',[origin,'app://other'],['read','save']];
+  const evidence={id:'ipc-5',command:'save',origin,validated:true,invalidAttempts:1,rejected:1,invalidEffects:0};
+  for (const patch of [{command:'read'},{origin:'app://other'},{id:'ipc-6'}])
+    assert.throws(()=>observeIpc(...args,{...evidence,...patch}),/binding/);
+  check(dir,[observeIpc(...args,evidence)]);
+  check(dir,[observeIpc(...args)]);
+  check(dir,[observeIpc(...args,{...evidence,id:'edit'},'edit')]);
 });
 test('sample updater events until UI readback, then unsubscribe',async t=>{
   const dir=workspace(t), bus=new EventEmitter();

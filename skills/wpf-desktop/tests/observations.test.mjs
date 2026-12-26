@@ -80,10 +80,24 @@ test('WPF checks target observations and reports each broken scenario', t => {
   for (const {id} of valid) assert.ok(errors.includes(' ' + id + ':'), id);
   const recovery = valid.find(r=>r.kind==='recovery');
   const legacy = {kind:'recovery',id:'in-process',expected:{x:2},first:{x:2},second:{x:2},pending:0};
+  assert.match(check([legacy],0),/LEGACY.*runId/);
+  check([{...legacy,pending:1}],1);
+  check([{...legacy,phase:'afterCommit'}],2);
   check([legacy],2,'--require','recovery');
-  for (const patch of [{termination:'exception'}, {restartedPid:recovery.workerPid}, {phase:'unknown'}, {pending:1}])
+  for (const patch of [{termination:'exception'}, {restartedInstance:recovery.workerInstance}, {phase:'unknown'}, {pending:1}])
     check([{...recovery,...patch}],1);
   const phases = valid.filter(r=>r.kind==='recovery');
+  const previous = phases.map(({runId,workerInstance,restartedInstance,...r})=>r);
+  assert.match(check(previous,0),/LEGACY/);
+  check(previous,2,'--require','recovery');
+  check([{...previous[0],termination:'exception'}],1);
+  check([...phases,legacy],2,'--require','recovery');
+  for (const field of ['runId','workerInstance','restartedInstance'])
+    assert.match(check(phases.map(r=>({...r,[field]:recovery[field]})),2,'--require','recovery'),/reused/);
+  check(phases.map(r=>({...recovery,phase:r.phase})),2,'--require','recovery');
+  check(phases.map(r=>({...r,workerPid:12,restartedPid:12})),0,'--require','recovery');
+  check([{...recovery,workerInstance:undefined}],2);
+  check([{...recovery,restartedPid:0}],1);
   for (const item of phases)
     check(phases.filter(r=>r!==item),2,'--require','recovery');
   check([{...recovery,id:'other'},...phases.slice(1)],2,'--require','recovery');

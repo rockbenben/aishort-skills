@@ -64,8 +64,9 @@ export async function checkDeliverables(root, changed) {
         record('contrast', [file], JSON.parse(read().replace(/^\uFEFF/, '')).length);
       } else if ((kind === 'controls' && file.endsWith('.json')) || (!reserved && /^desktop-controls\.json$/i.test(name))) {
         if (!stat.isFile()) throw Error('use a regular controls report');
-        checkTool('desktop-app-style/check-controls.mjs', path);
-        record('controls', [file]);
+        const summary = JSON.parse(checkTool('desktop-app-style/check-controls.mjs', path, '--summary-json'));
+        for (const hint of summary.legacy) notices.push(file + ' ' + hint);
+        if (summary.current) record('controls', [file]);
       } else if ((kind === 'ship-check' && file.endsWith('.json')) || (!reserved && report)) {
         const mode = reportMode(JSON.parse(read()), category ?? report?.[1]?.toLowerCase());
         checkTool('ship-check/check-report.mjs', mode, path);
