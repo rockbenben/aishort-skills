@@ -7,6 +7,47 @@ import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {chrome} from '../chromium.mjs';
 
+// Only read literal arguments from the guide. Never run its shell, URLs or paths.
+function domExamples(guide) {
+  const pending = new Map(), examples = [];
+  for (const line of guide.split(/\r?\n/)) {
+    if (!/^\s*node\s/.test(line)) continue;
+    const words = [...line.matchAll(/"([^"]*)"|'([^']*)'|([^\s'">]+|>)/g)]
+      .map(([,double,single,bare])=>double ?? single ?? bare);
+    const [,script,...args] = words;
+    if (script==='{SKILL_DIR}/collect-dom.mjs') {
+      const [,kinds,...options] = args;
+      const output = options.pop();
+      assert.equal(options.pop(),'>','missing collection output');
+      pending.set(output,{kinds,options});
+    } else if (script==='{SKILL_DIR}/check-controls.mjs' || script==='{SKILL_DIR}/contrast.mjs') {
+      const contrast = script==='{SKILL_DIR}/contrast.mjs';
+      const input = args[contrast ? 1 : 0];
+      const example = pending.get(input);
+      assert.ok(example,'no collection for '+input);
+      assert.equal(contrast,example.kinds==='contrast','wrong validator');
+      if (contrast) assert.deepEqual(args,['--file',input]);
+      else {
+        assert.ok(args.length===3 && args[1]==='--require','missing --require');
+        assert.deepEqual(new Set(args[2].split(',')),new Set(example.kinds.split(',')),'wrong required kinds');
+      }
+      examples.push(example);
+      pending.delete(input);
+    }
+  }
+  assert.equal(pending.size,0,'unvalidated collection');
+  return examples;
+}
+
+test('DOM examples match quoted arguments, validator inputs and required kinds', () => {
+  const example = "node '{SKILL_DIR}/collect-dom.mjs' 'my page.html' window,progress --width \"800\" > 'my file.json'\n"+
+    'node "{SKILL_DIR}/check-controls.mjs" "my file.json" --require progress,window';
+  assert.deepEqual(domExamples(example),[{kinds:'window,progress',options:['--width','800']}]);
+  assert.throws(()=>domExamples(example.replace('my file.json','wrong.json')),/no collection/);
+  assert.throws(()=>domExamples(example.replace('progress,window','bogus')),/wrong required kinds/);
+  assert.throws(()=>domExamples(example.split('\n')[0]),/unvalidated collection/);
+});
+
 test('measure a rendered project and reject source regressions',{skip:!chrome && !process.env.CI},t=>{
   const cwd = mkdtempSync(join(tmpdir(),'style project '));
   t.after(()=>rmSync(cwd,{recursive:true,force:true}));
@@ -28,10 +69,8 @@ test('measure a rendered project and reject source regressions',{skip:!chrome &&
   const changed=html.replace('50%','52%').replace('data-primary','data-primary style="margin-left:2000px"').replace('acme','evil').replace('transition:none','transition:color 1s');
   // Replay only the documented scenario and options against our own page, never the URL or shell.
   const guide = readFileSync(join(import.meta.dirname,'../references/dom.md'),'utf8');
-  const examples = [...guide.matchAll(/^node "\{SKILL_DIR\}\/collect-dom\.mjs" \S+ ([^>\r\n]+)/gm)];
   const covered = new Set();
-  for (const [,args] of examples) {
-    const [kinds,...options] = args.trim().split(/\s+/);
+  for (const {kinds,options} of domExamples(guide)) {
     verify(html,kinds,options);
     for (const kind of kinds.split(',')) covered.add(kind);
   }

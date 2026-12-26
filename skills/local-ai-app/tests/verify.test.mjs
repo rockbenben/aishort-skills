@@ -43,6 +43,23 @@ test('manifest binds names and bytes, rejects duplicates, missing and stale volu
   run(args, /Unlisted assets/);
 });
 
+test('the expected list cannot certify itself as a staged asset', t => {
+  const root = fixture(t);
+  const args = [script('verify_release'), root, 'SHA256SUMS'];
+  const list = join(root, 'expected.json');
+  const data = {'App.zip':'payload', 'expected.json':JSON.stringify(['App.zip','expected.json'])};
+  const lines = Object.entries(data).map(([name,bytes]) => {
+    writeFileSync(join(root,name), bytes);
+    return createHash('sha256').update(bytes).digest('hex')+'  '+name;
+  });
+  writeFileSync(join(root,'SHA256SUMS'),lines.join('\n'));
+  run(args);
+  const external = join(fixture(t),'expected.json');
+  writeFileSync(external,data['expected.json']);
+  run([...args,'--expected',external]);
+  run([...args,'--expected',list],/outside the staging directory/);
+});
+
 test('independent release list catches omissions shared by staging and checksums', t => {
   const root = fixture(t);
   const list = join(fixture(t), 'expected.json');

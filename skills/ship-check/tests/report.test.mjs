@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { linkSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { reportsFromMarkdown } from '../collect.mjs';
 const root = join(import.meta.dirname, '..');
 const read = file => readFileSync(join(root, file), 'utf8');
 function temporary(t) {
@@ -23,12 +24,29 @@ function check(script, args, status = 0, message) {
   return result.stdout;
 }
 
+function publishedExamples(guide) {
+  const examples = {};
+  for (const section of guide.split(/^##[ \t]+/m)) {
+    const mode = section.split(/\r?\n/,1)[0].trim();
+    if (!['code','product','ux'].includes(mode)) continue;
+    const report = reportsFromMarkdown(section).find(row=>row.mode===mode);
+    assert.ok(report,'missing '+mode+' example');
+    examples[mode] = report.data;
+  }
+  return examples;
+}
+
+test('report headings allow prose but still require the corresponding report', () => {
+  const guide = read('references/report.md');
+  const annotated = guide.replace('## product','## product\n\n以下为示例。');
+  assert.deepEqual(publishedExamples(annotated).product,publishedExamples(guide).product);
+  assert.throws(()=>publishedExamples(annotated.replace('## product','## ux')),/missing ux example/);
+});
+
 test('check-report.mjs verifies published examples, evidence and decision counts', t => {
   const write = temporary(t);
   const guide = read('references/report.md');
-  const {code,product,ux} = Object.fromEntries(
-    [...guide.matchAll(/^## (code|product|ux)\s+\x60{3}json\s+([^\x60]+)/gm)]
-      .map(([,mode,data])=>[mode,JSON.parse(data)]));
+  const {code,product,ux} = publishedExamples(guide);
   function run(mode, value, reason) {
     check('check-report.mjs', [mode, write('report.json', JSON.stringify(value))], reason ? 1 : 0, reason);
   }
@@ -98,6 +116,9 @@ test('audit source positions, actual Git state, test output and saved files',t =
   const empty = '本轮新确认 0、证伪丢弃 0、累计 1';
   const rounds = ['--complete','--root',cwd,put('audit.md',[first,empty,empty].join('\n'))];
   assert.equal(JSON.parse(check('collect.mjs',rounds)).rounds.at(-1).clean,2);
+  put('audit.md',empty+'\n'+empty);
+  check('collect.mjs',rounds,1,/cumulative/);
+  check('collect.mjs',rounds.slice(1));
   put('audit.md',first+'\n'+empty);
   check('collect.mjs',rounds,1,/two consecutive/);
   put('audit.md',first.replace(':2',':3'));

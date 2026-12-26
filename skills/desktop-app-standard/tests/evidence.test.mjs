@@ -18,19 +18,31 @@ function evidenceProject(t) {
   return {cwd,write,run};
 }
 
+function busyRows(sample) {
+  const [major,minor] = sample.before.version.split('.');
+  const target = major+'.'+(Number(minor)+1)+'.0';
+  const upgrade = {...sample,action:'upgrade',target,running:target,expectedPayload:'c'.repeat(64),
+    final:{...sample.before,version:target,payload:'c'.repeat(64)}};
+  return [sample,upgrade].flatMap(row=>['locked','running'].map(condition=>({
+    ...row,id:condition+'-'+row.action,condition,stillRunning:condition==='running'
+  })));
+}
+
 test('busy matrix requires four distinct combinations without changing single-case checks', t => {
   const {run} = evidenceProject(t);
   const sample = JSON.parse(fs.readFileSync(join(import.meta.dirname,'../templates/evidence.example.json'),'utf8'))
-    .find(r=>r.kind==='busy');
-  const upgrade = {...sample,action:'upgrade',target:'0.4.0',running:'0.4.0',expectedPayload:'c'.repeat(64),
-    final:{...sample.before,version:'0.4.0',payload:'c'.repeat(64)}};
-  const rows = [sample,upgrade].flatMap(row=>['locked','running'].map(condition=>({
-    ...row,id:condition+'-'+row.action,condition,stillRunning:condition==='running'
-  })));
+    .find(r=>r.kind==='busy' && r.action==='uninstall' && r.blocked);
+  const rows = busyRows(sample);
   const strict = '--busy-matrix';
   run([sample],0,'--require','busy');
   assert.match(run([sample],1,strict),/running\/upgrade/);
   run(rows,0,strict);
+  const before = {...sample.before,version:'1.0.0'};
+  const newer = busyRows({...sample,before,first:{...before}});
+  run(newer,0,strict);
+  const downgrade = newer.map(r=>r.action==='upgrade' ? {...r,target:'0.4.0',running:'0.4.0',
+    final:{...r.final,version:'0.4.0'}} : r);
+  assert.match(run(downgrade,1,strict),/incomplete upgrade/);
   run([...rows,{...sample,id:'repeat'}],0,'--require','busy',strict);
   assert.match(run([...rows.slice(1),{...rows[1],id:'repeat'}],1,strict),/locked\/uninstall/);
   assert.match(run([...rows.slice(1),{...rows[0],id:rows[1].id}],1,strict),/duplicate/i);

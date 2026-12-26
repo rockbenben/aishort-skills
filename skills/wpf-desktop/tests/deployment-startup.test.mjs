@@ -3,7 +3,23 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import fs from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join,win32} from 'node:path';
+
+function startupExample(example,exe) {
+  assert.equal(example.Mode,'plain');
+  const path = example.Executable;
+  assert.ok(win32.isAbsolute(path) && win32.parse(path).root.length > 1,'expected full executable path');
+  assert.equal(win32.basename(path).toLowerCase(),example.Options.ExecutableName.toLowerCase(),'executable name mismatch');
+  return {...example,Executable:exe,Run:example.Run.replace(path,()=>exe)};
+}
+
+test('validate the original Windows executable before substituting the fixture', () => {
+  const plain = path => ({Mode:'plain',Executable:path,Options:{ExecutableName:'App.exe'},Run:'"'+path+'" --tray'});
+  const exe = 'D:\\fixture\\App.exe';
+  assert.equal(startupExample(plain('C:\\Program Files\\APP.exe'),exe).Run,'"'+exe+'" --tray');
+  assert.throws(()=>startupExample(plain('App.exe'),exe),/full executable path/);
+  assert.throws(()=>startupExample(plain('C:\\test\\Other.exe'),exe),/name mismatch/);
+});
 
 test('startup checks exported state without registering or launching anything', {skip: process.platform !== 'win32'}, t => {
   const cwd = fs.realpathSync.native(fs.mkdtempSync(join(tmpdir(), 'startup test ')));
@@ -25,10 +41,7 @@ test('startup checks exported state without registering or launching anything', 
     '<Actions Context="User"><Exec><Command>'+exe+'</Command><Arguments>--tray</Arguments><WorkingDirectory>'+cwd+'</WorkingDirectory></Exec></Actions></Task>'};
   const guide = fs.readFileSync(join(import.meta.dirname,'../references/deployment-checks.md'),'utf8');
   const [example] = JSON.parse(guide.match(/\x60{3}json\s+([\s\S]*?)\x60{3}/)[1]);
-  // Only substitute the path to the temporary executable. Validate the documented command as written.
-  assert.equal(example.Mode,'plain');
-  assert.equal(example.Options.ExecutableName,'App.exe');
-  const plain = {...example,Executable:exe,Run:example.Run.replace(example.Executable,()=>exe)};
+  const plain = startupExample(example,exe);
   const run = (rows, expected) => {
     fs.writeFileSync(join(cwd,'report.json'),JSON.stringify(rows));
     const r = spawnSync('pwsh',['-NoProfile','-File',join(import.meta.dirname,'../scripts/check-startup.ps1'),'-Report','report.json'],{cwd,encoding:'utf8',timeout:90000,env:{...process.env,TEMP:cwd,TMP:cwd}});
