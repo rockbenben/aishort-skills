@@ -29,6 +29,10 @@ async function icoFrames(buffer, sharp, exactSizes) {
       const meta = await image.metadata();
       if (meta.format !== "png" || meta.width !== width || meta.height !== height)
         throw new Error("ICO PNG dimensions disagree with the directory");
+      // This exact mismatch is known to make the Windows WPF decoder reject
+      // the entire ICO, even when the standalone PNG itself decodes correctly.
+      if (buffer.readUInt16LE(entry + 6) === 32 && frame[24] === 8 && frame[25] === 2)
+        throw new Error("32bpp ICO directory contains an 8-bit RGB PNG; encode the frame as RGBA");
       await image.stats();
     } else {
       const header = frame.readUInt32LE(0);

@@ -440,7 +440,21 @@ async function main() {
     return readFileSync(outPath);
   }
 
-  function packIco(entries) {
+  async function packIco(entries) {
+    // The directory advertises 32 bpp. Windows WPF's native ICO decoder
+    // rejects the whole icon if a PNG frame actually contains 24-bit RGB.
+    // Preserve already-correct RGBA payloads and add opaque alpha only when
+    // needed; do not resize or quantize independently rendered frames.
+    const rgbaPng = (buf) => buf.length >= 33 && buf.readUInt32BE(0) === 0x89504e47 &&
+      buf.toString("ascii", 12, 16) === "IHDR" && buf[24] === 8 && buf[25] === 6;
+    for (const entry of entries) {
+      if (!rgbaPng(entry.buf)) {
+        entry.buf = await sharp(entry.buf).toColourspace("srgb").ensureAlpha()
+          .png({ compressionLevel: 9, palette: false }).toBuffer();
+      }
+      if (!rgbaPng(entry.buf) || entry.buf.readUInt32BE(16) !== entry.size || entry.buf.readUInt32BE(20) !== entry.size)
+        fail(`the ${entry.size}px ICO frame is not exact-size 8-bit RGBA PNG`);
+    }
     const header = Buffer.alloc(6);
     header.writeUInt16LE(0, 0); // reserved
     header.writeUInt16LE(1, 2); // type: icon
@@ -573,7 +587,7 @@ async function main() {
             fail(`--ico-frame ${size} did not render an exact ${size}×${size} PNG`);
           entries.push({ size, buf });
         }
-        ico = packIco(entries);
+        ico = await packIco(entries);
         how = `exact frames: ${entries.map(({ size }) => size).join(", ")}px`;
         if (preset.kind === "app")
           warn("--ico-frame packs PNG entries; test embedded icons on target Windows versions (the default BMP path is more reliable before Windows 10)");
@@ -588,7 +602,7 @@ async function main() {
           { size: 128, buf: await png(masterBuf, 128) },
           { size: 256, buf: await png(masterBuf, 256) },
         ];
-        ico = packIco(entries);
+        ico = await packIco(entries);
         how = `16/32 from ${basename(opts.small)}, 48+ from the main mark`;
         if (preset.kind === "app")
           warn(

@@ -95,6 +95,57 @@ test("inspect custom ICO sizes exactly, without weakening standard icon validati
   assert.equal(run(inspect, "--icon", "--ico-sizes", "20,40", "mark.png").status, 1);
 });
 
+// Windows WPF rejects an 8-bit RGB (PNG color type 2) payload when the
+// ICO directory advertises 32 bpp. Verify both PNG-producing ICO paths.
+for (const mode of ["explicit", "small"]) {
+  test(`PNG ICO ${mode} frames declare and contain matching RGBA pixels`, async t => {
+    const { file, run } = project(t);
+    await png(256, 1).removeAlpha().toFile(file("opaque.png"));
+    await png(256, 0.4).toFile(file("transparent.png"));
+    const sources = mode === "explicit"
+      ? [[16, "opaque.png"], [32, "transparent.png"], [256, "opaque.png"]]
+      : [16, 32, 48, 64, 128, 256].map(size => [size, "opaque.png"]);
+    const args = mode === "explicit"
+      ? sources.flatMap(([size, src]) => ["--ico-frame", `${size}=${src}`])
+      : ["--small", "opaque.png"];
+    const result = run(icons, "opaque.png", ".", "--preset", "electron", "--only", "ico", ...args);
+    assert.equal(result.status, 0, result.stderr);
+    const ico = readFileSync(file("icon.ico"));
+    assert.equal(ico.readUInt16LE(4), sources.length);
+    for (const [i, [size, src]] of sources.entries()) {
+      const p = 6 + i * 16;
+      assert.equal(ico[p] || 256, size);
+      assert.equal(ico[p + 1] || 256, size);
+      assert.equal(ico.readUInt16LE(p + 6), 32);
+      const start = ico.readUInt32LE(p + 12);
+      const frame = ico.subarray(start, start + ico.readUInt32LE(p + 8));
+      assert.equal(frame.toString("ascii", 12, 16), "IHDR");
+      assert.deepEqual([frame[24], frame[25]], [8, 6]);
+      const meta = await sharp(frame).metadata();
+      assert.deepEqual([meta.width, meta.height, meta.channels, meta.hasAlpha], [size, size, 4, true]);
+      const actual = await sharp(frame).raw().toBuffer();
+      const expected = await sharp(file(src)).resize(size, size).toColourspace("srgb").ensureAlpha().raw().toBuffer();
+      assert.deepEqual(actual, expected);
+    }
+    assert.equal(run(inspect, "--icon", "icon.ico").status, 0);
+  });
+}
+
+test("inspect rejects a 32bpp ICO directory with an 8-bit RGB PNG payload", async t => {
+  const { file, run } = project(t);
+  const rgb = await png(16, 1).removeAlpha().toBuffer();
+  assert.deepEqual([rgb[24], rgb[25]], [8, 2]);
+  const dir = Buffer.alloc(22);
+  dir.writeUInt16LE(1, 2); dir.writeUInt16LE(1, 4);
+  dir[6] = dir[7] = 16;
+  dir.writeUInt16LE(1, 10); dir.writeUInt16LE(32, 12);
+  dir.writeUInt32LE(rgb.length, 14); dir.writeUInt32LE(dir.length, 18);
+  writeFileSync(file("bad.ico"), Buffer.concat([dir, rgb]));
+  const result = run(inspect, "--icon", "--ico-sizes", "16", "bad.ico");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /32bpp ICO.*RGB PNG/);
+});
+
 // Decode the actual legacy ICNS RGB planes independently of the writer. A valid
 // channel must terminate at exactly size * size pixels, without crossing into
 // the next channel, and all bytes must be consumed.

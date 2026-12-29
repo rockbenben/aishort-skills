@@ -9,7 +9,7 @@ permissions:
   - env
 
 metadata:
-  version: "1.4.2"
+  version: "1.4.3"
   openclaw:
     homepage: https://github.com/rockbenben/aishort-skills/tree/main/skills/html-shot
     emoji: "📸"
