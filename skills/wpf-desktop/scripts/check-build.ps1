@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory, Position=0)][string]$Project,
     [switch]$Profiles,
+    [switch]$ReleaseTemplate,
     [string]$Plan,
     [switch]$Template,
     [switch]$Mtp,
@@ -58,12 +59,19 @@ if ($Template) {
     if ($LASTEXITCODE) { throw 'Manifest check failed' }
 }
 Write-Output "SDK $sdk, WPF $($base.TargetFramework)"
-if ($Profiles -or $Plan) {
+if ($Profiles -or $Plan -or $ReleaseTemplate) {
+    if ($Plan -and $ReleaseTemplate) { throw 'Choose the release template or a custom plan' }
     $folder = Join-Path $file.DirectoryName 'Properties/PublishProfiles'
     $sources = @(Get-ChildItem -LiteralPath $folder -File -Filter '*.pubxml')
     if (!$sources.Count) { throw "No publish profiles in $folder" }
     $destinations = @{}
     $expected = @{}
+    if ($ReleaseTemplate) {
+        foreach ($arch in 'x64','arm64') {
+            $expected["win-$arch"] = @{ arch=$arch; selfContained=$true; directory="publish-$arch" }
+            $expected["win-$arch-needs-dotnet$Channel"] = @{ arch=$arch; selfContained=$false; directory="publish-$arch-needs-dotnet$Channel" }
+        }
+    }
     if ($Plan) {
         $spec = Get-Content -LiteralPath $Plan -Raw | ConvertFrom-Json
         foreach ($package in $spec.packages) {
@@ -88,6 +96,9 @@ if ($Profiles -or $Plan) {
             if ($null -ne $package.selfContained -and ($package.selfContained -isnot [bool] -or
                 $props.SelfContained -ne $package.selfContained.ToString())) {
                 throw "$profile requires SelfContained=$($package.selfContained)"
+            }
+            if ($ReleaseTemplate -and [IO.Path]::GetFileName([IO.Path]::TrimEndingDirectorySeparator($props.PublishDir)) -ne $package.directory) {
+                throw "$profile requires output directory $($package.directory)"
             }
             $expected.Remove($profile)
         }

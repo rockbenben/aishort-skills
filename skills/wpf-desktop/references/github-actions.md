@@ -1,8 +1,21 @@
 # WPF 持续集成与发布
 
-[CI 模板](../templates/ci.yml)只构建和测试。将 SOLUTION 换成实际解决方案路径，沿用项目的 global.json 或在 setup-dotnet 中指定 SDK。示例用 VSTest，采用 MTP 时替换测试命令。仅构建的项目可删除测试步骤。需要测试时核对[实际执行数量和结果](dev-switches.md)。
+按交付范围选一份工作流复制到 .github/workflows/ci.yml。两份都限制令牌权限、禁用 checkout 凭据持久化，分支新提交可取消旧任务。
+
+[基础 CI](../templates/ci.yml)只构建和测试。将 SOLUTION 换成实际解决方案路径，沿用项目的 global.json 或在 setup-dotnet 中指定 SDK。示例用 VSTest，采用 MTP 时替换测试命令。每轮使用独立的 TRX 目录，缺报告、零执行或失败时停止。仅构建的项目可删除测试步骤。需要测试时核对[实际执行数量和结果](dev-switches.md)。
 
 [工作流检查](deployment-checks.md)识别直接构建、隐式构建的 dotnet test 和常见 GitHub Release 步骤。识别到发布时检查构建与测试是否在前面或上游任务中。它不执行脚本，也不展开矩阵、条件表达式、包装脚本或复用工作流。独立的发布工作流需另核来源提交、构件和上游运行结果。
+
+## 完整发布预设
+
+[发布 CI](../templates/ci-release.yml)适合提供安装器和多架构便携版的项目。**采用此模板后，推送符合 vX.Y.Z 的标签会自动公开正式版并更新 Latest。** 需要人工批准的项目应先给发布任务配置审批环境。未启用发布时使用基础 CI。
+
+1. 将 Xxx、项目路径、安装脚本和设置文件位置改成项目实际值。使用 .NET 10、MTP 测试项目，并在 global.json 顶层加入 `"test": { "runner": "Microsoft.Testing.Platform" }`。保留至少一项实际测试和应用启动烟测。用 [部署检查](deployment-checks.md)核对配置。
+2. 准备 win-x64、win-arm64 及两份带 -needs-dotnet10 后缀的 pubxml。分别输出到 bin/Release 下的 publish-x64、publish-arm64 及相应后缀目录。自包含和框架依赖的 RID、运行时模式和版本在打包前核对。将清单读取、打包、发布、烟测和安装验证五个脚本放到 tools，去掉 .txt 后缀。应用接入 [--smoke](dev-switches.md)，在临时目录写入与烟测脚本约定的成功标记。
+3. 安装器示例使用 Inno Setup 6、x64、按用户安装和 AppVersion 宏。安装测试会在一次性 Windows 跑机创建临时普通账户并在结束后删除。配置 Azure 签名时先签应用、构建并签安装器，再核对签名和计算摘要。未配置时在发布说明中标明签名情况。
+4. ARM64 任务复用同一提交和构件 ID，在原生跑机核对两份 ZIP 的摘要后执行烟测。发布任务串行执行，先检查标签提交、版本次序和文件，再创建禁止覆盖的草稿。核对草稿 ID 和附件摘要后公开，最后回读 Latest 和下载文件。
+
+保留 WPF_RELEASE_TEMPLATE 标识会自动启用配套严格检查。改用自有流程时可移除标识并使用通用检查，按实际包型保留等效验证。
 
 ## 可选发布工具
 
@@ -36,7 +49,7 @@ GitHub 脚本使用 gh 和 GITHUB_REPOSITORY。默认 Guard 只读核对本地�
 
 发布前确认测试与打包使用同一提交，跨任务传递本轮上传的构件 ID。签名应先于最终摘要计算。上传缺件时停止，草稿核验失败保留草稿。并发发布时按发布渠道串行处理，防止交错更新。检查脚本能跟踪直接的 needs 与步骤输出引用，仍需从实际运行记录核对提交和文件摘要。
 
-默认不设为 Latest。需要提升正式版时显式加 -MakeLatest，已有正式版时用 -ExpectedLatestTag 核对当前 Latest。发布次序由项目确定，脚本不按标签猜版本大小。签名及写权限仅给可信任务。
+独立脚本默认不设为 Latest。需要提升正式版时显式加 -MakeLatest，已有正式版时用 -ExpectedLatestTag 核对当前 Latest。完整模板使用 -StableChannel，要求 vX.Y.Z 匹配产品版本，拒绝回退到已公开稳定版之前，提升前复核当前 Latest。其他标签策略由项目决定。签名及写权限仅给可信任务。
 
 ## 升级与卸载
 

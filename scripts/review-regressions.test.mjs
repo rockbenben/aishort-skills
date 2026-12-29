@@ -20,8 +20,10 @@ const root = path.resolve(import.meta.dirname, '..');
 
 test('the WPF workflow passes the desktop standard CI audit', async () => {
   const {runTraps, defaultContext} = await import('../skills/desktop-app-standard/scripts/ci-traps.mjs');
-  const text = fs.readFileSync(path.join(root, 'skills/wpf-desktop/templates/ci.yml'), 'utf8');
-  assert.deepEqual(runTraps([{file: '.github/workflows/ci.yml', text}], defaultContext()), []);
+  for (const name of ['ci.yml', 'ci-release.yml']) {
+    const text = fs.readFileSync(path.join(root, 'skills/wpf-desktop/templates', name), 'utf8');
+    assert.deepEqual(runTraps([{file: '.github/workflows/ci.yml', text}], defaultContext()), [], name);
+  }
 });
 
 test('CI selects changed Skills independently of publishing and shared tool changes', () => {

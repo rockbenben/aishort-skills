@@ -11,6 +11,7 @@ param(
     [Parameter(Mandatory)][ValidatePattern('\A[0-9a-f]{40}\z')][string]$Commit,
     [Parameter(Mandatory)][string]$AssetDirectory,
     [switch]$Prerelease,
+    [switch]$StableChannel,
     [switch]$MakeLatest,
     [string]$ExpectedLatestTag,
     [ValidatePattern('^[1-9]\d*$')][string]$ReleaseId
@@ -22,6 +23,10 @@ foreach ($key in 'Plan','AppName','ZipTargets','PortableOnly','ExpectedProductVe
 }
 $spec = & "$PSScriptRoot/read-release-plan.ps1" @naming
 if ($MakeLatest -and $Prerelease) { throw 'Cannot promote a prerelease' }
+$stableTag = '\Av(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}\z'
+if ($StableChannel -and ($Prerelease -or $Tag -cnotmatch $stableTag -or $spec.version -cne $Tag.Substring(1))) {
+    throw 'Stable channel requires matching vX.Y.Z tag and product version'
+}
 $repo = $env:GITHUB_REPOSITORY
 if ($repo -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { throw 'Expected GITHUB_REPOSITORY' }
 $endpoint = "repos/$repo/releases"
@@ -71,19 +76,25 @@ function Assert-ReleaseInventory([string]$Directory) {
 Assert-ReleaseInventory $local
 Assert-TagCommit
 
-$pages = Read-GitHubJson "${endpoint}?per_page=100" --paginate --slurp
-$hasStable = $false
-foreach ($page in $pages) {
-    foreach ($release in $page) {
-        if ($release.draft) { continue }
-        if ($release.tag_name -ceq $Tag) { throw "$Tag is already public" }
-        if (!$release.prerelease) { $hasStable = $true }
-    }
-}
 function Assert-Promotion {
-    if (!$MakeLatest) { return }
-    if (!$hasStable -and !$ExpectedLatestTag) { return }
+    $pages = Read-GitHubJson "${endpoint}?per_page=100" --paginate --slurp
+    $hasStable = $false
+    foreach ($page in $pages) {
+        foreach ($release in $page) {
+            if ($release.draft) { continue }
+            if ($release.tag_name -ceq $Tag) { throw "$Tag is already public" }
+            if ($release.prerelease) { continue }
+            $hasStable = $true
+            if ($StableChannel -and $release.tag_name -cmatch $stableTag -and
+                [version]$release.tag_name.Substring(1) -gt [version]$Tag.Substring(1)) {
+                throw "A newer stable version is already public: $($release.tag_name)"
+            }
+        }
+    }
+    if (!$MakeLatest -or (!$hasStable -and !$ExpectedLatestTag)) { return }
     $current = Read-GitHubJson "$endpoint/latest"
+    if ($StableChannel -and !$ExpectedLatestTag -and $current.tag_name -cmatch $stableTag -and
+        [version]$current.tag_name.Substring(1) -lt [version]$Tag.Substring(1)) { return }
     if (!$ExpectedLatestTag -or $current.tag_name -cne $ExpectedLatestTag) {
         throw 'Latest changed or missing -ExpectedLatestTag'
     }

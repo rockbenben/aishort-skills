@@ -9,7 +9,9 @@ import {createHash} from 'node:crypto';
 import {stripVTControlCharacters} from 'node:util';
 import {sourcePath} from './source.mjs';
 
+import {load} from '../scripts/vendor/js-yaml.mjs';
 const skill = path.resolve(import.meta.dirname, '..');
+const workflow = load(fs.readFileSync(path.join(skill,'templates/ci-release.yml'),'utf8'));
 const normalizePwshOutput = (text) => stripVTControlCharacters(text).replace(/[ \t]*\r?\n[ \t]*\|[ \t]+/g, ' ');
 
 test('installed smoke accepts custom paths without overwriting settings', {skip: process.platform !== 'win32'}, t => {
@@ -121,13 +123,15 @@ function gh {
             switch ($env:CASE) {
                 'api' { $global:LASTEXITCODE = 1 }
                 'published' { '[[{"id":42,"tag_name":"v1.2.3","draft":false,"prerelease":false}]]' }
+                'stable-ok' { '[[{"id":43,"tag_name":"v1.2.2","draft":false,"prerelease":false}]]' }
+                'stable-older' { '[[{"id":43,"tag_name":"v2.0.0","draft":false,"prerelease":false}]]' }
                 'older' { '[[],[{"id":43,"tag_name":"v2.0.0","draft":false,"prerelease":false}]]' }
                 default { '[[],[{"id":42,"tag_name":"v1.2.3","draft":true,"prerelease":false}]]' }
             }
         }
         'repos/demo/Wpf/releases/42' {
             if ($args -contains 'PATCH') {
-                $latest = if ($env:CASE -in 'wrong-latest','promote') { 'true' } else { 'false' }
+                $latest = if ($env:CASE -in 'wrong-latest','promote','stable-ok') { 'true' } else { 'false' }
                 if ($args -notcontains 'draft=false' -or $args -notcontains "make_latest=$latest") { throw 'Incorrect publish request' }
                 New-Item -ItemType File -Path "$PSScriptRoot/published.txt" -Force | Out-Null
                 $draft.draft = $false
@@ -145,7 +149,7 @@ function gh {
             '[[' + (($assets | ForEach-Object { ConvertTo-Json -InputObject $_ -Compress }) -join ',') + ']]'
         }
         'repos/demo/Wpf/releases/latest' {
-            if ($env:CASE -eq 'wrong-latest') { '{"id":40,"tag_name":"v1.2.2"}' }
+            if ($env:CASE -eq 'wrong-latest' -or ($env:CASE -eq 'stable-ok' -and !(Test-Path "$PSScriptRoot/published.txt"))) { '{"id":40,"tag_name":"v1.2.2"}' }
             else { '{"id":42,"tag_name":"v1.2.3"}' }
         }
         'download' {
@@ -173,6 +177,7 @@ if ($env:CASE -eq 'preview') {
 }
 if ($Phase -ne 'Guard') { $options.ReleaseId = '42' }
 if ($env:CASE -in 'wrong-latest','older','promote') { $options.MakeLatest = $true }
+if ($env:CASE -like 'stable-*') { $options.StableChannel = $true; $options.MakeLatest = $true }
 if ($env:CASE -eq 'portable') { $options.Plan = 'single.json' }
 if ($env:CASE -eq 'conventional') {
     $options.Remove('Plan')
@@ -196,6 +201,8 @@ if ($env:CASE -eq 'conventional') {
     run('Guard', 'api', /GitHub API failed/);
     run('Guard', 'published', /already public/);
     run('Guard', 'older', /Latest changed/);
+    run('Publish', 'stable-older', /newer stable version/);
+    run('Publish', 'stable-ok', null, true);
     fs.writeFileSync(manifest, sums.replaceAll('\n', '\r\n'));
     run('Guard', 'valid', /LF line endings/);
     fs.writeFileSync(manifest, sums);
@@ -228,6 +235,10 @@ if ($env:CASE -eq 'conventional') {
 
 test('WPF build checker evaluates project profiles and rejects inconsistent labels and outputs', {skip: process.platform !== 'win32'}, () => {
   const root = dotnetProject('wpf-profile-');
+  const run = (script, overrides = {}) => spawnSync('pwsh', ['-NoProfile', '-File', path.join(root, script)], {
+    cwd: root, encoding: 'utf8', timeout: 30000, env: {...process.env, TAG: 'v1.2.3', ...overrides},
+  });
+
   assert.match(JSON.parse(fs.readFileSync(path.join(root, 'global.json'), 'utf8')).sdk.version, /^10\./);
   try {
     const app = path.join(root, 'src/Xxx.App');
@@ -246,29 +257,58 @@ test('WPF build checker evaluates project profiles and rejects inconsistent labe
       ...(fs.existsSync(path.join(root,'plan.json')) ? ['-Plan','plan.json'] : [])],
       {cwd: root, encoding: 'utf8', timeout: 30000});
     const standalone = check();
+    const strict = () => spawnSync('pwsh',['-NoProfile','-File',path.join(skill,'scripts/check-build.ps1'),project,'-ReleaseTemplate'],
+      {cwd:root,encoding:'utf8',timeout:30000});
+    assert.notEqual(strict().status,0);
     assert.equal(standalone.status, 0, standalone.stderr);
     assert.match(standalone.stdout, /Office build -> .*out[\\/]Office build/);
     fs.unlinkSync(path.join(profiles, single + '.pubxml'));
     for (const rid of ['win-x64', 'win-arm64']) {
-      writeProfile(rid, rid, true);
-      writeProfile(`${rid}-needs-dotnet10`, rid, false);
+      writeProfile(rid, rid, true, rid.replace('win-', 'publish-'));
+      writeProfile(`${rid}-needs-dotnet10`, rid, false, rid.replace('win-', 'publish-') + '-needs-dotnet10');
     }
+    const full = strict();
+    assert.equal(full.status,0,full.stderr);
     fs.writeFileSync(path.join(root,'plan.json'), JSON.stringify({packages:[
       {profile:'win-x64-needs-dotnet10',arch:'x64',selfContained:false},
       {profile:'win-arm64',arch:'arm64',selfContained:true}
     ]}));
     const valid = check();
     assert.equal(valid.status, 0, valid.error?.message || valid.stderr);
-    writeProfile('win-x64-needs-dotnet10', 'win-x64', false, '../out/win-x64');
+    writeProfile('win-x64-needs-dotnet10', 'win-x64', false, '../out/publish-x64');
     assert.match(normalizePwshOutput(check().stderr), /share PublishDir/);
+    writeProfile('win-x64-needs-dotnet10', 'win-x64', false);
+    for (const job of ['test', 'build-release']) {
+      const sdkCheck = workflow.jobs[job].steps.find(step => step.name?.startsWith('Verify the .NET 10 build SDK'));
+      fs.writeFileSync(path.join(root, 'sdk.ps1'), `function Get-TestSdk { $global:LASTEXITCODE = 0; $env:TEST_SDK }\n${sdkCheck.run.replace('dotnet --version', 'Get-TestSdk')}`);
+      for (const version of ['10.0.402', '10.0.400-preview.1', '11.0.100']) {
+        const result = run('sdk.ps1', {TEST_SDK: version});
+        assert.equal(result.status === 0, version === '10.0.402', result.stdout + result.stderr);
+      }
+    }
+    const publish = workflow.jobs['build-release'].steps.find(step => step.name?.startsWith('Publish (x64'));
+    fs.writeFileSync(path.join(root, 'profiles.ps1'), publish.run.replace(/dotnet publish [^\n]+/, "'publish accepted'"));
+    const good = run('profiles.ps1');
+    assert.equal(good.status, 0, good.stdout + good.stderr);
+    assert.equal(good.stdout.match(/publish accepted/g)?.length, 4);
     writeProfile('win-x64-needs-dotnet10', 'win-x64', true);
     assert.match(normalizePwshOutput(check().stderr), /SelfContained=False/);
+    const mislabeled = run('profiles.ps1');
+    assert.notEqual(mislabeled.status, 0);
+    assert.match(normalizePwshOutput(mislabeled.stderr), /must target .NET 10 Windows with RID win-x64 and SelfContained=false/);
     writeProfile('win-x64-needs-dotnet10', 'win-x64', false);
     writeProfile('win-arm64', 'win-x64', true);
     assert.match(normalizePwshOutput(check().stderr), /RuntimeIdentifier=win-arm64/);
+    const wrongArchitecture = run('profiles.ps1');
+    assert.notEqual(wrongArchitecture.status, 0);
+    assert.match(normalizePwshOutput(wrongArchitecture.stderr), /RID win-arm64/);
     writeProfile('win-arm64', 'win-arm64', true);
     writeProject('net11.0-windows');
     assert.match(normalizePwshOutput(check().stderr), /net11\.0-windows/);
+    const wrongFramework = run('profiles.ps1');
+    assert.notEqual(wrongFramework.status, 0);
+    assert.doesNotMatch(wrongFramework.stdout, /publish accepted/);
+    assert.match(normalizePwshOutput(wrongFramework.stderr), /net11\.0-windows/);
   } finally { fs.rmSync(root, {recursive: true, force: true}); }
 });
 
@@ -362,8 +402,19 @@ test('WPF package step checks the EXE version, preserves resources and runs the 
         assert.doesNotMatch(listing.stdout, /\.pdb$/im);
       }
     }
+    const installerStep = workflow.jobs['build-release'].steps.find(step => step.id === 'installer');
+    fs.writeFileSync(path.join(root, 'installer.ps1'), '$ErrorActionPreference = "Stop"\n' + installerStep.run);
+    const installer = run('pwsh', ['-NoProfile', '-File', 'installer.ps1'], env);
+    assert.notEqual(installer.status, 0);
+    assert.match(normalizePwshOutput(installer.stdout + installer.stderr), /Expected installer script/);
+
     const standard = ['-NoProfile','-File','tools/package-release.ps1','-AppName','Xxx','-Tag','v1.2.3',
       '-PublishRoot','src/Xxx.App/bin/Release','-OutputDirectory','standard','-PortableOnly'];
+    const fullPackage = workflow.jobs['build-release'].steps.find(step => step.id === 'package');
+    fs.writeFileSync(path.join(root,'complete.ps1'), fullPackage.run.replace('-Smoke ', "-Smoke -SmokeMarker '" + markerName + "' "));
+    const complete = run('pwsh',['-NoProfile','-File','complete.ps1'],env);
+    assert.equal(complete.status,0,complete.stdout + complete.stderr);
+    assert.equal(fs.readFileSync(path.join(root,'SHA256SUMS.txt'),'utf8').trim().split('\n').length,5);
     const standardRun = run('pwsh',[...standard,'-SmokeMarker',markerName],env);
     assert.equal(standardRun.status,0,standardRun.stdout + standardRun.stderr);
     assert.deepEqual(fs.readdirSync(path.join(root,'standard')).sort(),['SHA256SUMS.txt','Xxx-v1.2.3-win-x64.zip']);

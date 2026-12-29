@@ -1,5 +1,6 @@
 import {readFileSync, statSync} from 'node:fs';
 import {join} from 'node:path';
+import {checkReleaseTemplate} from './check-release-template.mjs';
 import {load} from './vendor/js-yaml.mjs';
 
 // Inspect direct commands only. A YAML file cannot prove which tests ran or what was shipped.
@@ -111,15 +112,19 @@ function checkWorkflow(workflow, requireTests) {
 
 const args = process.argv.slice(2);
 const requireTests = args.includes('--require-tests');
-const paths = args.filter(arg => arg !== '--require-tests');
+const strict = args.includes('--release-template');
+const paths = args.filter(arg => !['--require-tests','--release-template'].includes(arg));
 let file = paths[0];
 if (paths.length !== 1 || file.startsWith('--')) {
-  console.error('Usage: node check-project.mjs [--require-tests] <project-root | workflow.yml>');
+  console.error('Usage: node check-project.mjs [--require-tests] [--release-template] <project-root | workflow.yml>');
   process.exitCode = file === '--help' ? 0 : 2;
 } else {
   try {
     if (statSync(file).isDirectory()) file = join(file, '.github', 'workflows', 'ci.yml');
-    const issues = checkWorkflow(load(readFileSync(file, 'utf8')), requireTests);
+    const workflow = load(readFileSync(file, 'utf8'));
+    const issues = checkWorkflow(workflow, requireTests);
+    if (strict || String(workflow?.env?.WPF_RELEASE_TEMPLATE) === 'true')
+      issues.push(...checkReleaseTemplate(workflow));
     for (const issue of issues) console.error(file + ': ' + issue);
     if (issues.length) process.exitCode = 1;
     else console.log(file + ': static .NET workflow checks passed');

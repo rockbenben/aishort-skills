@@ -4,9 +4,36 @@ import {spawnSync} from 'node:child_process';
 import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {load} from '../scripts/vendor/js-yaml.mjs';
 
 const tool = join(import.meta.dirname, '../scripts/check-project.mjs');
 const template = readFileSync(join(import.meta.dirname, '../templates/ci.yml'), 'utf8');
+
+test('basic CI requires TRX results from this run with passing tests', {skip:process.platform !== 'win32'}, t => {
+  const root = mkdtempSync(join(tmpdir(), 'CI reports '));
+  t.after(() => rmSync(root, {recursive:true,force:true}));
+  const step = load(template).jobs.build.steps.find(s => s.name === 'Test');
+  const script = join(root,'test.ps1');
+  writeFileSync(script, `
+    $ErrorActionPreference = 'Stop'
+    function Invoke-FixtureTest {
+      $global:LASTEXITCODE = 0
+      $null = [IO.Directory]::CreateDirectory($results)
+      if ($env:CASE -eq 'missing') { return }
+      $count = if ($env:CASE -eq 'empty') { 0 } else { 1 }
+      $passed = if ($env:CASE -eq 'failed') { 0 } else { $count }
+      '<TestRun><ResultSummary outcome="Completed"><Counters executed="{0}" passed="{1}"/></ResultSummary></TestRun>' -f $count,$passed |
+        Set-Content -LiteralPath (Join-Path $results 'sample.trx')
+    }
+    ${step.run.replace('dotnet test', 'Invoke-FixtureTest')}
+  `);
+  for (const mode of ['valid','empty','missing','failed']) {
+    const r = spawnSync('pwsh',['-NoProfile','-File',script],{cwd:root,encoding:'utf8',
+      env:{...process.env,RUNNER_TEMP:root,CASE:mode}});
+    assert.equal(r.status,mode === 'valid' ? 0 : 1,r.stdout + r.stderr);
+    if (mode !== 'valid') assert.match(r.stderr,/No TRX reports|No passing test run/);
+  }
+});
 
 test('WPF checks the supplied workflow and the default project path outside the installation', t => {
   const cwd = mkdtempSync(join(tmpdir(), 'WPF project '));

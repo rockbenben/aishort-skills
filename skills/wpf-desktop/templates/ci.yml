@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
 jobs:
   build:
     runs-on: windows-latest
@@ -25,4 +29,16 @@ jobs:
         run: dotnet build "$env:SOLUTION" --configuration Release
       # VSTest example. Adapt to the project's runner or omit for build-only CI.
       - name: Test
-        run: dotnet test "$env:SOLUTION" --configuration Release --no-build --logger trx
+        shell: pwsh
+        run: |
+          $results = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
+          dotnet test "$env:SOLUTION" --configuration Release --no-build --logger trx --results-directory "$results"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $reports = @(Get-ChildItem -LiteralPath $results -Filter *.trx -Recurse -File)
+          if (!$reports.Count) { throw 'No TRX reports' }
+          foreach ($report in $reports) {
+            $summary = ([xml](Get-Content -Raw -LiteralPath $report.FullName)).TestRun.ResultSummary
+            $counts = $summary.Counters
+            if ($summary.outcome -notin 'Completed','Passed' -or [int]$counts.executed -lt 1 -or
+                [int]$counts.passed -ne [int]$counts.executed) { throw "No passing test run in $report" }
+          }
