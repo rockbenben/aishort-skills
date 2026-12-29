@@ -8,6 +8,10 @@
 ./tools/package-release.ps1 -AppName Xxx -Tag v1.2.3 -PublishRoot src/Xxx.App/bin/Release -Installer artifacts/Xxx-v1.2.3-setup.exe -OutputDirectory artifacts/release -NativeLibraries e_sqlite3.dll
 ```
 
+仅发布 x64 便携版时，打包和发布脚本的 Guard、Publish 阶段都传入 `-ZipTargets x64 -PortableOnly`，打包时省略 -Installer。多个目标可传 PowerShell 数组，例如 `-ZipTargets x64,arm64`。各目标从 publish-目标名 读取。随附 CI 和 check-project 校验完整示例，精简时需同步调整签名和验证任务。
+
+安装测试在全新普通账户中传入 -ExecutableName 和 -SettingsRelativePath，后者相对 ApplicationData，使用本地目录时加 `-SettingsRoot LocalApplicationData`。测试文件已存在时停止。
+
 按实际项目声明外置库、资源、产品版本与烟测标记。模板的解包烟测只覆盖 x64。若发布 ARM64 包，在原生 runner 上验证对应产物及原生依赖。仅在托盘注册受限、另有交互测试并支持开关时用 WPF_SMOKE_NO_TRAY=1，披露缺口。
 
 可信发布 job 才用签名和写权限。核对本轮 tag、SHA、构件 ID 和摘要，失败留草稿，已公开版本发新版修复。按架构、包型和运行时写下载说明，未签名明确告知。公开后回读附件，winget 另核静默安装和旧版升级。

@@ -28,6 +28,7 @@ test('WPF checks the supplied workflow and the default project path outside the 
     ['global-json-file: global.json', 'dotnet-version: 11.x', /global.json/],
     ['$v = $env:TAG.Substring(1)', '$v = "old"', /publish: inject/],
     ['/DAppVersion=$appVersion', '/DAppVersion=1.0.0', /installer: inject/],
+    ['-SettingsRelativePath', '-WrongPath', /settings location/],
     ['if ($test.ExitCode)', 'if ($false)', /propagate failure/],
     ['$checksums -cnotcontains', '$checksums -contains', /hash both/],
     ['--minimum-expected-tests 1', '--minimum-expected-tests 0', /minimum-expected-tests/],

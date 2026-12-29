@@ -14,6 +14,30 @@ const skill = path.resolve(import.meta.dirname, '..');
 const workflow = yaml.load(fs.readFileSync(path.join(skill, 'templates/ci.yml'), 'utf8'));
 const normalizePwshOutput = (text) => stripVTControlCharacters(text).replace(/[ \t]*\r?\n[ \t]*\|[ \t]+/g, ' ');
 
+test('installed smoke accepts custom paths without overwriting settings', {skip: process.platform !== 'win32'}, t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf settings '));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const template = fs.readFileSync(path.join(skill, 'templates/test-installed-release.ps1.txt'), 'utf8');
+  const setup = template.slice(template.indexOf('$base ='), template.indexOf('$flags ='));
+  assert.match(setup, /CreateNew/);
+  const run = relative => spawnSync('pwsh', ['-NoProfile', '-Command', [
+    "$ErrorActionPreference = 'Stop'",
+    "[void][scriptblock]::Create((Get-Content -Raw -LiteralPath $env:SOURCE))",
+    '$SettingsRelativePath = $env:RELATIVE',
+    setup.replace('[Environment]::GetFolderPath($SettingsRoot)', '$env:FIXTURE'),
+  ].join('\n')], {encoding:'utf8', env:{...process.env, FIXTURE:root, RELATIVE:relative,
+    SOURCE:path.join(skill,'templates/test-installed-release.ps1.txt')}});
+  const name = 'Example App/preferences.cfg';
+  const result = run(name);
+  assert.equal(result.status, 0, result.stderr);
+  const file = path.join(root,name);
+  assert.equal(fs.readFileSync(file,'utf8'), '{}');
+  fs.writeFileSync(file, 'existing');
+  assert.notEqual(run(name).status, 0);
+  assert.equal(fs.readFileSync(file,'utf8'), 'existing');
+  assert.match(run('../' + path.basename(root) + '-outside/preferences.cfg').stderr, /Expected a settings file/);
+});
+
 test('normalizePwshOutput unwraps 80-column ConciseView errors with ANSI escapes', () => {
   const wrapped =
     '\x1B[31;1mException: \x1B[0m/tmp/wpf-publish-S48piJ/publish-release.ps1:55\x1B[0m\n' +
@@ -145,6 +169,7 @@ function gh {
 }
 $options = @{ Phase = $Phase; AppName = 'Xxx'; Tag = 'v1.2.3'; Commit = $fixture.sha; AssetDirectory = "$PSScriptRoot/assets" }
 if ($Phase -eq 'Publish') { $options.ReleaseId = '42' }
+if ($env:CASE -eq 'portable') { $options.PortableOnly = $true; $options.ZipTargets = @('x64') }
 & "$PSScriptRoot/publish-release.ps1" @options
 `);
     const run = (phase, mode, expected, published = false) => {
@@ -177,6 +202,10 @@ if ($Phase -eq 'Publish') { $options.ReleaseId = '42' }
     run('Publish', 'wrong-download', /manifest does not describe/, true);
     run('Publish', 'changed-download-with-manifest', /Published asset differs from the verified draft/, true);
     run('Publish', 'valid', null, true);
+    run('Guard', 'portable', /asset inventory/);
+    for (const file of files.filter(file => file !== files[1])) fs.unlinkSync(path.join(directory, file));
+    fs.writeFileSync(manifest, sums.split('\n')[1] + '\n');
+    run('Guard', 'portable');
   } finally {
     fs.rmSync(root, {recursive: true, force: true});
   }
@@ -198,12 +227,19 @@ test('WPF CI accepts only stable .NET 10 SDK and matching publish profiles', {sk
     writeProject('net10.0-windows');
     const writeProfile = (name, rid, selfContained, output = name) => fs.writeFileSync(path.join(profiles, `${name}.pubxml`),
       `<Project><PropertyGroup><RuntimeIdentifier>${rid}</RuntimeIdentifier><SelfContained>${selfContained}</SelfContained><PublishDir>out/${output}/</PublishDir></PropertyGroup></Project>`);
+    const single = 'Office build';
+    writeProfile(single, 'win-x64', false);
+    writeProfile('win-x64', 'win-x64', false);
+    const check = () => spawnSync('pwsh', ['-NoProfile', '-File', path.join(skill, 'scripts/check-build.ps1'), project, '-Profiles'],
+      {cwd: root, encoding: 'utf8', timeout: 30000});
+    const standalone = check();
+    assert.equal(standalone.status, 0, standalone.stderr);
+    assert.match(standalone.stdout, /Office build -> .*out[\\/]Office build/);
+    fs.unlinkSync(path.join(profiles, single + '.pubxml'));
     for (const rid of ['win-x64', 'win-arm64']) {
       writeProfile(rid, rid, true);
       writeProfile(`${rid}-needs-dotnet10`, rid, false);
     }
-    const check = () => spawnSync('pwsh', ['-NoProfile', '-File', path.join(skill, 'scripts/check-build.ps1'), project, '-Profiles'],
-      {cwd: root, encoding: 'utf8', timeout: 30000});
     const valid = check();
     assert.equal(valid.status, 0, valid.error?.message || valid.stderr);
     writeProfile('win-x64-needs-dotnet10', 'win-x64', false, '../out/win-x64');
@@ -325,6 +361,11 @@ test('WPF package step checks the EXE version, preserves resources and runs the 
         assert.doesNotMatch(listing.stdout, /\.pdb$/im);
       }
     }
+    const portable = run('pwsh', ['-NoProfile', '-File', 'tools/package-release.ps1', '-AppName', 'Xxx',
+      '-Tag', 'v1.2.3', '-PublishRoot', 'src/Xxx.App/bin/Release', '-OutputDirectory', 'portable',
+      '-ZipTargets', 'x64', '-PortableOnly', '-SmokeMarker', markerName], env);
+    assert.equal(portable.status, 0, portable.stdout + portable.stderr);
+    assert.deepEqual(fs.readdirSync(path.join(root, 'portable')).sort(), ['SHA256SUMS.txt', 'Xxx-v1.2.3-win-x64.zip']);
     const stale = run('pwsh', ['-NoProfile', '-File', 'package.ps1'], {...env, TAG: 'v1.2.4'});
     assert.notEqual(stale.status, 0, 'An older EXE was packaged under a newer tag');
     assert.match(normalizePwshOutput(stale.stdout + stale.stderr), /Expected product version 1\.2\.4[\s\S]*1\.2\.3\+fixture/);

@@ -107,7 +107,7 @@ internal static class HotkeyCapture
         Key.Next => "PageDown", Key.Prior => "PageUp", _ => key.ToString()
     };
 
-    public static bool CanHold(Key key) => key is Key.CapsLock or >= Key.F1 and <= Key.F24;
+    internal static bool CanHold(Key key) => IsMain(key) && key is not (Key.Tab or Key.Escape);
 
     private static bool IsMain(Key key) =>
         Enum.IsDefined(key) && key is not (Key.None or Key.System or Key.ImeProcessed or Key.DeadCharProcessed
@@ -122,11 +122,11 @@ internal static class HotkeyCapture
             .Select(KeyInterop.KeyFromVirtualKey).Distinct().Where(IsMain).Where(supported);
 
     // Apply to the assembled picker value and imported bindings too. Prefix requires a separate backend.
-    public static bool ValidGlobal(HotkeyBinding b, bool allowBare = false, bool allowPrefix = false)
+    public static bool ValidGlobal(HotkeyBinding b, bool allowBare = false, Key[]? prefixKeys = null)
     {
         if (!IsMain(b.Main) || !Enum.IsDefined(b.Prefix) || (uint)b.Mods > 15) return false;
         if (Groups.Any(g => (b.Side & (g.L | g.R)) != 0 && !b.Mods.HasFlag(g.Mod))) return false;
-        if (b.Prefix != Key.None && (!allowPrefix || !CanHold(b.Prefix) || b.Main == b.Prefix)) return false;
+        if (b.Prefix != Key.None && (prefixKeys?.Contains(b.Prefix) != true || !CanHold(b.Prefix) || b.Main == b.Prefix)) return false;
         if (b.Prefix == Key.None && b.Mods == ModifierKeys.None && !allowBare) return false;
         return (b.Mods, b.Main) switch
         {
@@ -160,7 +160,8 @@ internal static class HotkeyCapture
 internal sealed class HotkeySession : IDisposable
 {
     private readonly HashSet<Key> held, swallowed = [];
-    private readonly bool full, prefixes, sides, bare;
+    private readonly bool full, sides, bare;
+    private readonly Key[] prefixes;
     private IDisposable? pause;
     private bool disposed, finishing;
     private volatile bool detached;
@@ -172,12 +173,12 @@ internal sealed class HotkeySession : IDisposable
     internal bool Rejected { get; private set; }
     internal bool Finished => finishing && swallowed.Count == 0 && !disposed;
 
-    internal HotkeySession(IEnumerable<Key> initial, bool full, bool prefixes, bool sides, bool bare,
+    internal HotkeySession(IEnumerable<Key> initial, bool full, Key[] prefixes, bool sides, bool bare,
         Func<IDisposable>? suspend)
     {
         held = new(initial);
         this.full = full;
-        this.prefixes = prefixes;
+        this.prefixes = prefixes.ToArray();
         this.sides = sides;
         this.bare = bare;
         pause = suspend?.Invoke();
@@ -219,7 +220,7 @@ internal sealed class HotkeySession : IDisposable
         }
         swallowed.Add(key);
         if (key == Key.Escape) finishing = true;
-        else if (full && prefixes && Prefix == Key.None && mods == 0 && HotkeyCapture.CanHold(key))
+        else if (full && Prefix == Key.None && mods == 0 && prefixes.Contains(key) && HotkeyCapture.CanHold(key))
             Prefix = key;
         else if (HotkeyCapture.Decide(key, mods, CaptureMode.MainKey, out var main) == Decision.Select
                  || key == Key.Tab && full)

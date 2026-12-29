@@ -5,7 +5,10 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9._-]+$')][string]$AppName,
     [Parameter(Mandatory)][ValidatePattern('\Av(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}\z', Options='None')][string]$Tag,
     [Parameter(Mandatory)][string]$PublishRoot,
-    [Parameter(Mandatory)][string]$Installer,
+    [ValidateNotNullOrEmpty()][ValidatePattern('\A(?:x64|arm64)(?:-needs-dotnet[1-9][0-9]*)?\z', Options='None')]
+    [string[]]$ZipTargets = @('x64','x64-needs-dotnet10','arm64','arm64-needs-dotnet10'),
+    [switch]$PortableOnly,
+    [string]$Installer,
     [string]$OutputDirectory = '.',
     [string[]]$RequiredFiles = @(), # e.g. resources/defaults.json
     [hashtable]$SmokeEnvironment = @{}, # app-specific data / shell-integration overrides
@@ -15,6 +18,8 @@ param(
     [ValidateNotNullOrEmpty()][string]$ExpectedProductVersion = $Tag.Substring(1)
 )
 $ErrorActionPreference = 'Stop'
+if (@($ZipTargets | Sort-Object -Unique).Count -ne $ZipTargets.Count) { throw 'Duplicate ZIP target' }
+if ($PortableOnly -eq [bool]$Installer) { throw 'Supply either -Installer or -PortableOnly' }
 $smokeScript = (Resolve-Path -LiteralPath "$PSScriptRoot/test-release-smoke.ps1").ProviderPath
 $smokeOptions = @{ SmokeEnvironment = $SmokeEnvironment }
 if ($PSBoundParameters.ContainsKey('SmokeMarker')) { $smokeOptions.SmokeMarker = $SmokeMarker }
@@ -46,55 +51,54 @@ function Test-PackageFiles([string]$Directory, [string]$Arch) {
 }
 
 $PublishRoot = (Resolve-Path -LiteralPath $PublishRoot).Path
-$Installer = (Resolve-Path -LiteralPath $Installer).Path
+if (!$PortableOnly) { $Installer = (Resolve-Path -LiteralPath $Installer).Path }
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $outputRoot = (Resolve-Path -LiteralPath $OutputDirectory).Path
 $installerAsset = Join-Path $outputRoot "$AppName-$Tag-setup.exe"
-$assets = @($installerAsset)
-$executables = @($installerAsset)
-$forms = '', '-needs-dotnet10'
-foreach ($arch in 'x64', 'arm64') {
-    foreach ($form in $forms) {
-        $directory = Join-Path $PublishRoot "publish-$arch$form"
-        Test-PackageFiles $directory $arch
-        $executables += Join-Path $directory "$AppName.exe"
-    }
+$assets = @()
+$executables = @()
+foreach ($target in $ZipTargets) {
+    $directory = Join-Path $PublishRoot "publish-$target"
+    Test-PackageFiles $directory ($target.Split('-')[0])
+    $executables += Join-Path $directory "$AppName.exe"
 }
-$sameBytes = (Test-Path -LiteralPath $installerAsset -PathType Leaf) -and ((Get-FileHash -LiteralPath $Installer).Hash -eq (Get-FileHash -LiteralPath $installerAsset).Hash)
-if (-not $sameBytes) { Copy-Item -LiteralPath $Installer -Destination $installerAsset -Force }
-# Check the exact four applications and staged installer before packing or hashing.
+if (!$PortableOnly) {
+    $sameBytes = (Test-Path -LiteralPath $installerAsset -PathType Leaf) -and ((Get-FileHash -LiteralPath $Installer).Hash -eq (Get-FileHash -LiteralPath $installerAsset).Hash)
+    if (!$sameBytes) { Copy-Item -LiteralPath $Installer -Destination $installerAsset -Force }
+    $assets += $installerAsset
+    $executables += $installerAsset
+}
 $signatures = @($executables | Get-AuthenticodeSignature)
 $signedCount = @($signatures | Where-Object Status -eq Valid).Count
 if ($RequireSigning -and $signedCount -ne $executables.Count) { throw 'Configured signing did not produce valid signatures for every executable' }
 
-foreach ($arch in 'x64', 'arm64') {
-    foreach ($form in $forms) {
-        $directory = Join-Path $PublishRoot "publish-$arch$form"
-        $zip = Join-Path $outputRoot "$AppName-$Tag-win-$arch$form.zip"
-        $sandbox = Join-Path ([IO.Path]::GetTempPath()) ("wpf-package-$([guid]::NewGuid())")
-        $stage = Join-Path $sandbox 'stage'
-        New-Item -ItemType Directory -Path $stage -Force | Out-Null
-        try {
-            Get-ChildItem -LiteralPath $directory -Force |
-                Copy-Item -Destination $stage -Recurse -Force -Exclude '*.pdb'
-            tar -a -c -f $zip -C $stage .
-            if ($LASTEXITCODE) { throw "Archive failed: $zip" }
-            $unpacked = Join-Path $sandbox "verify-$arch$form"
-            New-Item -ItemType Directory -Path $unpacked -Force | Out-Null
-            tar -x -f $zip -C $unpacked
-            if ($LASTEXITCODE) { throw "Unpack failed: $zip" }
-            Test-PackageFiles $unpacked $arch
-            if ($arch -eq 'x64') {
-                try {
-                    & $smokeScript -Executable (Join-Path $unpacked "$AppName.exe") @smokeOptions
-                } catch { throw "Packaged smoke failed: $zip. $_" }
-            }
-            $assets += $zip
-        } finally {
-            $resolved = [IO.Path]::GetFullPath($sandbox)
-            if ([IO.Path]::GetDirectoryName($resolved) -ne [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')) { throw 'Unexpected package cleanup directory' }
-            Remove-Item -LiteralPath $resolved -Recurse -Force
+foreach ($target in $ZipTargets) {
+    $arch = $target.Split('-')[0]
+    $directory = Join-Path $PublishRoot "publish-$target"
+    $zip = Join-Path $outputRoot "$AppName-$Tag-win-$target.zip"
+    $sandbox = Join-Path ([IO.Path]::GetTempPath()) ("wpf-package-$([guid]::NewGuid())")
+    $stage = Join-Path $sandbox 'stage'
+    New-Item -ItemType Directory -Path $stage -Force | Out-Null
+    try {
+        Get-ChildItem -LiteralPath $directory -Force |
+            Copy-Item -Destination $stage -Recurse -Force -Exclude '*.pdb'
+        tar -a -c -f $zip -C $stage .
+        if ($LASTEXITCODE) { throw "Archive failed: $zip" }
+        $unpacked = Join-Path $sandbox "verify-$target"
+        New-Item -ItemType Directory -Path $unpacked -Force | Out-Null
+        tar -x -f $zip -C $unpacked
+        if ($LASTEXITCODE) { throw "Unpack failed: $zip" }
+        Test-PackageFiles $unpacked $arch
+        if ($arch -eq 'x64') {
+            try {
+                & $smokeScript -Executable (Join-Path $unpacked "$AppName.exe") @smokeOptions
+            } catch { throw "Packaged smoke failed: $zip. $_" }
         }
+        $assets += $zip
+    } finally {
+        $resolved = [IO.Path]::GetFullPath($sandbox)
+        if ([IO.Path]::GetDirectoryName($resolved) -ne [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')) { throw 'Unexpected package cleanup directory' }
+        Remove-Item -LiteralPath $resolved -Recurse -Force
     }
 }
 $checksums = Join-Path $outputRoot 'SHA256SUMS.txt'

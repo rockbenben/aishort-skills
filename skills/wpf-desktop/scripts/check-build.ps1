@@ -58,24 +58,28 @@ if ($Template) {
 }
 Write-Output "SDK $sdk, WPF $($base.TargetFramework)"
 if ($Profiles) {
+    $folder = Join-Path $file.DirectoryName 'Properties/PublishProfiles'
+    $sources = @(Get-ChildItem -LiteralPath $folder -File -Filter '*.pubxml')
+    if (!$sources.Count) { throw "No publish profiles in $folder" }
     $destinations = @{}
-    foreach ($rid in 'win-x64', 'win-arm64') {
-        foreach ($suffix in '', "-needs-dotnet$Channel") {
-            $profile = $rid + $suffix
-            $source = Join-Path $file.DirectoryName "Properties/PublishProfiles/$profile.pubxml"
-            if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "Missing $source" }
-            $props = Read-BuildProperties $profile
-            if ($props.TargetFramework -ne $base.TargetFramework) { throw "$profile changed target framework" }
-            if ($Template -and $props.PublishSingleFile -ne 'true') { throw "$profile must publish a single file" }
-            $selfContained = ($suffix -eq '').ToString()
-            if ($props.RuntimeIdentifier -ne $rid -or $props.SelfContained -ne $selfContained) {
-                throw "$profile requires RuntimeIdentifier=$rid and SelfContained=$selfContained"
-            }
-            if (-not $props.PublishDir) { throw "Missing PublishDir for $profile" }
-            $directory = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($props.PublishDir, $file.DirectoryName))
-            if ($destinations.ContainsKey($directory)) { throw "$profile and $($destinations[$directory]) share PublishDir $directory" }
-            $destinations[$directory] = $profile
-            Write-Output "$profile -> $directory"
+    foreach ($source in $sources) {
+        $profile = $source.BaseName
+        if ($profile -notmatch '^[\w .-]+$') { throw "Unsupported profile name: $profile" }
+        $props = Read-BuildProperties $profile
+        if ($props.TargetFramework -ne $base.TargetFramework) { throw "$profile changed target framework" }
+        if ($Template -and $props.PublishSingleFile -ne 'true') { throw "$profile must publish a single file" }
+        # Check explicit RID and runtime labels without prescribing a release matrix.
+        if ($profile -match '^win-(x64|arm64|x86)(-needs-dotnet([0-9]+))?$') {
+            $rid = "win-$($Matches[1])"
+            $frameworkDependent = [bool]$Matches[2]
+            if ($Matches[3] -and $Matches[3] -ne $Channel) { throw "$profile requires .NET $Channel" }
+            if ($props.RuntimeIdentifier -ne $rid) { throw "$profile requires RuntimeIdentifier=$rid" }
+            if ($frameworkDependent -and $props.SelfContained -ne 'false') { throw "$profile requires SelfContained=False" }
         }
+        if (-not $props.PublishDir) { throw "Missing PublishDir for $profile" }
+        $directory = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($props.PublishDir, $file.DirectoryName))
+        if ($destinations.ContainsKey($directory)) { throw "$profile and $($destinations[$directory]) share PublishDir $directory" }
+        $destinations[$directory] = $profile
+        Write-Output "$profile -> $directory"
     }
 }

@@ -177,7 +177,7 @@ jobs:
             if ($LASTEXITCODE) { throw 'Could not grant the test account read access' }
             $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $password)
             $log = Join-Path $env:RUNNER_TEMP 'installer-smoke'
-            $arguments = '-NoProfile -NonInteractive -File "./test-installed-release.ps1" -Installer "./setup.exe" -ExpectedHash ' + $expected
+            $arguments = '-NoProfile -NonInteractive -File "./test-installed-release.ps1" -Installer "./setup.exe" -ExecutableName "Xxx.exe" -SettingsRelativePath "Xxx/settings.json" -ExpectedHash ' + $expected
             $test = Start-Process (Get-Command pwsh).Source -Credential $credential -LoadUserProfile -WorkingDirectory $stage -ArgumentList $arguments -WindowStyle Hidden -RedirectStandardOutput "$log.out" -RedirectStandardError "$log.err" -Wait -PassThru
             Get-Content "$log.out","$log.err"
             if ($test.ExitCode) { throw "Standard-user installer smoke exited $($test.ExitCode)" }

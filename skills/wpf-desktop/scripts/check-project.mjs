@@ -45,6 +45,8 @@ function checkWorkflow(workflow) {
     /^\s*dotnet publish [^\n]* -p:Version=\$v(?:\s|$)/m.test(script(profiles)), 'publish: inject tag version');
   const installed = build.steps.find(step => /-File "\.\/test-installed-release\.ps1"/.test(script(step)));
   gate(installed, 'installed smoke');
+  require(/-ExecutableName\s+\S+/.test(script(installed)) && /-SettingsRelativePath\s+\S+/.test(script(installed)),
+    'installed smoke: specify executable and settings location');
   require(/\.ExitCode\)\s*\{\s*throw/.test(script(installed)), 'installed smoke: propagate failure');
   const native = arm.steps.find(step => /test-release-smoke\.ps1 -Executable/.test(script(step)));
   require(/Get-FileHash .* -Algorithm SHA256/.test(script(native)) &&
