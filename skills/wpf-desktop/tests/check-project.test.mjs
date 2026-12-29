@@ -13,42 +13,58 @@ test('WPF checks the supplied workflow and the default project path outside the 
   t.after(() => rmSync(cwd, {force: true, recursive: true}));
   mkdirSync(join(cwd, '.github/workflows'), {recursive: true});
   const file = '.github/workflows/ci.yml';
-  function check(input, status, diagnostic, target = file) {
+  function check(input, status, diagnostic, target = file, ...options) {
     writeFileSync(join(cwd, file), input);
-    const result = spawnSync(process.execPath, [tool, target], {cwd, encoding: 'utf8', timeout: 10000});
+    const result = spawnSync(process.execPath, [tool, target, ...options], {cwd, encoding: 'utf8', timeout: 10000});
     assert.equal(result.status, status, result.error?.message || result.stderr + result.stdout);
     if (diagnostic) assert.match(result.stderr, diagnostic);
   }
-  check(template, 0);
-  check(template.replaceAll('Xxx', 'My.App').replaceAll('src/', 'desktop/'), 0, null, '.');
+  check(template, 0, null, '.', '--require-tests');
+  const parsed = template.replace('App.slnx', 'My tools.sln').replace('  build:', '  verify-desktop:');
+  check(parsed, 0);
+  assert.doesNotMatch(template, /contents: write|id-token: write|New-LocalUser|arm64|azure\/|gh-release|publish-release|installer|--smoke/i);
   check('jobs: [', 2, /ci.yml/);
-  check('jobs: {}', 1, /test:/);
-  for (const [from, to, issue] of [
-    ['contents: read', 'contents: write', /read-only/],
-    ['global-json-file: global.json', 'dotnet-version: 11.x', /global.json/],
-    ['$v = $env:TAG.Substring(1)', '$v = "old"', /publish: inject/],
-    ['/DAppVersion=$appVersion', '/DAppVersion=1.0.0', /installer: inject/],
-    ['-SettingsRelativePath', '-WrongPath', /settings location/],
-    ['if ($test.ExitCode)', 'if ($false)', /propagate failure/],
-    ['$checksums -cnotcontains', '$checksums -contains', /hash both/],
-    ['--minimum-expected-tests 1', '--minimum-expected-tests 0', /minimum-expected-tests/],
-    ['run: dotnet test', 'continue-on-error: true\n        run: dotnet test', /continue-on-error/],
-    ['./tools/test-release-smoke.ps1 -Executable', '# ./tools/test-release-smoke.ps1 -Executable', /test: smoke/],
-    ['[build-release, verify-arm64]', '[build-release]', /needs:/],
-    ['windows-11-arm', 'windows-latest', /native/],
-    ['publish-arm64-needs-dotnet10', 'other', /application signing/],
-    ["vars.AZURE_CLIENT_ID != '' && steps.installer.outputs.asset != ''", 'false', /installer signing/],
-    ['-RequireSigning:', '-Disable:', /RequireSigning/],
-    ['steps.package.outputs.files', 'steps.installer.outputs.asset', /upload package/],
-    ['needs.build-release.outputs.artifact-id', 'github.run_id', /verify-arm64: reuse/],
-    ['needs.build-release.outputs.commit', 'github.ref', /verify-arm64: reuse/],
-    ['queue: max', 'cancel-in-progress: true', /serialize/],
-    ['-Phase Guard', '-Phase Publish', /guard before draft/],
-    ['draft: true', 'draft: false', /non-overwriting/],
-    ['fail_on_unmatched_files: true', 'fail_on_unmatched_files: false', /matched assets/],
-    ['steps.upload.outputs.id', 'github.run_id', /draft ID/],
-  ]) {
-    assert.ok(template.includes(from), from);
-    check(template.replace(from, to), 1, issue);
-  }
+  check('jobs: {}', 1, /jobs mapping/);
+  const basic = `on: push
+jobs:
+  compile:
+    runs-on: windows-2025
+    steps:
+      - run: dotnet build Client.csproj
+`;
+  check(basic, 0);
+  check(basic, 1, /no direct dotnet test/, file, '--require-tests');
+  check(basic.replace('dotnet build', 'msbuild.exe'), 0);
+  check(basic.replace('dotnet build', 'dotnet publish -r win-x64'), 0);
+  check(basic.replace('dotnet build', 'dotnet test --project'), 0);
+  check(basic.replace('dotnet build', 'dotnet msbuild -getProperty:TargetFramework'), 1, /no direct/);
+  check(basic.replace('dotnet build', 'echo dotnet build'), 1, /no direct/);
+  check(basic.replace('dotnet build', 'dotnet test --no-build'), 1, /no direct/);
+  check(basic.replace('dotnet build', 'dotnet build || true #'), 1, /ignore failure/);
+  check(template.replace('- name: Test', '- name: Test\n        continue-on-error: true'), 1, /ignore failure/);
+  check(template.replace('--logger trx', '--minimum-expected-tests 0'), 1, /positive/);
+  check(template.replace('dotnet test', 'dotnet test --list-tests'), 1, /no direct dotnet test/, file, '--require-tests');
+  check(basic + '      - uses: actions/upload-artifact@v7\n', 1, /missing path/);
+  const release = basic + `  verify:
+    runs-on: windows-latest
+    needs: compile
+    steps:
+      - run: dotnet test --no-build
+  deliver:
+    runs-on: ubuntu-latest
+    needs: verify
+    permissions:
+      contents: write
+    steps:
+      - run: gh release create v1.2.3
+`;
+  check(release, 0);
+  check(release.replace('needs: verify', 'needs: verify\n    if: always()'), 1, /bypass/);
+  check(release.replace('needs: compile', '').replace('test --no-build', 'test'), 1, /follow a build/);
+  check(release.replace('needs: verify', 'needs: compile').replace('test --no-build', 'test --list-tests'), 1, /no direct dotnet test/, file, '--require-tests');
+  check(release.replace('needs: verify', 'needs: compile'), 1, /follow tests/);
+  check(release.replace('needs: compile', 'needs: missing'), 1, /unknown dependency/);
+  check(release.replace('needs: verify', ''), 1, /follow a build/);
+  check(release.replace('contents: write', 'contents: read'), 1, /contents write/);
+  check(release.replace('run: gh release create v1.2.3', 'uses: softprops/action-gh-release@v3'), 0);
 });

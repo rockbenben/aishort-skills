@@ -7,11 +7,9 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {stripVTControlCharacters} from 'node:util';
-import * as yaml from '../scripts/vendor/js-yaml.mjs';
 import {sourcePath} from './source.mjs';
 
 const skill = path.resolve(import.meta.dirname, '..');
-const workflow = yaml.load(fs.readFileSync(path.join(skill, 'templates/ci.yml'), 'utf8'));
 const normalizePwshOutput = (text) => stripVTControlCharacters(text).replace(/[ \t]*\r?\n[ \t]*\|[ \t]+/g, ' ');
 
 test('installed smoke accepts custom paths without overwriting settings', {skip: process.platform !== 'win32'}, t => {
@@ -50,7 +48,7 @@ test('normalizePwshOutput unwraps 80-column ConciseView errors with ANSI escapes
   assert.match(normalizePwshOutput(wrapped), /Release manifest does not describe the packaged assets with LF line endings: \/tmp\/wpf-publish-S48piJ\/assets/);
 });
 
-test('WPF build, package and publication reject the same malformed tags before touching assets', {
+test('WPF package and publication reject the same malformed tags before touching assets', {
   skip: process.platform !== 'win32' && spawnSync('pwsh', ['-NoProfile', '-Command', 'exit']).error?.code === 'ENOENT',
 }, () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-tags-'));
@@ -58,17 +56,9 @@ test('WPF build, package and publication reject the same malformed tags before t
     for (const name of ['package-release', 'publish-release']) {
       fs.copyFileSync(path.join(skill, `templates/${name}.ps1.txt`), path.join(root, `${name}.ps1`));
     }
-    const check = workflow.jobs['build-release'].steps.find(step => step.name === 'Check tag').run;
     const result = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', `
       $ErrorActionPreference = 'Stop'
-      $check = { ${check} }
-      $env:TAG = 'v0.10.20'
-      & $check
       foreach ($tag in @('V1.2.3', 'v01.2.3', 'v1.02.3', 'v1.2.٣', 'v1.2.3-rc.1', "v1.2.3\`n")) {
-        $env:TAG = $tag
-        try { & $check; throw 'Accepted invalid tag' } catch {
-          if ($_.Exception.Message -notlike 'Expected a stable vX.Y.Z tag:*') { throw }
-        }
         $tasks = @(
           { ./package-release.ps1 -AppName App -Tag $tag -PublishRoot missing -Installer missing }
           { ./publish-release.ps1 -AppName App -Tag $tag -Commit ('a' * 40) -AssetDirectory missing -Phase Guard }
@@ -211,12 +201,9 @@ if ($env:CASE -eq 'portable') { $options.PortableOnly = $true; $options.ZipTarge
   }
 });
 
-test('WPF CI accepts only stable .NET 10 SDK and matching publish profiles', {skip: process.platform !== 'win32'}, () => {
+test('WPF build checker evaluates project profiles and rejects inconsistent labels and outputs', {skip: process.platform !== 'win32'}, () => {
   const root = dotnetProject('wpf-profile-');
   assert.match(JSON.parse(fs.readFileSync(path.join(root, 'global.json'), 'utf8')).sdk.version, /^10\./);
-  const run = (script, overrides = {}) => spawnSync('pwsh', ['-NoProfile', '-File', path.join(root, script)], {
-    cwd: root, encoding: 'utf8', timeout: 30000, env: {...process.env, TAG: 'v1.2.3', ...overrides},
-  });
   try {
     const app = path.join(root, 'src/Xxx.App');
     const profiles = path.join(app, 'Properties/PublishProfiles');
@@ -245,37 +232,14 @@ test('WPF CI accepts only stable .NET 10 SDK and matching publish profiles', {sk
     writeProfile('win-x64-needs-dotnet10', 'win-x64', false, '../out/win-x64');
     assert.match(normalizePwshOutput(check().stderr), /share PublishDir/);
     writeProfile('win-x64-needs-dotnet10', 'win-x64', false);
-    for (const job of ['test', 'build-release']) {
-      const sdkCheck = workflow.jobs[job].steps.find(step => step.name?.startsWith('Verify the .NET 10 build SDK'));
-      fs.writeFileSync(path.join(root, 'sdk.ps1'), `function Get-TestSdk { $global:LASTEXITCODE = 0; $env:TEST_SDK }\n${sdkCheck.run.replace('dotnet --version', 'Get-TestSdk')}`);
-      for (const version of ['10.0.402', '10.0.400-preview.1', '11.0.100']) {
-        const result = run('sdk.ps1', {TEST_SDK: version});
-        assert.equal(result.status === 0, version === '10.0.402', result.stdout + result.stderr);
-      }
-    }
-    const publish = workflow.jobs['build-release'].steps.find(step => step.name?.startsWith('Publish (x64'));
-    fs.writeFileSync(path.join(root, 'profiles.ps1'), publish.run.replace(/dotnet publish [^\n]+/, "'publish accepted'"));
-    const good = run('profiles.ps1');
-    assert.equal(good.status, 0, good.stdout + good.stderr);
-    assert.equal(good.stdout.match(/publish accepted/g)?.length, 4);
     writeProfile('win-x64-needs-dotnet10', 'win-x64', true);
     assert.match(normalizePwshOutput(check().stderr), /SelfContained=False/);
-    const mislabeled = run('profiles.ps1');
-    assert.notEqual(mislabeled.status, 0);
-    assert.match(normalizePwshOutput(mislabeled.stderr), /must target .NET 10 Windows with RID win-x64 and SelfContained=false/);
     writeProfile('win-x64-needs-dotnet10', 'win-x64', false);
     writeProfile('win-arm64', 'win-x64', true);
     assert.match(normalizePwshOutput(check().stderr), /RuntimeIdentifier=win-arm64/);
-    const wrongArchitecture = run('profiles.ps1');
-    assert.notEqual(wrongArchitecture.status, 0);
-    assert.match(normalizePwshOutput(wrongArchitecture.stderr), /RID win-arm64/);
     writeProfile('win-arm64', 'win-arm64', true);
     writeProject('net11.0-windows');
     assert.match(normalizePwshOutput(check().stderr), /net11\.0-windows/);
-    const wrongFramework = run('profiles.ps1');
-    assert.notEqual(wrongFramework.status, 0);
-    assert.doesNotMatch(wrongFramework.stdout, /publish accepted/);
-    assert.match(normalizePwshOutput(wrongFramework.stderr), /net11\.0-windows/);
   } finally { fs.rmSync(root, {recursive: true, force: true}); }
 });
 
@@ -330,14 +294,13 @@ test('WPF package step checks the EXE version, preserves resources and runs the 
         fs.copyFileSync(path.join(target, 'Xxx.exe'), path.join(target, 'required-native.dll'));
       }
     }
-    const packageStep = workflow.jobs['build-release'].steps.find(step => step.id === 'package');
     fs.mkdirSync(path.join(root, 'tools'));
     fs.copyFileSync(path.join(skill, 'templates/package-release.ps1.txt'), path.join(root, 'tools/package-release.ps1'));
     fs.copyFileSync(path.join(skill, 'templates/test-release-smoke.ps1.txt'), path.join(root, 'tools/test-release-smoke.ps1'));
     fs.copyFileSync(path.join(fixture, 'Xxx.exe'), path.join(root, 'Xxx-v1.2.3-setup.exe'));
     fs.writeFileSync(path.join(root, 'unrelated.zip'), 'not a release asset');
-    fs.writeFileSync(path.join(root, 'package.ps1'), '$ErrorActionPreference = "Stop"\n' + packageStep.run.replace('-RequireSigning:', `-SmokeMarker '${markerName}' -NativeLibraries required-native.dll -RequiredFiles Xxx.dll -RequireSigning:`));
-    const env = {...workflow.env, TAG: 'v1.2.3', INSTALLER: path.join(root, 'Xxx-v1.2.3-setup.exe'), RUNNER_TEMP: path.join(root, 'runner'), GITHUB_OUTPUT: path.join(root, 'outputs'), SMOKE_LOG: path.join(root, 'smokes')};
+    fs.writeFileSync(path.join(root, 'package.ps1'), `./tools/package-release.ps1 -AppName Xxx -Tag $env:TAG -PublishRoot src/Xxx.App/bin/Release -Installer $env:INSTALLER -SmokeMarker '${markerName}' -NativeLibraries required-native.dll -RequiredFiles Xxx.dll -RequireSigning:($env:REQUIRE_SIGNING -eq 'true')`);
+    const env = {TAG: 'v1.2.3', INSTALLER: path.join(root, 'Xxx-v1.2.3-setup.exe'), RUNNER_TEMP: path.join(root, 'runner'), GITHUB_OUTPUT: path.join(root, 'outputs'), SMOKE_LOG: path.join(root, 'smokes')};
     fs.mkdirSync(env.RUNNER_TEMP);
     const packaged = run('pwsh', ['-NoProfile', '-File', 'package.ps1'], env);
     assert.equal(packaged.status, 0, packaged.error?.message || packaged.stdout + packaged.stderr);
@@ -405,12 +368,9 @@ test('WPF package step checks the EXE version, preserves resources and runs the 
       '-PublishRoot', 'src/Xxx.App/bin/Release', '-Installer', env.INSTALLER, '-RequiredFiles', 'e_sqlite3.dll'], env);
     assert.notEqual(missingNative.status, 0);
     assert.match(normalizePwshOutput(missingNative.stdout + missingNative.stderr), /Missing published file:[\s\S]*e_sqlite3/);
-    const installerStep = workflow.jobs['build-release'].steps.find(step => step.id === 'installer');
-    fs.writeFileSync(path.join(root, 'installer.ps1'), '$ErrorActionPreference = "Stop"\n' + installerStep.run);
-    const installer = run('pwsh', ['-NoProfile', '-File', 'installer.ps1'], env);
-    assert.notEqual(installer.status, 0);
-    assert.match(normalizePwshOutput(installer.stdout + installer.stderr), /Expected installer script/);
-
+    const missingInstaller = run('pwsh', ['-NoProfile', '-File', 'package.ps1'], {...env, INSTALLER: 'missing-setup.exe'});
+    assert.notEqual(missingInstaller.status, 0);
+    assert.match(missingInstaller.stderr, /missing-setup/);
   } finally {
     fs.rmSync(marker, {force: true});
     fs.rmSync(root, {recursive: true, force: true});

@@ -14,7 +14,8 @@ pwsh -NoProfile -File "{SKILL_DIR}/scripts/check-startup.ps1" -Report readback.j
 node "{SKILL_DIR}/scripts/check-deployment.mjs" trace deployment-trace.json
 ```
 
-- check-build 默认 .NET 10，11 加 `-Channel 11`。按需选 -Template、-Mtp。-Profiles 枚举 Properties/PublishProfiles 下的 .pubxml，检查实际输出目录是否冲突。按发布计划另核有无遗漏的包型。随附 CI、打包模板及 check-project 按 10 LTS 设计，11 另核[工作流](github-actions.md)。
+- check-build 默认 .NET 10，11 加 `-Channel 11`。按需选 -Template、-Mtp。-Profiles 枚举 Properties/PublishProfiles 下的 .pubxml，检查实际输出目录是否冲突。按发布计划另核有无遗漏的包型。
+- check-project 静态检查[工作流](github-actions.md)中直接调用的 dotnet 和 MSBuild 命令。需要测试时加 `--require-tests`。传入项目目录时默认读取 .github/workflows/ci.yml，其他文件请直接传路径。
 - runtime 用目标通道的 releases.json，如 [11.0](https://builds.dotnet.microsoft.com/dotnet/release-metadata/11.0/releases.json)。跨代 SDK 构建旧 TFM 时分通道核验。嵌入清单和 DPI 另验。
 - installer 输入 ISPP 展开的 UTF-8 脚本。packages 输入完整查询 JSON，先确认还原和包源查询成功。
 - 自启检查在临时目录还原 TaskScheduler。报告留在本地，确认不存在才填 null。管理员提供任务名及 XML。普通启动缺 Approval 只能核对登记，实际登录另验。

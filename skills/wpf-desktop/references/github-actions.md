@@ -1,18 +1,22 @@
-# WPF 发布
+# WPF 持续集成与发布
 
-先核对项目实际发布的架构和包型。以下模板示范 x64 安装器及 x64、ARM64 的自包含和框架依赖 ZIP。采用时同步调整构建、烟测和附件清单。
+[CI 模板](../templates/ci.yml)只构建和测试。将 SOLUTION 换成实际解决方案路径，沿用项目的 global.json 或在 setup-dotnet 中指定 SDK。示例用 VSTest，采用 MTP 时替换测试命令。仅构建的项目可删除测试步骤。需要测试时核对[实际执行数量和结果](dev-switches.md)。
 
-适配 [CI](../templates/ci.yml) 中的项目和测试路径。把 [package-release](../templates/package-release.ps1.txt)、[test-release-smoke](../templates/test-release-smoke.ps1.txt)、[publish-release](../templates/publish-release.ps1.txt) 和[安装验证](../templates/test-installed-release.ps1.txt)复制到 tools，去掉 .txt。按[部署检查](deployment-checks.md)验证模板。自有流程按等效行为核实。
+[工作流检查](deployment-checks.md)识别直接构建、隐式构建的 dotnet test 和常见 GitHub Release 步骤。识别到发布时检查构建与测试是否在前面或上游任务中。它不执行脚本，也不展开矩阵、条件表达式、包装脚本或复用工作流。独立的发布工作流需另核来源提交、构件和上游运行结果。
+
+## 可选发布工具
+
+按项目选用[打包](../templates/package-release.ps1.txt)、[烟测](../templates/test-release-smoke.ps1.txt)、[发布](../templates/publish-release.ps1.txt)和[安装验证](../templates/test-installed-release.ps1.txt)脚本。复制到 tools 后去掉 .txt。打包脚本调用同目录的烟测脚本。以下命令示范默认的安装器和四份 ZIP，按实际架构及包型调整。
 
 ```powershell
 ./tools/package-release.ps1 -AppName Xxx -Tag v1.2.3 -PublishRoot src/Xxx.App/bin/Release -Installer artifacts/Xxx-v1.2.3-setup.exe -OutputDirectory artifacts/release -NativeLibraries e_sqlite3.dll
 ```
 
-仅发布 x64 便携版时，打包和发布脚本的 Guard、Publish 阶段都传入 `-ZipTargets x64 -PortableOnly`，打包时省略 -Installer。多个目标可传 PowerShell 数组，例如 `-ZipTargets x64,arm64`。各目标从 publish-目标名 读取。随附 CI 和 check-project 校验完整示例，精简时需同步调整签名和验证任务。
+仅发布 x64 便携版时，打包和发布脚本的 Guard、Publish 阶段都传入 `-ZipTargets x64 -PortableOnly`，打包时省略 -Installer。多个目标可传 PowerShell 数组，例如 `-ZipTargets x64,arm64`。各目标从 publish-目标名 读取。签名和验证任务应覆盖实际交付的文件。
 
 安装测试在全新普通账户中传入 -ExecutableName 和 -SettingsRelativePath，后者相对 ApplicationData，使用本地目录时加 `-SettingsRoot LocalApplicationData`。测试文件已存在时停止。
 
-按实际项目声明外置库、资源、产品版本与烟测标记。模板的解包烟测只覆盖 x64。若发布 ARM64 包，在原生 runner 上验证对应产物及原生依赖。仅在托盘注册受限、另有交互测试并支持开关时用 WPF_SMOKE_NO_TRAY=1，披露缺口。
+按实际项目声明外置库、资源、产品版本与烟测标记。模板的解包烟测只覆盖 x64。若发布 ARM64 包，在原生 runner 上验证对应产物及原生依赖。
 
 可信发布 job 才用签名和写权限。核对本轮 tag、SHA、构件 ID 和摘要，失败留草稿，已公开版本发新版修复。按架构、包型和运行时写下载说明，未签名明确告知。公开后回读附件，winget 另核静默安装和旧版升级。
 
