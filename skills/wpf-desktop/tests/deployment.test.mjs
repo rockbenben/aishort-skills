@@ -149,7 +149,14 @@ test('startup dispatch, protected data, update cache and package delivery', t =>
   check('trace',[{...update,local:'1.9.9.4'},{...update,local:'rc.2',versionOrder:['rc.2','1.10.0']}]);
   check('trace',[{...update,local:'rc.2',versionOrder:['1.10.0','rc.2']}],/non-newer/);
   const conventional = {kind:'update',local:'1.9.9',remote:'1.10.0',arch:'arm64',app:'App',asset:file,prompt:true,sha256};
-  check('trace',[conventional]);
+  check('trace',[conventional, {...conventional,remote:'v1.10.0'}]);
+  const plain = file.replace('-v','-');
+  write(plain,'sample');
+  check('trace',[{...conventional,asset:plain}]);
+  check('trace',[{...conventional,asset:plain,tag:'v1.10.0'}],/wrong update/);
+  write('App.exe','sample');
+  check('trace',[{...update,asset:'App.exe',plan:{...update.plan,packages:[{arch:'arm64',name:'App.exe'}]}}],/wrong update/);
+  check('trace',[{...conventional,variant:'needs-dotnet10'}],/wrong update/);
   check('trace',[{...conventional,arch:'x64'}],/wrong update/);
   check('trace',[{...update,tag:'wrong'}],/wrong update/);
   check('trace',[{...update,local:'v1.10.0'}],/non-newer/);

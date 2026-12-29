@@ -107,7 +107,9 @@ internal static class HotkeyCapture
         Key.Next => "PageDown", Key.Prior => "PageUp", _ => key.ToString()
     };
 
-    internal static bool CanHold(Key key) => IsMain(key) && key is not (Key.Tab or Key.Escape);
+    public static bool CanHold(Key key) => key is Key.CapsLock or >= Key.F1 and <= Key.F24;
+
+    internal static bool IsPrefixCandidate(Key key) => IsMain(key) && key is not (Key.Tab or Key.Escape);
 
     private static bool IsMain(Key key) =>
         Enum.IsDefined(key) && key is not (Key.None or Key.System or Key.ImeProcessed or Key.DeadCharProcessed
@@ -134,7 +136,7 @@ internal static class HotkeyCapture
         if (allowPrefix) prefixKeys ??= DefaultPrefixes();
         if (!IsMain(b.Main) || !Enum.IsDefined(b.Prefix) || (uint)b.Mods > 15) return false;
         if (Groups.Any(g => (b.Side & (g.L | g.R)) != 0 && !b.Mods.HasFlag(g.Mod))) return false;
-        if (b.Prefix != Key.None && (prefixKeys?.Contains(b.Prefix) != true || !CanHold(b.Prefix) || b.Main == b.Prefix)) return false;
+        if (b.Prefix != Key.None && (prefixKeys?.Contains(b.Prefix) != true || !IsPrefixCandidate(b.Prefix) || b.Main == b.Prefix)) return false;
         if (b.Prefix == Key.None && b.Mods == ModifierKeys.None && !allowBare) return false;
         return (b.Mods, b.Main) switch
         {
@@ -180,6 +182,10 @@ internal sealed class HotkeySession : IDisposable
     internal HotkeyBinding? Result { get; private set; }
     internal bool Rejected { get; private set; }
     internal bool Finished => finishing && swallowed.Count == 0 && !disposed;
+
+    internal HotkeySession(IEnumerable<Key> initial, bool full, bool prefixes, bool sides, bool bare,
+        Func<IDisposable>? suspend)
+        : this(initial, full, prefixes ? HotkeyCapture.DefaultPrefixes() : Array.Empty<Key>(), sides, bare, suspend) { }
 
     internal HotkeySession(IEnumerable<Key> initial, bool full, Key[] prefixes, bool sides, bool bare,
         Func<IDisposable>? suspend)
@@ -228,7 +234,7 @@ internal sealed class HotkeySession : IDisposable
         }
         swallowed.Add(key);
         if (key == Key.Escape) finishing = true;
-        else if (full && Prefix == Key.None && mods == 0 && prefixes.Contains(key) && HotkeyCapture.CanHold(key))
+        else if (full && Prefix == Key.None && mods == 0 && prefixes.Contains(key) && HotkeyCapture.IsPrefixCandidate(key))
             Prefix = key;
         else if (HotkeyCapture.Decide(key, mods, CaptureMode.MainKey, out var main) == Decision.Select
                  || key == Key.Tab && full)

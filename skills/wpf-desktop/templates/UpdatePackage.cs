@@ -48,6 +48,19 @@ public static class UpdatePackage
         return assets.SingleOrDefault(asset => string.Equals(asset, name, StringComparison.Ordinal));
     }
 
+    // Existing stable channels can retain the original cache layout and strict version checks.
+    public static string StableVersion(string version)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(version);
+        if (version.StartsWith('v')) version = version[1..];
+        if (!Regex.IsMatch(version, @"\A(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}\z"))
+            throw new ArgumentException("Expected a stable version", nameof(version));
+        return version;
+    }
+
+    public static string StableCacheDirectory(string root, string version, Architecture? architecture = null)
+        => Path.Combine(root, Cpu(architecture), StableVersion(version));
+
     public static string CacheDirectory(string root, string tag, Architecture? architecture = null, string variant = "")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tag);

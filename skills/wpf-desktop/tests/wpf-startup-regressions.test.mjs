@@ -124,7 +124,11 @@ test('WPF startup examples isolate smoke and forward duplicate launches before n
       class Probe : Application {
         bool InSmoke;
         static void Record(string value) => File.AppendAllText("events.txt", value + Environment.NewLine);
-        void InitializeSmokeServices(string data) { if (!InSmoke || !Directory.Exists(data)) throw new InvalidOperationException(); }
+        void InitializeSmokeServices(string data, string backups) {
+          if (!InSmoke || !Directory.Exists(data) || backups != Path.Combine(data, "backups") ||
+              !Directory.Exists(backups)) throw new InvalidOperationException();
+          File.WriteAllText(Path.Combine(backups, "probe.txt"), "isolated");
+        }
         void RunSmoke() { Record("smoke"); Shutdown(0); }
         bool ForwardToRunningInstance(string[] args) { Record("forward " + args[0]); return args[0] == "--show"; }
         ${startup}

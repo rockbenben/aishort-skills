@@ -327,6 +327,20 @@ test('WPF package step checks the EXE version, preserves resources and runs the 
     fs.writeFileSync(path.join(root, 'Program.cs'), `
       using System;
       using System.IO;
+      using DesktopDelivery;
+      using System.Runtime.InteropServices;
+      var arm = Architecture.Arm64;
+      var files = new[] { "Xxx-v1.2.3-win-x64.zip", "Xxx-v1.2.3-win-arm64-needs-dotnet10.zip", "Xxx-v1.2.3-win-arm64.zip" };
+      if (UpdatePackage.SelectZip(files, "Xxx", "v1.2.3", arm) != files[2] ||
+          UpdatePackage.SelectZip(files[..2], "Xxx", "1.2.3", arm) != null) return 10;
+      foreach (var invalid in new[] { "../old", "01.2.3", "v1.02.3", "V1.2.3", "1.2.٣", "1.2.3\\n" }) {
+        try { UpdatePackage.StableCacheDirectory("cache", invalid, arm); return 11; }
+        catch (ArgumentException) { }
+      }
+      if (UpdatePackage.StableCacheDirectory("cache", "v1.2.3", arm) != Path.Combine("cache","arm64","1.2.3") ||
+          UpdatePackage.CacheDirectory("cache","preview/x",arm) == UpdatePackage.CacheDirectory("cache","Preview/x",arm)) return 12;
+      try { UpdatePackage.Cpu(Architecture.Arm); return 13; }
+      catch (PlatformNotSupportedException) { }
       using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Environment.GetEnvironmentVariable("TRUSTED_PLAN")));
       var spec = json.RootElement;
       var tag = spec.GetProperty("tag").GetString();

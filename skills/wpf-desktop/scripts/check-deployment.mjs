@@ -141,6 +141,7 @@ function update(s, archiveOnly = false) {
   if (s.asset !== undefined) {
     const plan = s.plan;
     require(newer, 'wrong update asset');
+    require(/^[\p{L}\p{N}_][\p{L}\p{N} ._+-]*\.[zZ][iI][pP]$/u.test(basename(s.asset)), 'wrong update asset');
     if (plan) {
       const matches = plan.packages?.filter(p => p.arch === s.arch && (p.variant ?? '') === (s.variant ?? ''));
       require(plan.version === s.remote && text(plan.tag) && plan.tag === s.tag &&
@@ -148,10 +149,11 @@ function update(s, archiveOnly = false) {
         plan.packages.filter(p => p.name.toLowerCase() === matches[0].name.toLowerCase()).length === 1, 'wrong update asset');
     } else {
       const version = s.remote.replace(/^v(?=\d)/, '');
-      const tag = s.tag ?? 'v' + version;
+      const tags = s.tag != null ? [s.tag] : /^\d/.test(s.remote) ? [version, 'v' + version] : [s.remote];
       const suffix = s.variant ? '-' + s.variant : '';
-      require(text(s.app) && tag.replace(/^v(?=\d)/, '') === version &&
-        basename(s.asset) === s.app + '-' + tag + '-win-' + s.arch + suffix + '.zip', 'wrong update asset');
+      require(text(s.app) && (!s.variant || /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(s.variant)) &&
+        tags.some(tag => text(tag) && tag.replace(/^v(?=\d)/, '') === version &&
+          basename(s.asset) === s.app + '-' + tag + '-win-' + s.arch + suffix + '.zip'), 'wrong update asset');
     }
     require(hash(s.sha256) && digest(s.asset) === s.sha256.toLowerCase(), 'archive SHA256 mismatch');
   }

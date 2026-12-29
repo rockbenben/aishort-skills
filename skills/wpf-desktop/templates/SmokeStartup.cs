@@ -5,7 +5,9 @@ protected override void OnStartup(StartupEventArgs e)
         InSmoke = true;
         ShutdownMode = ShutdownMode.OnExplicitShutdown; // 关闭第一扇测试窗口后仍能布局下一扇
         var data = Directory.CreateTempSubdirectory("wpf-smoke-data-");
-        InitializeSmokeServices(data.FullName);
+        // 没有独立备份服务时只传 data.FullName。
+        var backups = data.CreateSubdirectory("backups");
+        InitializeSmokeServices(data.FullName, backups.FullName);
         // 等消息循环可处理布局后再执行，避免验证未初始化的窗口。
         Dispatcher.BeginInvoke(() => RunSmoke(), DispatcherPriority.ApplicationIdle);
         return;

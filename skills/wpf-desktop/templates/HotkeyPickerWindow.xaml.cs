@@ -52,7 +52,7 @@ internal partial class HotkeyPickerWindow : Window
         Activated += (_, _) => { if (Capture.IsKeyboardFocused) Start(); };
         var keys = HotkeyCapture.Choices(supported ?? (_ => true)).ToArray();
         Main.ItemsSource = keys;
-        prefixes = keys.Where(k => prefixKeys?.Contains(k) == true && HotkeyCapture.CanHold(k)).ToArray();
+        prefixes = keys.Where(k => prefixKeys?.Contains(k) == true && HotkeyCapture.IsPrefixCandidate(k)).ToArray();
         PrefixRow.Visibility = prefixes.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         Prefix.ItemsSource = prefixes.Prepend(Key.None).ToArray();
         Prefix.SelectedItem = current?.Prefix ?? Key.None;

@@ -8,6 +8,7 @@ pwsh -NoProfile -File "$dir/scripts/collect.ps1" pill MainWindow.xaml -Name Stat
 pwsh -NoProfile -File "$dir/scripts/collect.ps1" comparison before.trx -After after.trx
 pwsh -NoProfile -File "$dir/scripts/collect.ps1" packages src/App.csproj
 pwsh -NoProfile -File "$dir/scripts/collect.ps1" runtime publish/App.runtimeconfig.json -Release releases.json
+pwsh -NoProfile -File "$dir/scripts/collect.ps1" archive installed/App.deps.json -Release release.json -Asset App-v1.2.0-win-arm64.zip
 pwsh -NoProfile -File "$dir/scripts/collect.ps1" archive installed/App.deps.json -Release release.json -Plan plan.json -Asset Client-preview.zip
 pwsh -NoProfile -File "$dir/scripts/check-startup.ps1" -Executable publish/App.exe -AppId Example.App -Mode plain
 ```
