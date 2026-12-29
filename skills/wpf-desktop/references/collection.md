@@ -12,7 +12,7 @@ pwsh -NoProfile -File "$dir/scripts/collect.ps1" archive installed/App.deps.json
 pwsh -NoProfile -File "$dir/scripts/check-startup.ps1" -Executable publish/App.exe -AppId Example.App -Mode plain
 ```
 
-archive 用[发布清单](release-plan.json)核对 GitHub 标签、已安装应用的架构、包名和下载摘要。指定了包型时传入 -Variant。数字版本逐段比较，末尾缺位按零处理，忽略可选的 v 前缀与构建元数据。预发布或自定义版本在 versionOrder 中按从旧到新列出本地版本和目标版本。
+archive 默认按应用名、GitHub 标签和已安装架构核对 ZIP 名及下载摘要。自定义命名时用 -Plan 传入[发布清单](release-plan.json)。指定了包型时传入 -Variant。数字版本逐段比较，末尾缺位按零处理，忽略可选的 v 前缀与构建元数据。预发布或自定义版本在 versionOrder 中按从旧到新列出本地版本和目标版本。
 
 ## 文件与交互
 

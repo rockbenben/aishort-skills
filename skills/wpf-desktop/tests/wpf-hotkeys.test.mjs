@@ -55,6 +55,10 @@ test('WPF hotkey capture and picker share key identity and policy', {
     Check(!ValidGlobal(new(None, Key.F2, Key.F2), prefixKeys:[Key.F2, Key.CapsLock]));
     Check(!ValidGlobal(new(None, Key.A, Key.F2)));
     Check(ValidGlobal(new(None, Key.A, Key.F2), prefixKeys:[Key.F2, Key.CapsLock]));
+    var legacy = new HotkeyPickerWindow(new(None, Key.A, Key.F2), allowPrefix:true);
+    Check(legacy.Prefix.Items.Contains(Key.CapsLock) && legacy.Prefix.Items.Contains(Key.F24));
+    Check(ValidGlobal(new(None, Key.A, Key.F2), allowPrefix:true) && !ValidGlobal(new(None, Key.A, Key.Space), false, true));
+    legacy.Close();
     var custom = new HotkeyPickerWindow(new(None, Key.K, Key.Space), prefixKeys:[Key.Space, Key.Tab]);
     Check(custom.ReadDraft()?.Prefix == Key.Space && !custom.Prefix.Items.Contains(Key.CapsLock));
     Check(!custom.Prefix.Items.Contains(Key.Tab) && !ValidGlobal(new(None, Key.K, Key.F2), prefixKeys:[Key.Space]));

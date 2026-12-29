@@ -148,6 +148,9 @@ test('startup dispatch, protected data, update cache and package delivery', t =>
   check('trace',[{...update,local:'v1.9.9'}, {...cache,stage:'c:/cache-new'}]);
   check('trace',[{...update,local:'1.9.9.4'},{...update,local:'rc.2',versionOrder:['rc.2','1.10.0']}]);
   check('trace',[{...update,local:'rc.2',versionOrder:['1.10.0','rc.2']}],/non-newer/);
+  const conventional = {kind:'update',local:'1.9.9',remote:'1.10.0',arch:'arm64',app:'App',asset:file,prompt:true,sha256};
+  check('trace',[conventional]);
+  check('trace',[{...conventional,arch:'x64'}],/wrong update/);
   check('trace',[{...update,tag:'wrong'}],/wrong update/);
   check('trace',[{...update,local:'v1.10.0'}],/non-newer/);
   check('trace',[{...cache,stage:'C:/'}],/volume/);

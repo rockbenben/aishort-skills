@@ -1,8 +1,33 @@
 #Requires -Version 7.4
 # Read a trusted project plan, never an inventory supplied by a downloaded archive.
-param([Parameter(Mandatory)][string]$Plan, [Parameter(Mandatory)][string]$Tag)
+param(
+    [string]$Plan,
+    [string]$AppName,
+    [string[]]$ZipTargets,
+    [switch]$PortableOnly,
+    [string]$ExpectedProductVersion,
+    [Parameter(Mandatory)][string]$Tag
+)
 $ErrorActionPreference = 'Stop'
-$spec = Get-Content -Raw -LiteralPath $Plan | ConvertFrom-Json -AsHashtable
+if ($Plan) {
+    if ($AppName -or $ZipTargets -or $PortableOnly -or $ExpectedProductVersion) {
+        throw 'Use either -Plan or conventional naming parameters'
+    }
+    $spec = Get-Content -Raw -LiteralPath $Plan | ConvertFrom-Json -AsHashtable
+} else {
+    if ([string]::IsNullOrWhiteSpace($AppName)) { throw 'Supply -AppName or -Plan' }
+    if (!$PSBoundParameters.ContainsKey('ZipTargets')) { $ZipTargets = @('x64') }
+    if (!$ZipTargets.Count) { throw 'Expected at least one ZIP target' }
+    if (!$ExpectedProductVersion) { $ExpectedProductVersion = $Tag -creplace '^v(?=[0-9])','' }
+    $spec = @{ tag=$Tag; version=$ExpectedProductVersion; executable="$AppName.exe" }
+    if (!$PortableOnly) { $spec.installer = "$AppName-$Tag-setup.exe" }
+    $spec.packages = @(foreach ($target in $ZipTargets) {
+        if ($target -cnotmatch '\A(x86|x64|arm64)(?:-([A-Za-z0-9][A-Za-z0-9._-]*))?\z') {
+            throw "Invalid ZIP target: $target"
+        }
+        @{ arch=$Matches[1]; variant=[string]$Matches[2]; directory="publish-$target"; name="$AppName-$Tag-win-$target.zip" }
+    })
+}
 if ($spec -isnot [Collections.IDictionary] -or $spec.tag -isnot [string] -or $spec.tag -cne $Tag -or
     $Tag -cnotmatch '\A[\p{L}\p{N}_][\p{L}\p{N}._+/-]*\z' -or $Tag -match '\.\.|//|[/.]$' -or
     $spec.version -isnot [string] -or [string]::IsNullOrWhiteSpace($spec.version)) {

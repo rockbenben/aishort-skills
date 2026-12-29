@@ -174,6 +174,11 @@ if ($env:CASE -eq 'preview') {
 if ($Phase -ne 'Guard') { $options.ReleaseId = '42' }
 if ($env:CASE -in 'wrong-latest','older','promote') { $options.MakeLatest = $true }
 if ($env:CASE -eq 'portable') { $options.Plan = 'single.json' }
+if ($env:CASE -eq 'conventional') {
+    $options.Remove('Plan')
+    $options.AppName = 'Xxx'
+    $options.ZipTargets = @('x64','x64-needs-dotnet10','arm64','arm64-needs-dotnet10')
+}
 & "$PSScriptRoot/publish-release.ps1" @options
 `);
     const run = (phase, mode, expected, published = false) => {
@@ -202,6 +207,7 @@ if ($env:CASE -eq 'portable') { $options.Plan = 'single.json' }
     run('Publish', 'wrong-download', /manifest does not describe/, true);
     run('Publish', 'changed-download-with-manifest', /Published asset differs from the verified draft/, true);
     run('VerifyDraft', 'valid');
+    run('VerifyDraft', 'conventional');
     run('Publish', 'preview', null, true);
     run('Publish', 'valid', null, true);
     run('Publish', 'promote', null, true);
@@ -288,6 +294,11 @@ test('WPF package step checks the EXE version, preserves resources and runs the 
       if (DesktopDelivery.UpdatePackage.SelectZip(names, spec, tag) != names[0]) return 2;
       if (DesktopDelivery.UpdatePackage.SelectZip(names, spec, "other") != null) return 3;
       if (DesktopDelivery.UpdatePackage.SelectZip(names, spec, tag, variant:"absent") != null) return 4;
+      if (tag == "v1.2.3") {
+        if (DesktopDelivery.UpdatePackage.SelectZip(names, "Xxx", "1.2.3") != names[0]) return 7;
+        if (DesktopDelivery.UpdatePackage.SelectZip(names, "Xxx", tag, variant:"needs-dotnet10") != names[1]) return 8;
+        if (DesktopDelivery.UpdatePackage.SelectZip(names, "Other", tag) != null) return 9;
+      }
       var cache = DesktopDelivery.UpdatePackage.CacheDirectory("cache", tag);
       if (cache == DesktopDelivery.UpdatePackage.CacheDirectory("cache", tag, variant:"other") ||
           cache == DesktopDelivery.UpdatePackage.CacheDirectory("cache", tag, System.Runtime.InteropServices.Architecture.Arm64) ||
@@ -351,6 +362,14 @@ test('WPF package step checks the EXE version, preserves resources and runs the 
         assert.doesNotMatch(listing.stdout, /\.pdb$/im);
       }
     }
+    const standard = ['-NoProfile','-File','tools/package-release.ps1','-AppName','Xxx','-Tag','v1.2.3',
+      '-PublishRoot','src/Xxx.App/bin/Release','-OutputDirectory','standard','-PortableOnly'];
+    const standardRun = run('pwsh',[...standard,'-SmokeMarker',markerName],env);
+    assert.equal(standardRun.status,0,standardRun.stdout + standardRun.stderr);
+    assert.deepEqual(fs.readdirSync(path.join(root,'standard')).sort(),['SHA256SUMS.txt','Xxx-v1.2.3-win-x64.zip']);
+    const missingMarker = run('pwsh',standard,env);
+    assert.notEqual(missingMarker.status,0);
+    assert.match(normalizePwshOutput(missingMarker.stderr),/Packaged smoke failed/);
     const custom = {tag:'preview/2026.12-rc.2',version:'1.2.3+fixture',checksums:'digests.txt',executable:'Xxx.exe',
       packages:[{directory:'client build',arch:'x64',name:'Client-preview.zip'}]};
     fs.cpSync(fixture,path.join(root,'client build'),{recursive:true});

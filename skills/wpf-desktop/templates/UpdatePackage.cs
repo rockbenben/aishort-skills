@@ -19,6 +19,19 @@ public static class UpdatePackage
         _ => throw new PlatformNotSupportedException("Unsupported Windows architecture")
     };
 
+    // Conventional names also work without a JSON plan.
+    public static string? SelectZip(IEnumerable<string> assets, string appName, string version,
+        Architecture? architecture = null, string variant = "")
+    {
+        if (!Regex.IsMatch(appName, @"\A[\p{L}\p{N}_][\p{L}\p{N} ._+-]*\z") ||
+            !Regex.IsMatch(version, @"\A[\p{L}\p{N}_][\p{L}\p{N}._+-]*\z") ||
+            !Regex.IsMatch(variant, @"\A(?:[A-Za-z0-9][A-Za-z0-9._-]*)?\z")) return null;
+        var target = Cpu(architecture) + (variant.Length == 0 ? "" : "-" + variant);
+        var exact = $"{appName}-{version}-win-{target}.zip";
+        var prefixed = char.IsAsciiDigit(version[0]) ? $"{appName}-v{version}-win-{target}.zip" : exact;
+        return assets.SingleOrDefault(asset => asset == exact || asset == prefixed);
+    }
+
     public static string? SelectZip(IEnumerable<string> assets, JsonElement plan, string tag,
         Architecture? architecture = null, string variant = "")
     {

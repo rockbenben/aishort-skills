@@ -59,6 +59,21 @@ jobs:
       - run: gh release create v1.2.3
 `;
   check(release, 0);
+  const linked = release.replace('    needs: compile', `    needs: compile
+    outputs:
+      bundle: \${{ steps.store.outputs.artifact-id }}`).replace('  deliver:', `      - uses: actions/upload-artifact@v7
+        id: store
+        with:
+          path: out
+  deliver:`).replace('      - run: gh release', `      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: \${{ needs.verify.outputs.bundle }}
+      - run: gh release`);
+  check(linked, 0);
+  check(linked.replace('outputs.bundle', 'outputs.missing'), 1, /missing upstream/);
+  check(linked.replace('store.outputs.artifact-id', 'store.outputs.artifact-url'), 1, /invalid upstream/);
+  check(linked.replace('id: store','id: other'), 1, /invalid upstream/);
+  check(linked.replace('run: gh release create v1.2.3', 'uses: softprops/action-gh-release@v3\n        with:\n          files: dist/*\n          fail_on_unmatched_files: false'), 1, /unmatched files/);
   check(release.replace('needs: verify', 'needs: verify\n    if: always()'), 1, /bypass/);
   check(release.replace('needs: compile', '').replace('test --no-build', 'test'), 1, /follow a build/);
   check(release.replace('needs: verify', 'needs: compile').replace('test --no-build', 'test --list-tests'), 1, /no direct dotnet test/, file, '--require-tests');

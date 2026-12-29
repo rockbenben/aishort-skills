@@ -28,7 +28,7 @@ node "{SKILL_DIR}/scripts/check-deployment.mjs" trace deployment-trace.json
 
 ## 部署事件
 
-更新记录包含附件时提供 tag、可信[清单](release-plan.json)对象 plan、arch 和可选的 variant，remote 对应 plan.version。需要自定义排序时在记录中提供 versionOrder 数组。
+更新记录包含附件时提供 app、arch 和可选的 tag、variant，省略 tag 时按 v 加版本号匹配。自定义命名时用可信[清单](release-plan.json)对象 plan 和精确的 tag 替代 app，remote 对应 plan.version。需要自定义排序时在记录中提供 versionOrder 数组。
 
 按[部署测试](../tests/deployment.test.mjs)填写 trace 数组。全用户安装选 `machine`，跨账户选 `crossAccount`。窗口证据见[采集指南](collection.md)。
 

@@ -121,9 +121,17 @@ internal static class HotkeyCapture
         Enumerable.Range('0', 10).Concat(Enumerable.Range('A', 26)).Concat(Enumerable.Range(1, 254))
             .Select(KeyInterop.KeyFromVirtualKey).Distinct().Where(IsMain).Where(supported);
 
+    // Compatibility preset for callers that used allowPrefix before explicit key lists.
+    internal static Key[] DefaultPrefixes() =>
+        [Key.CapsLock, .. Enumerable.Range((int)Key.F1, 24).Select(code => (Key)code)];
+
+    public static bool ValidGlobal(HotkeyBinding b, bool allowBare, bool allowPrefix) =>
+        ValidGlobal(b, allowBare, allowPrefix ? DefaultPrefixes() : null);
+
     // Apply to the assembled picker value and imported bindings too. Prefix requires a separate backend.
-    public static bool ValidGlobal(HotkeyBinding b, bool allowBare = false, Key[]? prefixKeys = null)
+    public static bool ValidGlobal(HotkeyBinding b, bool allowBare = false, Key[]? prefixKeys = null, bool allowPrefix = false)
     {
+        if (allowPrefix) prefixKeys ??= DefaultPrefixes();
         if (!IsMain(b.Main) || !Enum.IsDefined(b.Prefix) || (uint)b.Mods > 15) return false;
         if (Groups.Any(g => (b.Side & (g.L | g.R)) != 0 && !b.Mods.HasFlag(g.Mod))) return false;
         if (b.Prefix != Key.None && (prefixKeys?.Contains(b.Prefix) != true || !CanHold(b.Prefix) || b.Main == b.Prefix)) return false;

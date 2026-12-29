@@ -30,11 +30,12 @@ internal partial class HotkeyPickerWindow : Window
     private readonly Func<HotkeyBinding, string?>? validate;
     internal HotkeyBinding? Result { get; private set; }
 
-    internal HotkeyPickerWindow(HotkeyBinding? current = null, Key[]? prefixKeys = null,
+    internal HotkeyPickerWindow(HotkeyBinding? current = null, bool allowPrefix = false,
         bool allowBare = false, Func<Key, bool>? supported = null,
         Func<HotkeyBinding, string?>? validate = null, Func<IDisposable>? suspend = null,
-        bool allowSides = false)
+        bool allowSides = false, Key[]? prefixKeys = null)
     {
+        if (allowPrefix) prefixKeys ??= HotkeyCapture.DefaultPrefixes();
         InitializeComponent();
         this.allowBare = allowBare;
         this.validate = validate;

@@ -140,10 +140,19 @@ function update(s, archiveOnly = false) {
   else require(typeof s.prompt === 'boolean' && (!s.prompt || newer), 'prompt for non-newer version');
   if (s.asset !== undefined) {
     const plan = s.plan;
-    const matches = plan?.packages?.filter(p => p.arch === s.arch && (p.variant ?? '') === (s.variant ?? ''));
-    require(newer && plan?.version === s.remote && text(plan.tag) && plan.tag === s.tag &&
-      matches?.length === 1 && basename(s.asset) === matches[0].name &&
-      plan.packages.filter(p => p.name.toLowerCase() === matches[0].name.toLowerCase()).length === 1, 'wrong update asset');
+    require(newer, 'wrong update asset');
+    if (plan) {
+      const matches = plan.packages?.filter(p => p.arch === s.arch && (p.variant ?? '') === (s.variant ?? ''));
+      require(plan.version === s.remote && text(plan.tag) && plan.tag === s.tag &&
+        matches?.length === 1 && basename(s.asset) === matches[0].name &&
+        plan.packages.filter(p => p.name.toLowerCase() === matches[0].name.toLowerCase()).length === 1, 'wrong update asset');
+    } else {
+      const version = s.remote.replace(/^v(?=\d)/, '');
+      const tag = s.tag ?? 'v' + version;
+      const suffix = s.variant ? '-' + s.variant : '';
+      require(text(s.app) && tag.replace(/^v(?=\d)/, '') === version &&
+        basename(s.asset) === s.app + '-' + tag + '-win-' + s.arch + suffix + '.zip', 'wrong update asset');
+    }
     require(hash(s.sha256) && digest(s.asset) === s.sha256.toLowerCase(), 'archive SHA256 mismatch');
   }
 }

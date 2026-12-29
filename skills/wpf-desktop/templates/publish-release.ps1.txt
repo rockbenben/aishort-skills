@@ -2,7 +2,11 @@
 [CmdletBinding()]
 param(
     [ValidateSet('Guard', 'VerifyDraft', 'Publish')][string]$Phase = 'Guard',
-    [Parameter(Mandatory)][string]$Plan,
+    [string]$Plan,
+    [string]$AppName,
+    [string[]]$ZipTargets,
+    [switch]$PortableOnly,
+    [string]$ExpectedProductVersion,
     [Parameter(Mandatory)][string]$Tag,
     [Parameter(Mandatory)][ValidatePattern('\A[0-9a-f]{40}\z')][string]$Commit,
     [Parameter(Mandatory)][string]$AssetDirectory,
@@ -12,7 +16,11 @@ param(
     [ValidatePattern('^[1-9]\d*$')][string]$ReleaseId
 )
 $ErrorActionPreference = 'Stop'
-$spec = & "$PSScriptRoot/read-release-plan.ps1" -Plan $Plan -Tag $Tag
+$naming = @{}
+foreach ($key in 'Plan','AppName','ZipTargets','PortableOnly','ExpectedProductVersion','Tag') {
+    if ($PSBoundParameters.ContainsKey($key)) { $naming[$key] = $PSBoundParameters[$key] }
+}
+$spec = & "$PSScriptRoot/read-release-plan.ps1" @naming
 if ($MakeLatest -and $Prerelease) { throw 'Cannot promote a prerelease' }
 $repo = $env:GITHUB_REPOSITORY
 if ($repo -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { throw 'Expected GITHUB_REPOSITORY' }

@@ -71,6 +71,10 @@ test('release metadata checked against deps and actual ZIP bytes',windows,t => {
   write('release.json',{tag_name:'preview/rc2',assets:[{name:asset,digest:'sha256:'+createHash('sha256').update('fixture').digest('hex')}]});
   write(asset,'fixture');
   run(args);
+  const standard = 'App-v1.2.0-win-arm64.zip';
+  write(standard,'fixture');
+  write('standard.json',{tag_name:'v1.2.0',assets:[{name:standard,digest:'sha256:'+createHash('sha256').update('fixture').digest('hex')}]});
+  run(['archive','App.deps.json','-Release','standard.json','-Asset',standard]);
   write(asset,'changed');
   run(args,/SHA256 mismatch/);
 });

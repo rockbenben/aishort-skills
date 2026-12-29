@@ -6,9 +6,19 @@
 
 ## 可选发布工具
 
-从[发布清单示例](release-plan.json)开始。由项目提供可信的 plan.json，打包、发布核验和更新选择使用同一份清单。不要从下载结果反推期望文件。将[清单读取脚本](../templates/read-release-plan.ps1.txt)和所需的[打包](../templates/package-release.ps1.txt)、[GitHub 发布](../templates/publish-release.ps1.txt)脚本复制到 tools，去掉 .txt。
+将[命名与清单脚本](../templates/read-release-plan.ps1.txt)和所需的[打包](../templates/package-release.ps1.txt)、[GitHub 发布](../templates/publish-release.ps1.txt)脚本复制到 tools，去掉 .txt。常用命名直接传应用名和标签，打包与发布核验共用参数。
 
-旧调用迁移时，把原先由应用名、标签和架构拼出的文件名逐一写入清单。用 -Plan 传入清单路径，保留 -Tag 核对本次构建。仅提供便携版时省略 installer 和 -Installer。原先依赖自动烟测的项目需显式开启。
+```powershell
+$release = @{ AppName = 'App'; Tag = 'v1.2.3'; ZipTargets = @('x64', 'arm64'); PortableOnly = $true }
+./tools/package-release.ps1 @release -PublishRoot artifacts/build -OutputDirectory artifacts/release
+./tools/publish-release.ps1 @release -Commit $env:GITHUB_SHA -AssetDirectory artifacts/release
+```
+
+上例将 publish-x64 和 publish-arm64 中的 App.exe 及其资源打包为 App-v1.2.3-win-x64.zip 和 App-v1.2.3-win-arm64.zip。省略 ZipTargets 时只取 x64，已有多包项目需明确列出全部目标。可用 x64-compact 等后缀区分包型。含安装器时移除 PortableOnly，打包用 -Installer 指定源文件，输出 App-v1.2.3-setup.exe。产品版本默认取标签去掉数字前的 v，可用 -ExpectedProductVersion 覆盖。
+
+### 自定义命名
+
+标签含路径、应用名与包名不一致或目录另有约定时，用 -Plan 替代上述命名参数，保留 -Tag。由项目提供可信的[发布清单](release-plan.json)，不要从下载结果反推期望文件。
 
 - tag 与本次 Git 标签精确匹配。version 填 EXE 的产品版本，可省略构建元数据。executable 是应用文件名。
 - 每个 ZIP 指定 name、arch 和 PublishRoot 下的一级目录 directory。支持 x86、x64 和 arm64。同架构多包用不同的 variant 区分。profile 与 selfContained 供[构建核验](deployment-checks.md)选用。
@@ -20,9 +30,11 @@ $tag = $env:GITHUB_REF_NAME
 ./tools/publish-release.ps1 -Plan plan.json -Tag $tag -Commit $env:GITHUB_SHA -AssetDirectory artifacts/release
 ```
 
-打包时用 -NativeLibraries 和 -RequiredFiles 声明外置依赖。需要签名时加 -RequireSigning。执行烟测需提供同目录的[烟测脚本](../templates/test-release-smoke.ps1.txt)，用 -Smoke 开启，传入自定义标记或环境也会开启。其他架构在对应主机上另验。使用[安装测试](../templates/test-installed-release.ps1.txt)时，在全新普通账户中传入 -ExecutableName 和 -SettingsRelativePath，后者相对 ApplicationData，使用本地目录时加 `-SettingsRoot LocalApplicationData`。
+打包时用 -NativeLibraries 和 -RequiredFiles 声明外置依赖。需要签名时加 -RequireSigning。执行烟测需提供同目录的[烟测脚本](../templates/test-release-smoke.ps1.txt)，按应用名打包默认执行烟测，确需跳过时传入 `-Smoke:$false` 并注明缺口。清单模式用 -Smoke 开启。显式提供烟测标记或环境时也会执行。其他架构在对应主机上另验。使用[安装测试](../templates/test-installed-release.ps1.txt)时，在全新普通账户中传入 -ExecutableName 和 -SettingsRelativePath，后者相对 ApplicationData，使用本地目录时加 `-SettingsRoot LocalApplicationData`。
 
 GitHub 脚本使用 gh 和 GITHUB_REPOSITORY。默认 Guard 只读核对本地清单、标签提交及重复发布。草稿及上传由项目流程负责。用 `-Phase VerifyDraft -ReleaseId <编号>` 比对草稿、附件及摘要。预发布加 -Prerelease。仅获授权后才用 Publish 阶段公开对应草稿并下载复核。公开后的核验失败需报告，不自动重发。
+
+发布前确认测试与打包使用同一提交，跨任务传递本轮上传的构件 ID。签名应先于最终摘要计算。上传缺件时停止，草稿核验失败保留草稿。并发发布时按发布渠道串行处理，防止交错更新。检查脚本能跟踪直接的 needs 与步骤输出引用，仍需从实际运行记录核对提交和文件摘要。
 
 默认不设为 Latest。需要提升正式版时显式加 -MakeLatest，已有正式版时用 -ExpectedLatestTag 核对当前 Latest。发布次序由项目确定，脚本不按标签猜版本大小。签名及写权限仅给可信任务。
 

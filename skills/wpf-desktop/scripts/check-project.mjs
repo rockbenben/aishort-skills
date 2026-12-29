@@ -7,6 +7,29 @@ const disabled = value => /^(?:\$\{\{\s*)?false(?:\s*\}\})?$/i.test(String(value
 const optional = item => item['continue-on-error'] != null && !disabled(item['continue-on-error']);
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 
+// Follow direct cross-job artifact references without prescribing job or step IDs.
+function checkArtifactSource(step, jobs, needs, label, issues) {
+  const inputs = step.with ?? {};
+  const ids = inputs['artifact-ids'];
+  if (!ids) return;
+  if (inputs.name || inputs.pattern) issues.push(label + ': conflicting artifact selectors');
+  const ref = /^\s*\$\{\{\s*needs\.([\w-]+)\.outputs\.([\w-]+)\s*\}\}\s*$/.exec(ids);
+  if (!ref) return; // Literal IDs and custom expressions need separate evidence.
+  const [, jobId, key] = ref;
+  const source = jobs[jobId];
+  if (!needs.includes(jobId) || !source || (!source.uses && !source.outputs?.[key])) {
+    issues.push(label + ': missing upstream artifact output');
+    return;
+  }
+  const output = /^\s*\$\{\{\s*steps\.([\w-]+)\.outputs\.([\w-]+)\s*\}\}\s*$/.exec(source.outputs?.[key]);
+  if (!output) return;
+  const upload = source.steps?.find(item => item?.id === output[1]);
+  if (!upload || disabled(upload.if) || optional(upload) ||
+      (/^actions\/upload-artifact@/i.test(upload.uses ?? '') && output[2] !== 'artifact-id')) {
+    issues.push(label + ': invalid upstream artifact ID');
+  }
+}
+
 function checkWorkflow(workflow, requireTests) {
   const jobs = workflow?.jobs;
   if (!object(jobs) || !Object.keys(jobs).length) return ['expected a nonempty jobs mapping'];
@@ -31,6 +54,8 @@ function checkWorkflow(workflow, requireTests) {
       const label = id + ' step ' + (i + 1);
       if (!object(step) || (!step.uses && !step.run)) { issues.push(label + ': invalid step'); continue; }
       if (disabled(step.if)) continue;
+      if (/^actions\/download-artifact@/i.test(step.uses ?? ''))
+        checkArtifactSource(step, jobs, needs, label, issues);
       const lines = String(step.run ?? '').split(/\r?\n/).map(line => line.trim());
       const publishes = /^(?:softprops\/action-gh-release|ncipollo\/release-action)@/i.test(step.uses ?? '') ||
         lines.some(line => /^gh\s+release\s+(?:create|upload|edit)\b/i.test(line) ||
@@ -38,6 +63,9 @@ function checkWorkflow(workflow, requireTests) {
       if (publishes) {
         const bypass = [job.if, step.if].some(condition => /\b(?:always|failure)\s*\(/i.test(condition));
         if (bypass || optional(job) || optional(step)) issues.push(label + ': release can bypass failure checks');
+        if (/^softprops\/action-gh-release@/i.test(step.uses ?? '') && step.with?.files &&
+            [false, 'false'].includes(step.with.fail_on_unmatched_files))
+          issues.push(label + ': release ignores unmatched files');
         releases.push({id, label, built: builds.has(id), implicit: implicitBuilds.has(id), tested: tests.has(id)});
         if (permissions != null && permissions !== 'write-all' && permissions.contents !== 'write' &&
             !step.with?.token && !step.env?.GH_TOKEN && !job.env?.GH_TOKEN && !workflow.env?.GH_TOKEN)

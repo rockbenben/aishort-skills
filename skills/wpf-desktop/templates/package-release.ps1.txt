@@ -2,7 +2,11 @@
 # Copy beside read-release-plan.ps1. Add test-release-smoke.ps1 for executable probes.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][string]$Plan,
+    [string]$Plan,
+    [string]$AppName,
+    [string[]]$ZipTargets,
+    [switch]$PortableOnly,
+    [string]$ExpectedProductVersion,
     [Parameter(Mandatory)][string]$Tag,
     [Parameter(Mandatory)][string]$PublishRoot,
     [switch]$Smoke,
@@ -15,10 +19,15 @@ param(
     [string[]]$NativeLibraries = @()
 )
 $ErrorActionPreference = 'Stop'
-$spec = & "$PSScriptRoot/read-release-plan.ps1" -Plan $Plan -Tag $Tag
+$naming = @{}
+foreach ($key in 'Plan','AppName','ZipTargets','PortableOnly','ExpectedProductVersion','Tag') {
+    if ($PSBoundParameters.ContainsKey($key)) { $naming[$key] = $PSBoundParameters[$key] }
+}
+$spec = & "$PSScriptRoot/read-release-plan.ps1" @naming
 if ([bool]$Installer -ne [bool]$spec.installer) { throw 'Installer must match the release plan' }
 $ExpectedProductVersion = $spec.version
 $smokeScript = $null
+if (!$Plan -and !$PSBoundParameters.ContainsKey('Smoke')) { $Smoke = $true }
 if ($Smoke -or $SmokeMarker -or $SmokeEnvironment.Count) {
     $smokeScript = (Resolve-Path -LiteralPath "$PSScriptRoot/test-release-smoke.ps1").ProviderPath
     $smokeOptions = @{ SmokeEnvironment = $SmokeEnvironment }
