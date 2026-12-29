@@ -48,6 +48,8 @@ $tag = $env:GITHUB_REF_NAME
 
 GitHub 脚本使用 gh 和 GITHUB_REPOSITORY。默认 Guard 只读核对本地清单、标签提交及重复发布。草稿及上传由项目流程负责。用 `-Phase VerifyDraft -ReleaseId <编号>` 比对草稿、附件及摘要。预发布加 -Prerelease。仅获授权后才用 Publish 阶段公开对应草稿并下载复核。公开后的核验失败需报告，不自动重发。
 
+完整发布模板中，`-ZipTargets` 接收 PowerShell 字符串数组，可分别给每个目标加引号。整串加引号会被当成一个目标。Guard 和 Publish 都须指定 `-AssetDirectory`，与下载和上传使用同一目录。可写 `release-assets`、`./release-assets` 或 `$env:GITHUB_WORKSPACE/release-assets`。
+
 发布前确认测试与打包使用同一提交，跨任务传递本轮上传的构件 ID。签名应先于最终摘要计算。上传缺件时停止，草稿核验失败保留草稿。并发发布时按发布渠道串行处理，防止交错更新。检查脚本能跟踪直接的 needs 与步骤输出引用，仍需从实际运行记录核对提交和文件摘要。
 
 独立脚本默认不设为 Latest。需要提升正式版时显式加 -MakeLatest，标签 vX.Y.Z 与产品版本一致的正式版自动启用稳定渠道检查，拒绝回退到已公开稳定版之前，提升前复核当前 Latest。-StableChannel 可强制要求该格式。其他渠道如已有正式版，用 -ExpectedLatestTag 核对当前 Latest。其他标签策略由项目决定。签名及写权限仅给可信任务。

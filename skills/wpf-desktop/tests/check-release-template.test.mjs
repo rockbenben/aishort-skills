@@ -26,6 +26,23 @@ test('release template rejects non-stable tags before signing', {skip:process.pl
   assert.equal(r.status,0,r.stderr);
 });
 
+test('PowerShell binds separate ZIP targets and workspace paths as expected', {skip:process.platform !== 'win32'}, () => {
+  const result = spawnSync('pwsh', ['-NoProfile', '-Command', `
+    $ErrorActionPreference = 'Stop'
+    function Test-ReleaseBinding {
+      [CmdletBinding()]param([string[]]$ZipTargets, [Parameter(Mandatory)][string]$AssetDirectory)
+      if ([IO.Path]::GetFullPath($AssetDirectory, $PWD.Path) -ne (Join-Path $PWD 'release-assets')) { throw 'Wrong path' }
+      $ZipTargets.Count
+    }
+    $env:GITHUB_WORKSPACE = $PWD.Path
+    Test-ReleaseBinding -ZipTargets x64,x64-needs-dotnet10,arm64,arm64-needs-dotnet10 -AssetDirectory ./release-assets
+    Test-ReleaseBinding -ZipTargets 'x64', "x64-needs-dotnet10", arm64, arm64-needs-dotnet10 -AssetDirectory $env:GITHUB_WORKSPACE/release-assets
+    Test-ReleaseBinding -ZipTargets "x64,x64-needs-dotnet10,arm64,arm64-needs-dotnet10" -AssetDirectory "$env:GITHUB_WORKSPACE/release-assets"
+  `], {encoding:'utf8'});
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.stdout.trim().split(/\s+/), ['4','4','1']);
+});
+
 test('full release template rejects missing verification and publication safeguards', t => {
   const cwd = mkdtempSync(join(tmpdir(), 'WPF project '));
   t.after(() => rmSync(cwd, {force: true, recursive: true}));
@@ -38,6 +55,24 @@ test('full release template rejects missing verification and publication safegua
     if (diagnostic) assert.match(result.stderr, diagnostic);
   }
   check(template, 0);
+  const targets = 'x64,x64-needs-dotnet10,arm64,arm64-needs-dotnet10';
+  check(template.replaceAll(targets, `'x64', "x64-needs-dotnet10", arm64, arm64-needs-dotnet10`), 0);
+  const directory = '-AssetDirectory release-assets';
+  for (const path of ['./release-assets', '$env:GITHUB_WORKSPACE/release-assets', '"$Env:GITHUB_WORKSPACE/release-assets"', '$PWD/release-assets'])
+    check(template.replaceAll(directory, '-AssetDirectory ' + path), 0);
+  for (const phase of ['Guard', 'Publish']) {
+    const mutate = (from, to) => template.split('\n').map(line =>
+      line.includes('-Phase ' + phase) ? line.replace(from, to) : line).join('\n');
+    for (const quote of ['"', "'"]) check(mutate(targets, quote + targets + quote), 1, /ZipTargets/);
+    for (const bad of ['', '-AssetDirectory', '-AssetDirectory ""', '-AssetDirectory other', "-AssetDirectory '$env:GITHUB_WORKSPACE/release-assets'"])
+      check(mutate(directory, bad), 1, /AssetDirectory/);
+    check(mutate(directory, '-AssetDirectroy release-assets'), 1, /AssetDirectroy/);
+    check(mutate(directory, directory + ' -Unknown dummy'), 1, /Unknown/);
+  }
+  check(template.replace(targets, '"' + targets + '"'), 1, /targets must agree/);
+  check(template.replace('path: release-assets', 'path: elsewhere'), 1, /download artifacts/);
+  check(template.replace(directory, directory + ' -assetdirectory other'), 1, /duplicate parameter/);
+  check(template.replace('-ReleaseId $env:RELEASE_ID', '-ReleaseId:$Env:RELEASE_ID'), 0);
   check(template.replace('-ReleaseId $env:RELEASE_ID', '-ReleaseId "$env:RELEASE_ID"'), 0);
   const id = '-ReleaseId $env:RELEASE_ID';
   const reordered = template.replace(' ' + id, '').replace('-Phase Publish', '-Phase Publish -releaseid   ($env:RELEASE_ID)');

@@ -5,29 +5,73 @@ const script = step => String(step?.run ?? '').replace(/^\s*#.*$/gm, '').replace
 const action = (job, name) => job.steps.find(step => step.uses?.startsWith(name + '@'));
 const needs = (job, name) => [job.needs].flat().includes(name);
 
+// Quotes may surround individual elements, never the entire PowerShell array.
+const targets = ['x64', 'x64-needs-dotnet10', 'arm64', 'arm64-needs-dotnet10'];
+function readTargets(line, pos) {
+  const element = /[ \t]*(?:"([\w-]+)"|'([\w-]+)'|([\w-]+))/y;
+  const comma = /[ \t]*,/y;
+  for (const [i, target] of targets.entries()) {
+    if (i) {
+      comma.lastIndex = pos;
+      if (!comma.test(line)) return null;
+      pos = comma.lastIndex;
+    }
+    element.lastIndex = pos;
+    const item = element.exec(line);
+    if (!item || (item[1] ?? item[2] ?? item[3]) !== target) return null;
+    pos = element.lastIndex;
+  }
+  return /^(?:[ \t]+(?:-|#)|[ \t]*$)/.test(line.slice(pos)) ? pos : null;
+}
+
 // Parse only the template's single PowerShell invocation. Never execute workflow text.
-function releaseArguments(step) {
+const releaseValues = new Set(['phase', 'appname', 'tag', 'commit', 'assetdirectory', 'releaseid',
+  'expectedlatesttag', 'expectedproductversion']);
+function releaseArguments(step, issues) {
   const line = script(step).trim();
   const path = /^\.[\w./-]*\/publish-release\.ps1(?=[ \t])/.exec(line);
   if (!path) return null;
   const args = new Map();
-  const parameter = /[ \t]+-([a-z]+)(?=[ \t]|$)/iy;
-  const value = /[ \t]+(?:"([^"\r\n]*)"|'([^'\r\n]*)'|\((\$env:\w+)\)|([\w.,:/-]+|\$env:\w+))(?=[ \t]|$)/iy;
+  const parameter = /[ \t]+-([a-z]+)(?=[: \t]|$)/iy;
+  const value = /(?:[ \t]+|:[ \t]*)(?:"([^"\r\n]*)"|'([^'\r\n]*)'|\((\$env:\w+)\)|([\w.:/-]+|\$(?:env:\w+|PWD)(?:\/[\w./-]+)?))(?=[ \t]|$)/iy;
   let pos = path[0].length;
   while (pos < line.length) {
     if (/^[ \t]+#[^\r\n]*$/.test(line.slice(pos))) break;
     parameter.lastIndex = pos;
-    const key = parameter.exec(line)?.[1].toLowerCase();
-    if (!key || args.has(key)) return null;
+    const raw = parameter.exec(line)?.[1];
+    const key = raw?.toLowerCase();
+    if (!key) return null;
+    if (args.has(key)) {
+      issues.push('release: duplicate parameter -' + raw);
+      return null;
+    }
     pos = parameter.lastIndex;
     if (key === 'makelatest' || key === 'stablechannel') {
       args.set(key, true);
       continue;
     }
+    if (key === 'ziptargets') {
+      if (line[pos] === ':') pos++;
+      pos = readTargets(line, pos);
+      if (pos === null) {
+        issues.push('release: -ZipTargets must agree with the package array; quote each target separately');
+        return null;
+      }
+      args.set(key, targets);
+      continue;
+    }
+    if (!releaseValues.has(key)) {
+      issues.push('release: unexpected publish-release.ps1 parameter -' + raw);
+      return null;
+    }
     value.lastIndex = pos;
     const match = value.exec(line);
-    if (!match || match[2]?.includes('$') || match[4]?.startsWith('-')) return null;
-    args.set(key, match[1] ?? match[2] ?? match[3] ?? match[4]);
+    if (!match || match[2]?.includes('$') || match[4]?.startsWith('-')) {
+      issues.push('release: invalid or missing value for -' + raw);
+      return null;
+    }
+    const argument = match[1] ?? match[2] ?? match[3] ?? match[4];
+    args.set(key, argument.replace(/^\$env:/i, '$env:'));
     pos = value.lastIndex;
   }
   return args;
@@ -169,15 +213,22 @@ export function checkReleaseTemplate(workflow) {
   const draft = action(release, 'softprops/action-gh-release');
   const index = release.steps.indexOf(draft);
   const guard = release.steps[index - 1], publish = release.steps[index + 1];
-  const targets = 'x64,x64-needs-dotnet10,arm64,arm64-needs-dotnet10';
-  const command = script(pack);
-  const before = releaseArguments(guard), after = releaseArguments(publish);
+  const command = script(pack).trim();
+  const zipFlags = [...command.matchAll(/(?:^|\s)-ZipTargets\b:?/gi)];
+  const before = releaseArguments(guard, issues), after = releaseArguments(publish, issues);
   const phases = [before, after];
-  require(!/-PortableOnly\b/i.test(command) && (!/-ZipTargets\b/i.test(command) || command.includes('-ZipTargets ' + targets + ' ')) &&
+  const downloadPath = action(release, 'actions/download-artifact')?.with?.path;
+  require(typeof downloadPath === 'string' && /^(?:\.\/)?release-assets\/?$/.test(downloadPath),
+    'release: download artifacts into release-assets to match -AssetDirectory');
+  require(!/-PortableOnly\b/i.test(command) && zipFlags.length <= 1 &&
+    zipFlags.every(flag => readTargets(command, flag.index + flag[0].length) !== null) &&
     command.includes('-AppName ' + name + ' -Tag $env:TAG') &&
-    phases.every(args => args?.get('appname') === name && args?.get('tag') === '$env:TAG' &&
-      !args.has('portableonly') && (!args.has('ziptargets') || args.get('ziptargets') === targets)),
+    phases.every(args => args?.get('appname') === name && args?.get('tag') === '$env:TAG'),
     'release: package names and targets must agree');
+  for (const [phase, args] of [['Guard', before], ['Publish', after]]) {
+    if (args) require(/^(?:(?:\$env:GITHUB_WORKSPACE|\$PWD)\/)?(?:\.\/)?release-assets\/?$/.test(args.get('assetdirectory') ?? ''),
+      'release: ' + phase + ' requires -AssetDirectory pointing to release-assets');
+  }
   require(!/-Smoke\s*:/i.test(script(pack)), 'package: require unpacked smoke');
   require(phases.every(args => args?.has('makelatest') && args.get('commit') === '$env:SOURCE_COMMIT'),
     'release: require stable version and verified commit');
