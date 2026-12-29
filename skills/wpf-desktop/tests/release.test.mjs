@@ -48,31 +48,36 @@ test('normalizePwshOutput unwraps 80-column ConciseView errors with ANSI escapes
   assert.match(normalizePwshOutput(wrapped), /Release manifest does not describe the packaged assets with LF line endings: \/tmp\/wpf-publish-S48piJ\/assets/);
 });
 
-test('WPF package and publication reject the same malformed tags before touching assets', {
-  skip: process.platform !== 'win32' && spawnSync('pwsh', ['-NoProfile', '-Command', 'exit']).error?.code === 'ENOENT',
-}, () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-tags-'));
-  try {
-    for (const name of ['package-release', 'publish-release']) {
-      fs.copyFileSync(path.join(skill, `templates/${name}.ps1.txt`), path.join(root, `${name}.ps1`));
-    }
-    const result = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', `
-      $ErrorActionPreference = 'Stop'
-      foreach ($tag in @('V1.2.3', 'v01.2.3', 'v1.02.3', 'v1.2.٣', 'v1.2.3-rc.1', "v1.2.3\`n")) {
-        $tasks = @(
-          { ./package-release.ps1 -AppName App -Tag $tag -PublishRoot missing -Installer missing }
-          { ./publish-release.ps1 -AppName App -Tag $tag -Commit ('a' * 40) -AssetDirectory missing -Phase Guard }
-        )
-        foreach ($task in $tasks) {
-          try { & $task; throw 'Accepted invalid tag' } catch [System.Management.Automation.ParameterBindingException] {
-            if ($_.Exception.ParameterName -ne 'Tag') { throw }
-          }
-        }
-      }
-      exit 0
-    `], {cwd: root, encoding: 'utf8'});
-    assert.equal(result.status, 0, result.error?.message || result.stderr);
-  } finally { fs.rmSync(root, {recursive: true, force: true}); }
+function plan(tag = 'v1.2.3', version = '1.2.3') {
+  return {tag, version, executable:'Xxx.exe', installer:'Xxx-' + tag + '-setup.exe',
+    packages:['x64','arm64'].flatMap(arch => ['', '-needs-dotnet10'].map(variant => ({
+      arch, variant, directory:'publish-' + arch + variant, name:'Xxx-' + tag + '-win-' + arch + variant + '.zip'
+    })))};
+}
+function copyReader(root) {
+  fs.copyFileSync(path.join(skill,'templates/read-release-plan.ps1.txt'),path.join(root,'read-release-plan.ps1'));
+}
+
+test('release plans reject unsafe names and ambiguous variants before packaging', {skip:process.platform !== 'win32'}, t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'wpf-plan-'));
+  t.after(() => fs.rmSync(root,{recursive:true,force:true}));
+  copyReader(root);
+  const check = (data, tag = data.tag) => {
+    fs.writeFileSync(path.join(root,'plan.json'),JSON.stringify(data));
+    return spawnSync('pwsh',['-NoProfile','-File','read-release-plan.ps1','-Plan','plan.json','-Tag',tag],{cwd:root,encoding:'utf8'});
+  };
+  const example = JSON.parse(fs.readFileSync(path.join(skill,'references/release-plan.json'),'utf8'));
+  assert.equal(check(example).status,0);
+  const custom = plan('preview/2026.12-rc.2','2026.12.0.4');
+  custom.installer = 'Setup.msi';
+  for (const p of custom.packages) p.name = p.directory + '.zip';
+  assert.equal(check(custom).status,0);
+  assert.notEqual(check(custom,'other').status,0);
+  for (const installer of ['../outside.exe', 'bad\\nname.exe', 'CON.exe', 'sha256sums.TXT', custom.packages[0].name]) {
+    assert.notEqual(check({...custom,installer}).status,0,installer);
+  }
+  custom.packages[1].variant = '';
+  assert.match(check(custom).stderr,/Ambiguous/);
 });
 
 test('WPF publication validates the artifact, draft, latest and public assets', {
@@ -80,6 +85,8 @@ test('WPF publication validates the artifact, draft, latest and public assets', 
 }, () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wpf-publish-'));
   try {
+    copyReader(root);
+    fs.writeFileSync(path.join(root,'plan.json'),JSON.stringify(plan()));
     const tag = 'v1.2.3';
     const commit = 'a'.repeat(40);
     const directory = path.join(root, 'assets');
@@ -106,7 +113,7 @@ $draft = @{ id = 42; tag_name = 'v1.2.3'; draft = $true; prerelease = $false }
 function gh {
     $global:LASTEXITCODE = 0
     switch ($args[1]) {
-        'repos/demo/Wpf/commits/tags/v1.2.3' {
+        'repos/demo/Wpf/commits/tags%2Fv1.2.3' {
             $sha = if ($env:CASE -eq 'moved') { 'b' * 40 } else { $fixture.sha }
             @{ sha = $sha } | ConvertTo-Json -Compress
         }
@@ -120,9 +127,11 @@ function gh {
         }
         'repos/demo/Wpf/releases/42' {
             if ($args -contains 'PATCH') {
-                if ($args -notcontains 'draft=false' -or $args -notcontains 'make_latest=true') { throw 'Incorrect publish request' }
+                $latest = if ($env:CASE -in 'wrong-latest','promote') { 'true' } else { 'false' }
+                if ($args -notcontains 'draft=false' -or $args -notcontains "make_latest=$latest") { throw 'Incorrect publish request' }
                 New-Item -ItemType File -Path "$PSScriptRoot/published.txt" -Force | Out-Null
-                '{"id":42,"tag_name":"v1.2.3","draft":false,"prerelease":false}'
+                $draft.draft = $false
+                $draft | ConvertTo-Json -Compress
             } else {
                 if ($env:CASE -eq 'wrong-draft') { $draft.tag_name = 'v1.2.4' }
                 $draft | ConvertTo-Json -Compress
@@ -157,20 +166,21 @@ function gh {
         default { throw "Unexpected gh command: $args" }
     }
 }
-$options = @{ Phase = $Phase; AppName = 'Xxx'; Tag = 'v1.2.3'; Commit = $fixture.sha; AssetDirectory = "$PSScriptRoot/assets" }
-if ($Phase -eq 'Publish') { $options.ReleaseId = '42' }
-if ($env:CASE -eq 'portable') { $options.PortableOnly = $true; $options.ZipTargets = @('x64') }
+$options = @{ Phase = $Phase; Plan = 'plan.json'; Tag = 'v1.2.3'; Commit = $fixture.sha; AssetDirectory = "$PSScriptRoot/assets" }
+if ($env:CASE -eq 'preview') {
+    $options.Prerelease = $true
+    $draft.prerelease = $true
+}
+if ($Phase -ne 'Guard') { $options.ReleaseId = '42' }
+if ($env:CASE -in 'wrong-latest','older','promote') { $options.MakeLatest = $true }
+if ($env:CASE -eq 'portable') { $options.Plan = 'single.json' }
 & "$PSScriptRoot/publish-release.ps1" @options
 `);
     const run = (phase, mode, expected, published = false) => {
       fs.rmSync(mutation, {force: true});
       const env = {...process.env, GITHUB_REPOSITORY: 'demo/Wpf', CASE: mode};
-      if (process.platform === 'win32') {
-        // Use the same GNU checksum tool as the release job.
-        const gitBin = path.join(process.env.ProgramFiles, 'Git', 'usr', 'bin');
-        env.PATH = `${gitBin}${path.delimiter}${process.env.PATH}`;
-      }
-      const result = spawnSync('pwsh', ['-NoProfile', '-File', path.join(root, 'test.ps1'), phase], {env, encoding: 'utf8'});
+
+      const result = spawnSync('pwsh', ['-NoProfile', '-File', path.join(root, 'test.ps1'), phase], {cwd:root, env, encoding: 'utf8'});
       const output = normalizePwshOutput(result.stdout + result.stderr);
       assert.equal(result.status, expected ? 1 : 0, output);
       if (expected) assert.match(output, expected);
@@ -180,22 +190,31 @@ if ($env:CASE -eq 'portable') { $options.PortableOnly = $true; $options.ZipTarge
     run('Guard', 'moved', /no longer points/);
     run('Guard', 'api', /GitHub API failed/);
     run('Guard', 'published', /already public/);
-    run('Guard', 'older', /newer stable version/);
+    run('Guard', 'older', /Latest changed/);
     fs.writeFileSync(manifest, sums.replaceAll('\n', '\r\n'));
     run('Guard', 'valid', /LF line endings/);
     fs.writeFileSync(manifest, sums);
-    run('Publish', 'wrong-draft', /unpublished stable draft/);
+    run('Publish', 'wrong-draft', /unpublished draft/);
     run('Publish', 'missing-asset', /Draft asset inventory/);
     run('Publish', 'extra-asset', /Draft asset inventory/);
     run('Publish', 'wrong-digest', /Draft asset differs/);
     run('Publish', 'wrong-latest', /Latest does not point/, true);
     run('Publish', 'wrong-download', /manifest does not describe/, true);
     run('Publish', 'changed-download-with-manifest', /Published asset differs from the verified draft/, true);
+    run('VerifyDraft', 'valid');
+    run('Publish', 'preview', null, true);
     run('Publish', 'valid', null, true);
+    run('Publish', 'promote', null, true);
+    const single = plan();
+    delete single.installer;
+    single.packages.length = 1;
+    fs.writeFileSync(path.join(root,'single.json'),JSON.stringify(single));
     run('Guard', 'portable', /asset inventory/);
     for (const file of files.filter(file => file !== files[1])) fs.unlinkSync(path.join(directory, file));
     fs.writeFileSync(manifest, sums.split('\n')[1] + '\n');
     run('Guard', 'portable');
+    fs.writeFileSync(path.join(directory,files[1]),'');
+    run('Guard', 'portable', /Empty release file/);
   } finally {
     fs.rmSync(root, {recursive: true, force: true});
   }
@@ -217,7 +236,8 @@ test('WPF build checker evaluates project profiles and rejects inconsistent labe
     const single = 'Office build';
     writeProfile(single, 'win-x64', false);
     writeProfile('win-x64', 'win-x64', false);
-    const check = () => spawnSync('pwsh', ['-NoProfile', '-File', path.join(skill, 'scripts/check-build.ps1'), project, '-Profiles'],
+    const check = () => spawnSync('pwsh', ['-NoProfile', '-File', path.join(skill, 'scripts/check-build.ps1'), project, '-Profiles',
+      ...(fs.existsSync(path.join(root,'plan.json')) ? ['-Plan','plan.json'] : [])],
       {cwd: root, encoding: 'utf8', timeout: 30000});
     const standalone = check();
     assert.equal(standalone.status, 0, standalone.stderr);
@@ -227,11 +247,14 @@ test('WPF build checker evaluates project profiles and rejects inconsistent labe
       writeProfile(rid, rid, true);
       writeProfile(`${rid}-needs-dotnet10`, rid, false);
     }
+    fs.writeFileSync(path.join(root,'plan.json'), JSON.stringify({packages:[
+      {profile:'win-x64-needs-dotnet10',arch:'x64',selfContained:false},
+      {profile:'win-arm64',arch:'arm64',selfContained:true}
+    ]}));
     const valid = check();
     assert.equal(valid.status, 0, valid.error?.message || valid.stderr);
     writeProfile('win-x64-needs-dotnet10', 'win-x64', false, '../out/win-x64');
     assert.match(normalizePwshOutput(check().stderr), /share PublishDir/);
-    writeProfile('win-x64-needs-dotnet10', 'win-x64', false);
     writeProfile('win-x64-needs-dotnet10', 'win-x64', true);
     assert.match(normalizePwshOutput(check().stderr), /SelfContained=False/);
     writeProfile('win-x64-needs-dotnet10', 'win-x64', false);
@@ -258,16 +281,17 @@ test('WPF package step checks the EXE version, preserves resources and runs the 
     fs.writeFileSync(path.join(root, 'Program.cs'), `
       using System;
       using System.IO;
-      if (DesktopDelivery.UpdatePackage.SelectZip(new[] { "Xxx-v1.2.3-win-x64.zip", "Xxx-v1.2.3-win-arm64-needs-dotnet10.zip", "Xxx-v1.2.3-win-arm64.zip" }, "Xxx", "v1.2.3", System.Runtime.InteropServices.Architecture.Arm64) != "Xxx-v1.2.3-win-arm64.zip") return 2;
-      var x64Cache = DesktopDelivery.UpdatePackage.CacheDirectory("cache", "1.2.3", System.Runtime.InteropServices.Architecture.X64);
-      var armCache = DesktopDelivery.UpdatePackage.CacheDirectory("cache", "1.2.3", System.Runtime.InteropServices.Architecture.Arm64);
-      if (x64Cache == armCache || armCache == Path.Combine("cache", "1.2.3")) return 3;
-      foreach (var invalid in new[] { "../old", "01.2.3", "v1.02.3", "V1.2.3", "1.2.٣", "1.2.3\\n" }) {
-        try { DesktopDelivery.UpdatePackage.CacheDirectory("cache", invalid, System.Runtime.InteropServices.Architecture.Arm64); return 5; }
-        catch (ArgumentException) { }
-      }
-      try { DesktopDelivery.UpdatePackage.Cpu(System.Runtime.InteropServices.Architecture.X86); return 6; }
-      catch (PlatformNotSupportedException) { }
+      using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Environment.GetEnvironmentVariable("TRUSTED_PLAN")));
+      var spec = json.RootElement;
+      var tag = spec.GetProperty("tag").GetString();
+      var names = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(spec.GetProperty("packages").EnumerateArray(), p => p.GetProperty("name").GetString()));
+      if (DesktopDelivery.UpdatePackage.SelectZip(names, spec, tag) != names[0]) return 2;
+      if (DesktopDelivery.UpdatePackage.SelectZip(names, spec, "other") != null) return 3;
+      if (DesktopDelivery.UpdatePackage.SelectZip(names, spec, tag, variant:"absent") != null) return 4;
+      var cache = DesktopDelivery.UpdatePackage.CacheDirectory("cache", tag);
+      if (cache == DesktopDelivery.UpdatePackage.CacheDirectory("cache", tag, variant:"other") ||
+          cache == DesktopDelivery.UpdatePackage.CacheDirectory("cache", tag, System.Runtime.InteropServices.Architecture.Arm64) ||
+          Path.GetDirectoryName(Path.GetDirectoryName(cache)) != "cache") return 5;
       var smokeRoot = Directory.GetParent(Path.TrimEndingDirectorySeparator(Path.GetTempPath()))!.FullName;
       if (Environment.GetEnvironmentVariable("APPDATA") != Path.Combine(smokeRoot, "data")) return 4;
       var resource = Path.Combine(AppContext.BaseDirectory, "resources", "required.txt");
@@ -295,12 +319,15 @@ test('WPF package step checks the EXE version, preserves resources and runs the 
       }
     }
     fs.mkdirSync(path.join(root, 'tools'));
+    copyReader(path.join(root,'tools'));
+    fs.writeFileSync(path.join(root,'plan.json'),JSON.stringify(plan()));
+    fs.writeFileSync(path.join(root,'stale.json'),JSON.stringify(plan('v1.2.4','1.2.4')));
     fs.copyFileSync(path.join(skill, 'templates/package-release.ps1.txt'), path.join(root, 'tools/package-release.ps1'));
     fs.copyFileSync(path.join(skill, 'templates/test-release-smoke.ps1.txt'), path.join(root, 'tools/test-release-smoke.ps1'));
     fs.copyFileSync(path.join(fixture, 'Xxx.exe'), path.join(root, 'Xxx-v1.2.3-setup.exe'));
     fs.writeFileSync(path.join(root, 'unrelated.zip'), 'not a release asset');
-    fs.writeFileSync(path.join(root, 'package.ps1'), `./tools/package-release.ps1 -AppName Xxx -Tag $env:TAG -PublishRoot src/Xxx.App/bin/Release -Installer $env:INSTALLER -SmokeMarker '${markerName}' -NativeLibraries required-native.dll -RequiredFiles Xxx.dll -RequireSigning:($env:REQUIRE_SIGNING -eq 'true')`);
-    const env = {TAG: 'v1.2.3', INSTALLER: path.join(root, 'Xxx-v1.2.3-setup.exe'), RUNNER_TEMP: path.join(root, 'runner'), GITHUB_OUTPUT: path.join(root, 'outputs'), SMOKE_LOG: path.join(root, 'smokes')};
+    fs.writeFileSync(path.join(root, 'package.ps1'), `./tools/package-release.ps1 -Plan $env:PLAN -Tag $env:TAG -PublishRoot src/Xxx.App/bin/Release -Installer $env:INSTALLER -SmokeMarker '${markerName}' -NativeLibraries required-native.dll -RequiredFiles Xxx.dll -RequireSigning:($env:REQUIRE_SIGNING -eq 'true')`);
+    const env = {TRUSTED_PLAN:path.join(root,'plan.json'), PLAN:'plan.json', TAG: 'v1.2.3', INSTALLER: path.join(root, 'Xxx-v1.2.3-setup.exe'), RUNNER_TEMP: path.join(root, 'runner'), GITHUB_OUTPUT: path.join(root, 'outputs'), SMOKE_LOG: path.join(root, 'smokes')};
     fs.mkdirSync(env.RUNNER_TEMP);
     const packaged = run('pwsh', ['-NoProfile', '-File', 'package.ps1'], env);
     assert.equal(packaged.status, 0, packaged.error?.message || packaged.stdout + packaged.stderr);
@@ -324,12 +351,32 @@ test('WPF package step checks the EXE version, preserves resources and runs the 
         assert.doesNotMatch(listing.stdout, /\.pdb$/im);
       }
     }
-    const portable = run('pwsh', ['-NoProfile', '-File', 'tools/package-release.ps1', '-AppName', 'Xxx',
-      '-Tag', 'v1.2.3', '-PublishRoot', 'src/Xxx.App/bin/Release', '-OutputDirectory', 'portable',
-      '-ZipTargets', 'x64', '-PortableOnly', '-SmokeMarker', markerName], env);
+    const custom = {tag:'preview/2026.12-rc.2',version:'1.2.3+fixture',checksums:'digests.txt',executable:'Xxx.exe',
+      packages:[{directory:'client build',arch:'x64',name:'Client-preview.zip'}]};
+    fs.cpSync(fixture,path.join(root,'client build'),{recursive:true});
+    fs.writeFileSync(path.join(root,'preview.json'),JSON.stringify(custom));
+    const portable = run('pwsh', ['-NoProfile', '-File', 'tools/package-release.ps1', '-Plan', 'preview.json',
+      '-Tag', custom.tag, '-PublishRoot', '.', '-OutputDirectory', 'portable', '-SmokeMarker', markerName], {...env,TRUSTED_PLAN:path.join(root,'preview.json')});
     assert.equal(portable.status, 0, portable.stdout + portable.stderr);
-    assert.deepEqual(fs.readdirSync(path.join(root, 'portable')).sort(), ['SHA256SUMS.txt', 'Xxx-v1.2.3-win-x64.zip']);
-    const stale = run('pwsh', ['-NoProfile', '-File', 'package.ps1'], {...env, TAG: 'v1.2.4'});
+    assert.deepEqual(fs.readdirSync(path.join(root, 'portable')).sort(), ['Client-preview.zip','digests.txt']);
+    // Verify the exact custom bundle with the real release guard and an offline API fixture.
+    fs.copyFileSync(path.join(skill,'templates/publish-release.ps1.txt'),path.join(root,'tools/publish-release.ps1'));
+    const guard = run('pwsh', ['-NoProfile','-Command', `
+      function gh {
+        $global:LASTEXITCODE = 0
+        switch ($args[1]) {
+          'repos/demo/Wpf/commits/tags%2Fpreview%2F2026.12-rc.2' { @{sha='a'*40} | ConvertTo-Json }
+          'repos/demo/Wpf/releases?per_page=100' { '[[]]' }
+          default { throw 'Unexpected write or endpoint' }
+        }
+      }
+      ./tools/publish-release.ps1 -Plan 'preview.json' -Tag preview/2026.12-rc.2 -Commit ('a'*40) -AssetDirectory portable
+    `], {...env,GITHUB_REPOSITORY:'demo/Wpf'});
+    assert.equal(guard.status,0,guard.stderr);
+    const withoutSmoke = run('pwsh', ['-NoProfile', '-File', 'tools/package-release.ps1', '-Plan', 'preview.json',
+      '-Tag', custom.tag, '-PublishRoot', '.', '-OutputDirectory', 'no-smoke'], {...env,SMOKE_RESULT:'fail'});
+    assert.equal(withoutSmoke.status,0,withoutSmoke.stderr);
+    const stale = run('pwsh', ['-NoProfile', '-File', 'package.ps1'], {...env, PLAN:'stale.json', TAG: 'v1.2.4'});
     assert.notEqual(stale.status, 0, 'An older EXE was packaged under a newer tag');
     assert.match(normalizePwshOutput(stale.stdout + stale.stderr), /Expected product version 1\.2\.4[\s\S]*1\.2\.3\+fixture/);
     for (const name of ['Xxx-v1.2.4-setup.exe', 'Xxx-v1.2.4-win-x64.zip']) {
@@ -364,7 +411,7 @@ test('WPF package step checks the EXE version, preserves resources and runs the 
     assert.notEqual(wrongLibrary.status, 0);
     assert.match(normalizePwshOutput(wrongLibrary.stdout + wrongLibrary.stderr), /Wrong PE architecture[\s\S]*required-native\.dll/);
     fs.writeFileSync(armLibrary, armBytes);
-    const missingNative = run('pwsh', ['-NoProfile', '-File', 'tools/package-release.ps1', '-AppName', 'Xxx', '-Tag', 'v1.2.3',
+    const missingNative = run('pwsh', ['-NoProfile', '-File', 'tools/package-release.ps1', '-Plan', 'plan.json', '-Tag', 'v1.2.3',
       '-PublishRoot', 'src/Xxx.App/bin/Release', '-Installer', env.INSTALLER, '-RequiredFiles', 'e_sqlite3.dll'], env);
     assert.notEqual(missingNative.status, 0);
     assert.match(normalizePwshOutput(missingNative.stdout + missingNative.stderr), /Missing published file:[\s\S]*e_sqlite3/);

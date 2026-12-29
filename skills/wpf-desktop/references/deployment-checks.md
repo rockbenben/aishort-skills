@@ -14,7 +14,7 @@ pwsh -NoProfile -File "{SKILL_DIR}/scripts/check-startup.ps1" -Report readback.j
 node "{SKILL_DIR}/scripts/check-deployment.mjs" trace deployment-trace.json
 ```
 
-- check-build 默认 .NET 10，11 加 `-Channel 11`。按需选 -Template、-Mtp。-Profiles 枚举 Properties/PublishProfiles 下的 .pubxml，检查实际输出目录是否冲突。按发布计划另核有无遗漏的包型。
+- check-build 默认 .NET 10，11 加 `-Channel 11`。按需选 -Template、-Mtp。-Profiles 枚举 Properties/PublishProfiles 下的 .pubxml，检查实际输出目录是否冲突。加 `-Plan plan.json` 时按 packages 中的 profile 核对架构和可选的 selfContained，缺少已声明的配置会报错。
 - check-project 静态检查[工作流](github-actions.md)中直接调用的 dotnet 和 MSBuild 命令。需要测试时加 `--require-tests`。传入项目目录时默认读取 .github/workflows/ci.yml，其他文件请直接传路径。
 - runtime 用目标通道的 releases.json，如 [11.0](https://builds.dotnet.microsoft.com/dotnet/release-metadata/11.0/releases.json)。跨代 SDK 构建旧 TFM 时分通道核验。嵌入清单和 DPI 另验。
 - installer 输入 ISPP 展开的 UTF-8 脚本。packages 输入完整查询 JSON，先确认还原和包源查询成功。
@@ -27,6 +27,8 @@ node "{SKILL_DIR}/scripts/check-deployment.mjs" trace deployment-trace.json
 ```
 
 ## 部署事件
+
+更新记录包含附件时提供 tag、可信[清单](release-plan.json)对象 plan、arch 和可选的 variant，remote 对应 plan.version。需要自定义排序时在记录中提供 versionOrder 数组。
 
 按[部署测试](../tests/deployment.test.mjs)填写 trace 数组。全用户安装选 `machine`，跨账户选 `crossAccount`。窗口证据见[采集指南](collection.md)。
 

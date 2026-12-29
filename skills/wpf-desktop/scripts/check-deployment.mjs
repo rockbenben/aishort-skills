@@ -14,7 +14,6 @@ function digest(file) {
 const hash = value => typeof value === 'string' && /^[a-f\d]{64}$/i.test(value);
 const count = n => Number.isSafeInteger(n) && n >= 0;
 const list = a => Array.isArray(a) && a.length > 0;
-const stable = v => typeof v === 'string' && /^v?((?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2})$/.exec(v)?.[1];
 
 function require(ok, message) {
   if (!ok) throw Error(message);
@@ -115,21 +114,36 @@ function startup(s) {
   }
 }
 
-function isNewer(remote,local) {
-  const parts = local.split('.'), latest = remote.split('.');
-  const index = parts.findIndex((part,i) => part !== latest[i]);
-  return index !== -1 && BigInt(latest[index]) > BigInt(parts[index]);
+function isNewer(remote, local, order) {
+  require(text(local) && text(remote), 'missing version');
+  if (order !== undefined) {
+    require(list(order) && order.every(text) && new Set(order).size === order.length &&
+      order.includes(remote) && order.includes(local), 'invalid version order');
+    return order.indexOf(remote) > order.indexOf(local);
+  }
+  const parts = version => {
+    require(/^v?\d+(?:\.\d+)*(?:\+[A-Za-z0-9.-]+)?$/.test(version), 'supply versionOrder for custom versions');
+    return version.replace(/^v/, '').split('+')[0].split('.').map(BigInt);
+  };
+  const a = parts(remote), b = parts(local);
+  for (let i = 0; i < Math.max(a.length,b.length); i++) {
+    const difference = (a[i] ?? 0n) - (b[i] ?? 0n);
+    if (difference) return difference > 0n;
+  }
+  return false;
 }
 
 function update(s, archiveOnly = false) {
-  const local = stable(s.local), remote = stable(s.remote);
-  require(local && remote && ['x64','arm64'].includes(s.arch), 'versions and architecture');
-  const newer = isNewer(remote,local);
+  require(['x86','x64','arm64'].includes(s.arch), 'architecture');
+  const newer = isNewer(s.remote, s.local, s.versionOrder ?? s.plan?.versionOrder);
   if (archiveOnly) require(text(s.asset), 'missing archive');
   else require(typeof s.prompt === 'boolean' && (!s.prompt || newer), 'prompt for non-newer version');
   if (s.asset !== undefined) {
-    require(newer && text(s.app) && basename(s.asset) === s.app + '-v' + remote + '-win-' + s.arch + '.zip',
-      'wrong update asset');
+    const plan = s.plan;
+    const matches = plan?.packages?.filter(p => p.arch === s.arch && (p.variant ?? '') === (s.variant ?? ''));
+    require(newer && plan?.version === s.remote && text(plan.tag) && plan.tag === s.tag &&
+      matches?.length === 1 && basename(s.asset) === matches[0].name &&
+      plan.packages.filter(p => p.name.toLowerCase() === matches[0].name.toLowerCase()).length === 1, 'wrong update asset');
     require(hash(s.sha256) && digest(s.asset) === s.sha256.toLowerCase(), 'archive SHA256 mismatch');
   }
 }
@@ -176,13 +190,13 @@ function machine(s) {
   for (const state of [before,upgraded]) {
     require(state?.keys?.length === 1 && Array.isArray(state.keys) && key.test(state.keys[0]),
       'expected one HKLM uninstall registration');
-    require(stable(state.version) && state.version === state.running && hash(state.payload) &&
+    require(text(state.version) && state.version === state.running && hash(state.payload) &&
       state.payload === state.expectedPayload, 'installed version or payload mismatch');
     require(state.uninstaller === true && text(state.commonShortcut) &&
       state.commonShortcut.toLowerCase() === executable.toLowerCase(), 'machine shortcut or uninstaller');
   }
   require(before.keys[0].toLowerCase() === upgraded.keys[0].toLowerCase() &&
-    isNewer(stable(upgraded.version),stable(before.version)), 'machine identity or upgrade order');
+    isNewer(upgraded.version,before.version,s.versionOrder), 'machine identity or upgrade order');
   require(Array.isArray(removed?.keys) && !removed.keys.length && removed.commonShortcut === null &&
     removed.uninstaller === false && removed.remainingManaged === 0, 'machine uninstall incomplete');
   require(hash(before.userData) && before.userData === upgraded.userData && before.userData === removed.userData,

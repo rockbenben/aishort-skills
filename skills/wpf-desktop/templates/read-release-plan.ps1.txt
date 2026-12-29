@@ -1,0 +1,39 @@
+#Requires -Version 7.4
+# Read a trusted project plan, never an inventory supplied by a downloaded archive.
+param([Parameter(Mandatory)][string]$Plan, [Parameter(Mandatory)][string]$Tag)
+$ErrorActionPreference = 'Stop'
+$spec = Get-Content -Raw -LiteralPath $Plan | ConvertFrom-Json -AsHashtable
+if ($spec -isnot [Collections.IDictionary] -or $spec.tag -isnot [string] -or $spec.tag -cne $Tag -or
+    $Tag -cnotmatch '\A[\p{L}\p{N}_][\p{L}\p{N}._+/-]*\z' -or $Tag -match '\.\.|//|[/.]$' -or
+    $spec.version -isnot [string] -or [string]::IsNullOrWhiteSpace($spec.version)) {
+    throw 'Expected matching release tag and explicit product version'
+}
+function Assert-LeafName($Value) {
+    if ($Value -isnot [string] -or $Value -cnotmatch '\A[\p{L}\p{N}_][\p{L}\p{N} ._+-]*\z' -or
+        $Value -match '[. ]$|^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)') { throw "Unsafe release name: $Value" }
+}
+$spec.checksums ??= 'SHA256SUMS.txt'
+Assert-LeafName $spec.checksums
+$names = @($spec.checksums)
+if ($spec.Contains('installer')) {
+    Assert-LeafName $spec.installer
+    $names += $spec.installer
+}
+if ($spec.packages -isnot [array] -or (!$spec.packages.Count -and !$spec.installer)) { throw 'Expected release packages or installer' }
+if ($spec.packages.Count) {
+    Assert-LeafName $spec.executable
+    if ($spec.executable -notmatch '\.exe$') { throw 'Expected an executable name' }
+}
+$variants = @{}
+foreach ($package in $spec.packages) {
+    if ($package.Contains('variant') -and $package.variant -isnot [string]) { throw 'Invalid package variant' }
+    Assert-LeafName $package.name
+    Assert-LeafName $package.directory
+    if ($package.name -notmatch '\.zip$' -or $package.arch -cnotin 'x86','x64','arm64') { throw 'Expected ZIP name and PE architecture' }
+    $key = "$($package.arch)/$($package.variant)"
+    if ($variants.ContainsKey($key)) { throw "Ambiguous package variant: $key" }
+    $variants[$key] = $true
+    $names += $package.name
+}
+if (@($names | Sort-Object -Unique).Count -ne $names.Count) { throw 'Duplicate release file name' }
+$spec

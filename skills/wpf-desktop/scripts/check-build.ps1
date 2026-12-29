@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory, Position=0)][string]$Project,
     [switch]$Profiles,
+    [string]$Plan,
     [switch]$Template,
     [switch]$Mtp,
     [ValidateSet('10','11')][string]$Channel = '10'
@@ -57,24 +58,38 @@ if ($Template) {
     if ($LASTEXITCODE) { throw 'Manifest check failed' }
 }
 Write-Output "SDK $sdk, WPF $($base.TargetFramework)"
-if ($Profiles) {
+if ($Profiles -or $Plan) {
     $folder = Join-Path $file.DirectoryName 'Properties/PublishProfiles'
     $sources = @(Get-ChildItem -LiteralPath $folder -File -Filter '*.pubxml')
     if (!$sources.Count) { throw "No publish profiles in $folder" }
     $destinations = @{}
+    $expected = @{}
+    if ($Plan) {
+        $spec = Get-Content -LiteralPath $Plan -Raw | ConvertFrom-Json
+        foreach ($package in $spec.packages) {
+            if (!$package.profile) { continue }
+            if ($expected.ContainsKey($package.profile) -or $package.arch -notin 'x64','x86','arm64') {
+                throw "Invalid or duplicate profile: $($package.profile)"
+            }
+            $expected[$package.profile] = $package
+        }
+        if (!$expected.Count) { throw 'No profile mappings in plan' }
+    }
     foreach ($source in $sources) {
         $profile = $source.BaseName
         if ($profile -notmatch '^[\w .-]+$') { throw "Unsupported profile name: $profile" }
         $props = Read-BuildProperties $profile
         if ($props.TargetFramework -ne $base.TargetFramework) { throw "$profile changed target framework" }
         if ($Template -and $props.PublishSingleFile -ne 'true') { throw "$profile must publish a single file" }
-        # Check explicit RID and runtime labels without prescribing a release matrix.
-        if ($profile -match '^win-(x64|arm64|x86)(-needs-dotnet([0-9]+))?$') {
-            $rid = "win-$($Matches[1])"
-            $frameworkDependent = [bool]$Matches[2]
-            if ($Matches[3] -and $Matches[3] -ne $Channel) { throw "$profile requires .NET $Channel" }
+        if ($expected.ContainsKey($profile)) {
+            $package = $expected[$profile]
+            $rid = "win-$($package.arch)"
             if ($props.RuntimeIdentifier -ne $rid) { throw "$profile requires RuntimeIdentifier=$rid" }
-            if ($frameworkDependent -and $props.SelfContained -ne 'false') { throw "$profile requires SelfContained=False" }
+            if ($null -ne $package.selfContained -and ($package.selfContained -isnot [bool] -or
+                $props.SelfContained -ne $package.selfContained.ToString())) {
+                throw "$profile requires SelfContained=$($package.selfContained)"
+            }
+            $expected.Remove($profile)
         }
         if (-not $props.PublishDir) { throw "Missing PublishDir for $profile" }
         $directory = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($props.PublishDir, $file.DirectoryName))
@@ -82,4 +97,5 @@ if ($Profiles) {
         $destinations[$directory] = $profile
         Write-Output "$profile -> $directory"
     }
+    if ($expected.Count) { throw "Missing publish profiles: $($expected.Keys -join ', ')" }
 }
