@@ -548,7 +548,11 @@ test('WPF package step checks the EXE version, preserves resources and runs the 
       for (const form of ['', '-needs-dotnet10']) {
         const listing = run('tar', ['-t', '-f', `Xxx-v1.2.3-win-${arch}${form}.zip`]);
         assert.equal(listing.status, 0, listing.stderr);
-        assert.match(listing.stdout, /resources\/required.txt/);
+        const names = listing.stdout.trim().split(/\r?\n/);
+        assert.equal(names.filter(name => name === 'Xxx.exe').length, 1);
+        assert.ok(names.includes('resources/required.txt'));
+        assert.ok(names.includes('.hidden-resource'));
+        assert.ok(names.every(name => !name.startsWith('./')));
         assert.match(listing.stdout, /\.hidden-resource/);
         assert.doesNotMatch(listing.stdout, /\.pdb$/im);
       }
