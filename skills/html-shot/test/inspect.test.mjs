@@ -191,6 +191,40 @@ test("ICO bitmap requires complete palette, padded XOR rows and AND mask", t => 
   }
 });
 
+test("ICO bitmap validates header layouts and BI_BITFIELDS color masks", t => {
+  const {file, run} = project(t);
+  const rgb565 = [0xf800, 0x07e0, 0x001f];
+  const rgba = [0xff0000, 0xff00, 0xff, 0xff000000];
+  function check(header, bits, masks, error, truncate) {
+    const start = header === 40 ? 52 : header;
+    const dib = Buffer.alloc(start + 16 * (16 * bits / 8 + 4));
+    dib.writeUInt32LE(header);
+    dib.writeInt32LE(16, 4); dib.writeInt32LE(32, 8);
+    dib.writeUInt16LE(1, 12); dib.writeUInt16LE(bits, 14);
+    dib.writeUInt32LE(3, 16);
+    masks.forEach((mask, i) => dib.writeUInt32LE(mask, 40 + i * 4));
+    writeFileSync(file("test.ico"), singleFrame(dib.subarray(0, truncate), 16, bits));
+    const result = run(inspect, "--icon", "--ico-sizes", "16", "test.ico");
+    assert.equal(result.status, error ? 1 : 0, result.stderr || result.stdout);
+    if (error) assert.match(result.stderr, error);
+  }
+  for (const header of [40, 52, 56, 108, 124]) {
+    check(header, 16, rgb565);
+    check(header, 32, header >= 56 ? rgba : rgba.slice(0, 3));
+  }
+  for (const header of [41, 48, 64, 125]) check(header, 16, rgb565, /bitmap header/);
+  check(124, 32, rgba, /bitmap header/, 123);
+  check(40, 16, rgb565, /truncated.*color masks/, 51);
+  check(40, 16, rgb565, /truncated.*AND mask/, 52 + 16 * 36 - 1);
+  check(40, 32, [0, 0, 0], /color masks/);
+  check(52, 16, [0xf800, 0x07e0, 0], /color masks/);
+  check(40, 16, [0xf800, 0x07e0, 0x003f], /overlapping/);
+  check(40, 16, [0x1f000, 0x07e0, 0x001f], /color masks/);
+  check(40, 32, [0xfa0000, 0xff00, 0xff], /non-contiguous/);
+  check(56, 32, [0xff0000, 0xff00, 0xff, 0x80ff0000], /overlapping/);
+  check(108, 32, [0xff0000, 0xff00, 0xff, 0xa0000000], /non-contiguous/);
+});
+
 // Decode the actual legacy ICNS RGB planes independently of the writer. A valid
 // channel must terminate at exactly size * size pixels, without crossing into
 // the next channel, and all bytes must be consumed.

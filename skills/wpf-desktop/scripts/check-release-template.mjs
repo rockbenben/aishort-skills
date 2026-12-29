@@ -5,6 +5,34 @@ const script = step => String(step?.run ?? '').replace(/^\s*#.*$/gm, '').replace
 const action = (job, name) => job.steps.find(step => step.uses?.startsWith(name + '@'));
 const needs = (job, name) => [job.needs].flat().includes(name);
 
+// Parse only the template's single PowerShell invocation. Never execute workflow text.
+function releaseArguments(step) {
+  const line = script(step).trim();
+  const path = /^\.[\w./-]*\/publish-release\.ps1(?=[ \t])/.exec(line);
+  if (!path) return null;
+  const args = new Map();
+  const parameter = /[ \t]+-([a-z]+)(?=[ \t]|$)/iy;
+  const value = /[ \t]+(?:"([^"\r\n]*)"|'([^'\r\n]*)'|\((\$env:\w+)\)|([\w.,:/-]+|\$env:\w+))(?=[ \t]|$)/iy;
+  let pos = path[0].length;
+  while (pos < line.length) {
+    if (/^[ \t]+#[^\r\n]*$/.test(line.slice(pos))) break;
+    parameter.lastIndex = pos;
+    const key = parameter.exec(line)?.[1].toLowerCase();
+    if (!key || args.has(key)) return null;
+    pos = parameter.lastIndex;
+    if (key === 'makelatest' || key === 'stablechannel') {
+      args.set(key, true);
+      continue;
+    }
+    value.lastIndex = pos;
+    const match = value.exec(line);
+    if (!match || match[2]?.includes('$') || match[4]?.startsWith('-')) return null;
+    args.set(key, match[1] ?? match[2] ?? match[3] ?? match[4]);
+    pos = value.lastIndex;
+  }
+  return args;
+}
+
 export function checkReleaseTemplate(workflow) {
   const jobs = workflow?.jobs;
   const issues = [];
@@ -141,24 +169,23 @@ export function checkReleaseTemplate(workflow) {
   const draft = action(release, 'softprops/action-gh-release');
   const index = release.steps.indexOf(draft);
   const guard = release.steps[index - 1], publish = release.steps[index + 1];
-  const targets = '-ZipTargets x64,x64-needs-dotnet10,arm64,arm64-needs-dotnet10';
-  for (const step of [pack, guard, publish]) {
-    const command = script(step);
-    require(!/-PortableOnly\b/i.test(command) && (!/-ZipTargets\b/i.test(command) || command.includes(targets + ' ')) &&
-      command.includes('-AppName ' + name + ' -Tag $env:TAG'),
-      'release: package names and targets must agree');
-  }
+  const targets = 'x64,x64-needs-dotnet10,arm64,arm64-needs-dotnet10';
+  const command = script(pack);
+  const before = releaseArguments(guard), after = releaseArguments(publish);
+  const phases = [before, after];
+  require(!/-PortableOnly\b/i.test(command) && (!/-ZipTargets\b/i.test(command) || command.includes('-ZipTargets ' + targets + ' ')) &&
+    command.includes('-AppName ' + name + ' -Tag $env:TAG') &&
+    phases.every(args => args?.get('appname') === name && args?.get('tag') === '$env:TAG' &&
+      !args.has('portableonly') && (!args.has('ziptargets') || args.get('ziptargets') === targets)),
+    'release: package names and targets must agree');
   require(!/-Smoke\s*:/i.test(script(pack)), 'package: require unpacked smoke');
-  require([guard,publish].every(step => !/-StableChannel\s*:/i.test(script(step)) &&
-    script(step).includes('-MakeLatest -Commit $env:SOURCE_COMMIT')),
+  require(phases.every(args => args?.has('makelatest') && args.get('commit') === '$env:SOURCE_COMMIT'),
     'release: require stable version and verified commit');
   gate(guard, 'release: guard');
   gate(draft, 'release: draft');
   gate(publish, 'release: publish');
-  const publishCommand = script(publish).trim();
-  require(/\/publish-release\.ps1 -Phase Guard\b/.test(script(guard)) &&
-    /^\.[\w./-]*\/publish-release\.ps1 -Phase Publish [^#;`|&\r\n]+ -ReleaseId (\$env:RELEASE_ID|"\$env:RELEASE_ID")$/.test(publishCommand) &&
-    publishCommand.match(/-ReleaseId\b/gi)?.length === 1 &&
+  require(before?.get('phase') === 'Guard' && after?.get('phase') === 'Publish' &&
+    after.get('releaseid') === '$env:RELEASE_ID' &&
     draft?.id === 'upload' && publish.env?.RELEASE_ID === '${{ steps.upload.outputs.id }}',
     'release: guard before draft and publish the verified draft ID');
   const options = draft?.with;

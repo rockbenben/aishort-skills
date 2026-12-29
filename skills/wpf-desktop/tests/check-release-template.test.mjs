@@ -39,6 +39,14 @@ test('full release template rejects missing verification and publication safegua
   }
   check(template, 0);
   check(template.replace('-ReleaseId $env:RELEASE_ID', '-ReleaseId "$env:RELEASE_ID"'), 0);
+  const id = '-ReleaseId $env:RELEASE_ID';
+  const reordered = template.replace(' ' + id, '').replace('-Phase Publish', '-Phase Publish -releaseid   ($env:RELEASE_ID)');
+  check(reordered, 0);
+  check(template.replace(id, '-ReleaseID   $env:RELEASE_ID  # uploaded draft'), 0);
+  check(template.replace(' ' + id, '')
+    .replace('-Phase Publish -AppName Xxx', '-AppName Xxx ' + id + ' -Phase Publish'), 0);
+  check(template.replace('run: ./tools/publish-release.ps1 -Phase Publish', 'run: |\n          ./tools/publish-release.ps1 -Phase Publish')
+    .replace(id, id + ' # -ReleaseId 999'), 0);
   check(template.replaceAll(' -ZipTargets x64,x64-needs-dotnet10,arm64,arm64-needs-dotnet10', '')
     .replace(' -Smoke ', ' ').replaceAll(' -StableChannel ', ' ')
     .replace(' -SettingsRelativePath "Xxx/settings.json"', ''), 0);
@@ -86,7 +94,9 @@ test('full release template rejects missing verification and publication safegua
     ['fail_on_unmatched_files: true', 'fail_on_unmatched_files: false', /matched assets/],
     ['steps.upload.outputs.id', 'github.run_id', /draft ID/],
     ...['', '-ReleaseId 999', '-ReleaseId $env:OTHER', '-ReleaseId 999 # -ReleaseId $env:RELEASE_ID',
-      '-ReleaseId 999 -ReleaseId $env:RELEASE_ID'].map(value => ['-ReleaseId $env:RELEASE_ID', value, /draft ID/]),
+      "-ReleaseId '$env:RELEASE_ID'", '-ReleaseId 999 -releaseid $env:RELEASE_ID',
+      '-ReleaseId 999 -ReleaseId $env:RELEASE_ID', '-ReleaseId $env:RELEASE_ID; echo test',
+      '-ReleaseId 999 -Example "-ReleaseId $env:RELEASE_ID"'].map(value => [id, value, /draft ID/]),
   ]) {
     assert.ok(template.includes(from), from);
     check(template.replace(from, to), 1, issue);
