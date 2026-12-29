@@ -373,10 +373,12 @@ test("CSS, JS modules, srcset and explicit base resolve locally", async () => {
 });
 test("root containment blocks hidden ancillary files", async () => {
   const inside = outdir("inside");
-  writeFileSync(join(inside, ".env"), "secret");
+  writeFileSync(join(inside, ".private.css"), "body { color: red }");
   const src = join(inside, "index.html");
-  writeFileSync(src, html('<img src="/.env">'));
-  bad(await shot(src, "boundary.png"));
+  writeFileSync(src, html('<link rel="stylesheet" href="/.private.css">'));
+  const result = await shot(src, "boundary.png");
+  bad(result);
+  assert.match(result.stderr, /was refused: hidden files are not served/);
   assert.equal(existsSync(output("boundary.png")), true);
 });
 test("root containment blocks a directory alias escape", async () => {

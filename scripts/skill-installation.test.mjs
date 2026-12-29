@@ -1,5 +1,6 @@
 import { checkLinks } from './check-docs.mjs';
 import * as yaml from 'js-yaml';
+import semver from 'semver';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -43,6 +44,18 @@ for (const skill of skills.filter(skill => selected.includes(skill))) {
       const metadata = parseSkillMetadata(fs.readFileSync(path.join(installed, 'SKILL.md'), 'utf8'));
       assert.equal(metadata.name, skill);
       const packed = new Set(files.map(file => file.relPath));
+      // Keep consequential capabilities visible in the registry before installation.
+      const disclosures = {
+        'md-web': [/lifecycle/i, /expir|retention/i],
+        'html-shot': [/contrast/i],
+        'desktop-app-standard': [/online|network/i, /release|publish/i],
+      }[skill];
+      if (disclosures) {
+        for (const topic of disclosures) assert.match(metadata.description, topic, skill + ' missing capability disclosure: ' + topic);
+        assert.ok(Array.isArray(metadata.permissions) && metadata.permissions.every(p => typeof p === 'string'));
+        for (const scope of ['filesystem', 'env', 'network'])
+          assert.ok(metadata.permissions.includes(scope), skill + ' missing permission: ' + scope);
+      }
       assert.deepEqual(checkLinks(installed, [...packed].filter(f => f.endsWith('.md')), packed), []);
       if (['nextjs-to-electron', 'nextjs-to-tauri'].includes(skill)) {
         const source = path.join(root, 'skills', skill, 'templates');
@@ -56,6 +69,18 @@ for (const skill of skills.filter(skill => selected.includes(skill))) {
         run(['upload.js', '--help']);
       }
       const read = file => fs.readFileSync(path.join(installed, file), 'utf8');
+      if (skill === 'html-shot') {
+        const {dependencies} = JSON.parse(read('package.json'));
+        const {packages} = JSON.parse(read('package-lock.json'));
+        for (const [name, version] of Object.entries(dependencies)) {
+          assert.ok(semver.valid(version), 'Pin ' + name + ' to an exact version');
+          assert.equal(packages['node_modules/' + name].version, version);
+        }
+        for (const [name, entry] of Object.entries(packages)) {
+          if (name.endsWith('node_modules/semver'))
+            assert.ok(!semver.satisfies(entry.version, '>=7.0.0 <=7.8.5'), name + ' affected by GHSA-rfgr-cjwv-66j6');
+        }
+      }
       // Compare the shipped CLI registry to the samples exercised by the standalone suites.
       const catalog = {
         'desktop-app-style': ['check-controls.mjs', 'references/controls.json', 'references/observations.json'],
