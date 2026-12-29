@@ -85,11 +85,13 @@ function Test-PackageFiles([string]$Directory, [string]$Arch) {
 $PublishRoot = (Resolve-Path -LiteralPath $PublishRoot).Path
 if ($Installer) {
     $Installer = (Resolve-Path -LiteralPath $Installer).Path
-    Assert-ProductVersion $Installer
+    $extension = [IO.Path]::GetExtension($Installer)
+    if ($extension -ine [IO.Path]::GetExtension($spec.installer)) {
+        throw "Installer extension must match the release plan: $Installer -> $($spec.installer)"
+    }
 }
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $outputRoot = (Resolve-Path -LiteralPath $OutputDirectory).Path
-if ($Installer) { $installerAsset = Join-Path $outputRoot $spec.installer }
 $assets = @()
 $executables = @()
 foreach ($package in $spec.packages) {
@@ -102,8 +104,16 @@ foreach ($package in $spec.packages) {
     $executables += Join-Path $directory $spec.executable
 }
 if ($Installer) {
-    $sameBytes = (Test-Path -LiteralPath $installerAsset -PathType Leaf) -and ((Get-FileHash -LiteralPath $Installer).Hash -eq (Get-FileHash -LiteralPath $installerAsset).Hash)
-    if (!$sameBytes) { Copy-Item -LiteralPath $Installer -Destination $installerAsset -Force }
+    $installerAsset = Join-Path $outputRoot $spec.installer
+    # Validate and promote the same snapshot, even when input and output paths coincide.
+    $snapshot = Join-Path $outputRoot (".installer-$([guid]::NewGuid())$extension")
+    try {
+        [IO.File]::Copy($Installer, $snapshot)
+        Assert-ProductVersion $snapshot
+        [IO.File]::Move($snapshot, $installerAsset, $true)
+    } finally {
+        Remove-Item -LiteralPath $snapshot -Force -ErrorAction SilentlyContinue
+    }
     $assets += $installerAsset
     $executables += $installerAsset
 }

@@ -35,7 +35,8 @@ $release = @{ AppName = 'App'; Tag = 'v1.2.3'; ZipTargets = @('x64', 'arm64'); P
 
 - tag 与本次 Git 标签精确匹配。version 填 EXE 的产品版本，可省略构建元数据。executable 是应用文件名。
 - 每个 ZIP 指定 name、arch 和 PublishRoot 下的一级目录 directory。支持 x86、x64 和 arm64。同架构多包用不同的 variant 区分。profile 与 selfContained 供[构建核验](deployment-checks.md)选用。
-- checksums 指定摘要文件名，省略时使用 SHA256SUMS.txt。如包含安装器，在清单中指定 installer 文件名，打包时用 -Installer 提供来源。仅有安装器时设置 `"packages": []`，仍核对实际安装器版本。
+- checksums 指定摘要文件名，省略时使用 SHA256SUMS.txt。
+- 如包含安装器，在清单中指定 installer 文件名，用 -Installer 提供扩展名相同的源文件（忽略大小写）。模板在输出目录暂存一份副本，校验版本后将该副本移到发布路径，避免校验后再次读取已被替换的源文件。仅有安装器时设置 `"packages": []`，仍执行相同校验。
 
 ```powershell
 $tag = $env:GITHUB_REF_NAME

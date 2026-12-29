@@ -85,6 +85,42 @@ test('release plans reject unsafe names and ambiguous variants before packaging'
   assert.match(check(custom).stderr,/Ambiguous/);
 });
 
+function installerFixture(t, installer, swap = false) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'wpf-installer-'));
+  t.after(() => fs.rmSync(root,{recursive:true,force:true}));
+  copyReader(root);
+  fs.copyFileSync(path.join(skill,'templates/package-release.ps1.txt'),path.join(root,'package-release.ps1'));
+  const input = path.join(root,'input.EXE');
+  const original = fs.readFileSync(process.env.ComSpec);
+  fs.writeFileSync(input,original);
+  const result = spawnSync('pwsh',['-NoProfile','-Command',[
+    "$ErrorActionPreference = 'Stop'",
+    "$version = (Get-Item ./input.EXE).VersionInfo.ProductVersion",
+    "@{tag='v1';version=$version;installer=$env:ASSET;packages=@()} | ConvertTo-Json | Set-Content plan.json",
+    // Replace the source after reading its version, without relying on timing.
+    swap ? "Set-PSBreakpoint -Script ./package-release.ps1 -Variable productVersion -Mode Read -Action { Set-Content ./input.EXE 'replaced' } | Out-Null" : '',
+    './package-release.ps1 -Plan plan.json -Tag v1 -Installer ./input.EXE -PublishRoot . -OutputDirectory out',
+  ].join('\n')],{cwd:root,encoding:'utf8',env:{...process.env,ASSET:installer,GITHUB_OUTPUT:''}});
+  return {result,input,original,out:path.join(root,'out')};
+}
+
+test('WPF installer packaging keeps the validated bytes when the source changes', {skip:process.platform !== 'win32'}, t => {
+  const {result,input,original,out} = installerFixture(t,'Setup.exe',true);
+  assert.equal(result.status,0,result.stdout + result.stderr);
+  assert.equal(fs.readFileSync(input,'utf8').trim(),'replaced');
+  assert.deepEqual(fs.readdirSync(out).sort(),['SHA256SUMS.txt','Setup.exe']);
+  const digest = createHash('sha256').update(original).digest('hex');
+  assert.equal(createHash('sha256').update(fs.readFileSync(path.join(out,'Setup.exe'))).digest('hex'),digest);
+  assert.equal(fs.readFileSync(path.join(out,'SHA256SUMS.txt'),'utf8'),digest+'  Setup.exe\n');
+});
+
+test('WPF installer packaging rejects an EXE labeled as MSI', {skip:process.platform !== 'win32'}, t => {
+  const {result,out} = installerFixture(t,'Setup.msi');
+  assert.notEqual(result.status,0);
+  assert.match(normalizePwshOutput(result.stderr),/Installer extension/);
+  assert.equal(fs.existsSync(out),false);
+});
+
 test('WPF installer-only MSI checks the actual ProductVersion without installing', {skip:process.platform !== 'win32'}, t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(),'wpf-msi-package-'));
   t.after(() => fs.rmSync(root,{recursive:true,force:true}));
@@ -103,16 +139,19 @@ test('WPF installer-only MSI checks the actual ProductVersion without installing
     '[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($wi)',
   ].join('\n')],{encoding:'utf8',env:{...process.env,FIXTURE:fixture}});
   assert.equal(create.status,0,create.stdout + create.stderr);
-  const run = (version, dir) => {
-    fs.writeFileSync(path.join(root,'plan.json'),JSON.stringify({tag:'v'+version,version,installer:'Setup.msi',packages:[]}));
+  const run = (version, dir, installer = 'Setup.msi') => {
+    fs.writeFileSync(path.join(root,'plan.json'),JSON.stringify({tag:'v'+version,version,installer,packages:[]}));
     return spawnSync('pwsh',['-NoProfile','-File','package-release.ps1','-Plan','plan.json','-Tag','v'+version,
       '-Installer',fixture,'-PublishRoot','.','-OutputDirectory',dir],{cwd:root,encoding:'utf8'});
   };
+  const mislabeled = run('1.2.3','mislabeled','Setup.exe');
+  assert.notEqual(mislabeled.status,0);
+  assert.match(normalizePwshOutput(mislabeled.stderr),/Installer extension/);
+  assert.equal(fs.existsSync(path.join(root,'mislabeled')),false);
   const wrong = run('1.2.4','wrong');
   assert.notEqual(wrong.status,0,'An older MSI was packaged under a newer tag');
   assert.match(normalizePwshOutput(wrong.stdout + wrong.stderr),/Expected product version 1\.2\.4[\s\S]*1\.2\.3/);
-  assert.equal(fs.existsSync(path.join(root,'wrong/Setup.msi')),false);
-  assert.equal(fs.existsSync(path.join(root,'wrong/SHA256SUMS.txt')),false);
+  assert.deepEqual(fs.readdirSync(path.join(root,'wrong')),[]);
   const correct = run('1.2.3','correct');
   assert.equal(correct.status,0,correct.stdout + correct.stderr);
   assert.deepEqual(fs.readFileSync(path.join(root,'correct/Setup.msi')),fs.readFileSync(fixture));
