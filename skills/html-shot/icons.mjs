@@ -462,6 +462,57 @@ async function main() {
     return Buffer.concat([header, dir, ...entries.map((e) => e.buf)]);
   }
 
+  // png2icons 2.0.1 can overstate a final literal block's length in the
+  // legacy 16/32px PackBits RGB chunks. Rebuild just those chunks and their
+  // alpha masks; all modern PNG entries from png2icons are retained verbatim.
+  async function buildIcns(master) {
+    const icns = png2icons.createICNS(master, png2icons.BICUBIC2, 0);
+    if (!icns || icns.length < 8 || icns.toString("ascii", 0, 4) !== "icns" || icns.readUInt32BE(4) !== icns.length)
+      fail("png2icons could not build a valid .icns container");
+    const legacy = new Map();
+    for (const [size, rgbType, alphaType] of [[16, "is32", "s8mk"], [32, "il32", "l8mk"]]) {
+      const { data, info } = await sharp(master).resize(size, size).toColourspace("srgb").ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      const count = size * size;
+      if (info.width !== size || info.height !== size || info.channels !== 4 || data.length !== count * 4)
+        fail(`could not decode the ${size}px ICNS frame as RGBA`);
+      const planes = Array.from({ length: 4 }, (_, c) => Buffer.from(Array.from({ length: count }, (_, p) => data[p * 4 + c])));
+      const blocks = [];
+      // ICNS RGB uses separate channel streams. Emit only literal blocks of
+      // 1–128 samples (control = length - 1); at 16/32px the few extra bytes
+      // are negligible and no run-length boundary can be misencoded.
+      for (const plane of planes.slice(0, 3)) {
+        for (let pos = 0; pos < count; pos += 128) {
+          const block = plane.subarray(pos, Math.min(pos + 128, count));
+          blocks.push(Buffer.from([block.length - 1]), block);
+        }
+      }
+      legacy.set(rgbType, Buffer.concat(blocks));
+      legacy.set(alphaType, planes[3]);
+    }
+    const header = Buffer.alloc(8);
+    header.write("icns", 0, "ascii");
+    const chunks = [header], seen = new Set();
+    for (let pos = 8; pos < icns.length;) {
+      if (pos + 8 > icns.length) fail("truncated ICNS chunk header");
+      const type = icns.toString("ascii", pos, pos + 4);
+      const len = icns.readUInt32BE(pos + 4);
+      if (len < 8 || pos + len > icns.length || seen.has(type)) fail("invalid or duplicate ICNS chunk");
+      seen.add(type);
+      if (legacy.has(type)) {
+        const payload = legacy.get(type), entry = Buffer.alloc(8);
+        entry.write(type, 0, "ascii");
+        entry.writeUInt32BE(8 + payload.length, 4);
+        chunks.push(entry, payload);
+        legacy.delete(type);
+      } else chunks.push(icns.subarray(pos, pos + len));
+      pos += len;
+    }
+    if (legacy.size) fail("missing ICNS legacy RGB or alpha chunk");
+    const result = Buffer.concat(chunks);
+    result.writeUInt32BE(result.length, 4);
+    return result;
+  }
+
   const needsMaster =
     (want.has("ico") && !icoFrames.size) ||
     want.has("icns") ||
@@ -562,8 +613,7 @@ async function main() {
     }
 
     if (preset.icns && want.has("icns")) {
-      const icns = png2icons.createICNS(masterBuf, png2icons.BICUBIC2, 0);
-      if (!icns) fail("png2icons could not build the .icns");
+      const icns = await buildIcns(masterBuf);
       writeFileSync(out(preset.icns), icns);
       note(preset.icns, `${(icns.length / 1024).toFixed(1)} KB`);
     }

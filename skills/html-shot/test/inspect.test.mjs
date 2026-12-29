@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -93,4 +93,78 @@ test("inspect custom ICO sizes exactly, without weakening standard icon validati
   }
   assert.equal(run(inspect, "--ico-sizes", "20,40", "favicon.ico").status, 1);
   assert.equal(run(inspect, "--icon", "--ico-sizes", "20,40", "mark.png").status, 1);
+});
+
+// Decode the actual legacy ICNS RGB planes independently of the writer. A valid
+// channel must terminate at exactly size * size pixels, without crossing into
+// the next channel, and all bytes must be consumed.
+function decodeIcnsRgb(payload, count) {
+  const planes = [];
+  let pos = 0;
+  for (let c = 0; c < 3; c++) {
+    const plane = Buffer.alloc(count);
+    let out = 0;
+    while (out < count) {
+      assert.ok(pos < payload.length, "truncated ICNS channel");
+      const control = payload[pos++];
+      const repeat = control >= 128;
+      const len = repeat ? control - 125 : control + 1;
+      assert.ok(out + len <= count, "ICNS channel overflow");
+      assert.ok(pos + (repeat ? 1 : len) <= payload.length, "truncated ICNS block");
+      if (repeat) plane.fill(payload[pos++], out, out + len);
+      else { payload.copy(plane, out, pos, pos + len); pos += len; }
+      out += len;
+    }
+    planes.push(plane);
+  }
+  assert.equal(pos, payload.length, "trailing ICNS RGB bytes");
+  return planes;
+}
+
+test("ICNS decodes complete legacy channels and every PNG frame", async t => {
+  const { file, run } = project(t);
+  // One or two non-uniform tail pixels after a long run expose the off-by-one
+  // literal length from png2icons 2.0.1. This also tests separate alpha masks.
+  const pattern = Buffer.alloc(16 * 16 * 4);
+  for (let p = 0; p < 256; p++) pattern.set([48, 80, 112, 255], p * 4);
+  pattern[255 * 4] = 200;
+  pattern[254 * 4 + 1] = 166;
+  pattern[255 * 4 + 1] = 223;
+  pattern[255 * 4 + 2] = 11;
+  pattern[255 * 4 + 3] = 127;
+  await sharp(pattern, { raw: { width: 16, height: 16, channels: 4 } })
+    .resize(1024, 1024, { kernel: "nearest" }).png().toFile(file("tail.png"));
+  const result = run(icons, "tail.png", ".", "--preset", "electron", "--only", "icns");
+  assert.equal(result.status, 0, result.stderr);
+  const icns = readFileSync(file("icon.icns"));
+  assert.equal(icns.toString("ascii", 0, 4), "icns");
+  assert.equal(icns.readUInt32BE(4), icns.length);
+  const chunks = new Map();
+  for (let pos = 8; pos < icns.length;) {
+    assert.ok(pos + 8 <= icns.length, "truncated ICNS chunk header");
+    const type = icns.toString("ascii", pos, pos + 4);
+    const len = icns.readUInt32BE(pos + 4);
+    assert.ok(len >= 8 && pos + len <= icns.length, "invalid ICNS chunk length");
+    assert.ok(!chunks.has(type), "duplicate ICNS chunk");
+    chunks.set(type, icns.subarray(pos + 8, pos + len));
+    pos += len;
+  }
+  for (const [type, size] of Object.entries({ ic07: 128, ic08: 256, ic09: 512, ic10: 1024, ic11: 32, ic12: 64, ic13: 256, ic14: 512 })) {
+    assert.ok(chunks.has(type), `missing ICNS PNG ${type}`);
+    const meta = await sharp(chunks.get(type)).metadata();
+    assert.deepEqual([meta.format, meta.width, meta.height], ["png", size, size]);
+    const pixels = await sharp(chunks.get(type)).ensureAlpha().raw().toBuffer();
+    assert.equal(pixels.length, size * size * 4);
+  }
+  for (const [size, rgbType, alphaType] of [[16, "is32", "s8mk"], [32, "il32", "l8mk"]]) {
+    assert.ok(chunks.has(rgbType) && chunks.has(alphaType));
+    const count = size * size;
+    const planes = decodeIcnsRgb(chunks.get(rgbType), count);
+    const alpha = chunks.get(alphaType);
+    assert.equal(alpha.length, count);
+    const decoded = Buffer.alloc(count * 4);
+    for (let p = 0; p < count; p++) decoded.set([planes[0][p], planes[1][p], planes[2][p], alpha[p]], p * 4);
+    const expected = await sharp(file("tail.png")).resize(size, size).toColourspace("srgb").ensureAlpha().raw().toBuffer();
+    assert.deepEqual(decoded, expected);
+  }
 });
