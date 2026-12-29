@@ -160,6 +160,8 @@ export function checkReleaseTemplate(workflow) {
     draft?.id === 'upload' && publish.env?.RELEASE_ID === '${{ steps.upload.outputs.id }}',
     'release: guard before draft and publish the verified draft ID');
   const options = draft?.with;
+  require(['body', 'body_path', 'append_body', 'generate_release_notes'].every(key => !Object.hasOwn(options ?? {}, key)) &&
+    publish?.env?.WPF_RELEASE_NOTES_PREFIX?.trim?.(), 'release: preserve draft body and supply fallback notes only at publication');
   require(release.env?.SOURCE_COMMIT === commit && options?.target_commitish === '${{ env.SOURCE_COMMIT }}' &&
     options.tag_name === '${{ env.TAG }}' && options.prerelease === false &&
     options.files === 'release-assets/*' && options.draft === true && options.overwrite_files === false &&

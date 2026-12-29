@@ -210,7 +210,15 @@ test('WPF publication validates the artifact, draft, latest and public assets', 
     fs.writeFileSync(path.join(root, 'test.ps1'), String.raw`
 param([string]$Phase)
 $fixture = Get-Content -LiteralPath "$PSScriptRoot/remote.json" -Raw | ConvertFrom-Json
-$draft = @{ id = 42; tag_name = 'v1.2.3'; draft = $true; prerelease = $false }
+$remoteDraft = @{ id = 42; tag_name = 'v1.2.3'; draft = $true; prerelease = $false }
+$manual = "  人工说明" + [char]13 + [char]10 + '## Notes $1  '
+$generated = "安装说明" + [char]10 + [char]10 + 'Changes "quoted"'
+switch ($env:CASE) {
+    'notes-manual' { $remoteDraft.body = $manual }
+    'notes-retry' { $remoteDraft.body = $generated }
+    'notes-empty' { $remoteDraft.body = '  ' }
+    'notes-new' { $remoteDraft.body = $null }
+}
 function gh {
     $global:LASTEXITCODE = 0
     switch ($args[1]) {
@@ -228,16 +236,33 @@ function gh {
                 default { '[[],[{"id":42,"tag_name":"v1.2.3","draft":true,"prerelease":false}]]' }
             }
         }
+        'repos/demo/Wpf/releases/generate-notes' {
+            if ($env:CASE -notin 'notes-new','notes-empty','notes-late','notes-error' -or
+                $args -notcontains 'POST' -or $args -notcontains 'tag_name=v1.2.3' -or
+                $args -notcontains "target_commitish=$($fixture.sha)") { throw 'Unexpected notes generation' }
+            if ($env:CASE -eq 'notes-error') { $global:LASTEXITCODE = 1; return }
+            if ($env:CASE -eq 'notes-late') { $remoteDraft.body = $manual }
+            @{body='Changes "quoted"'} | ConvertTo-Json -Compress
+        }
         'repos/demo/Wpf/releases/42' {
             if ($args -contains 'PATCH') {
                 $latest = if ($env:CASE -in 'wrong-latest','promote','stable-ok') { 'true' } else { 'false' }
-                if ($args -notcontains 'draft=false' -or $args -notcontains "make_latest=$latest") { throw 'Incorrect publish request' }
+                if ($env:CASE -in 'notes-new','notes-empty') {
+                    $request = $input | ConvertFrom-Json
+                    if ($args -notcontains '--input' -or $request.draft -ne $false -or
+                        $request.make_latest -cne $latest -or $request.body -cne $generated) { throw 'Incorrect fallback notes' }
+                    $remoteDraft.body = $request.body
+                } elseif (($args -join ' ') -cne "api repos/demo/Wpf/releases/42 --method PATCH -F draft=false -f make_latest=$latest") {
+                    throw 'Incorrect publish request or unexpected draft body write'
+                }
+                if ($env:CASE -in 'notes-manual','notes-late' -and $remoteDraft.body -cne $manual) { throw 'Lost manual notes' }
+                if ($env:CASE -eq 'notes-retry' -and $remoteDraft.body -cne $generated) { throw 'Duplicated notes' }
                 New-Item -ItemType File -Path "$PSScriptRoot/published.txt" -Force | Out-Null
-                $draft.draft = $false
-                $draft | ConvertTo-Json -Compress
+                $remoteDraft.draft = $false
+                $remoteDraft | ConvertTo-Json -Compress
             } else {
-                if ($env:CASE -eq 'wrong-draft') { $draft.tag_name = 'v1.2.4' }
-                $draft | ConvertTo-Json -Compress
+                if ($env:CASE -eq 'wrong-draft') { $remoteDraft.tag_name = 'v1.2.4' }
+                $remoteDraft | ConvertTo-Json -Compress
             }
         }
         'repos/demo/Wpf/releases/42/assets?per_page=100' {
@@ -272,7 +297,7 @@ function gh {
 $options = @{ Phase = $Phase; Plan = 'plan.json'; Tag = 'v1.2.3'; Commit = $fixture.sha; AssetDirectory = "$PSScriptRoot/assets" }
 if ($env:CASE -eq 'preview') {
     $options.Prerelease = $true
-    $draft.prerelease = $true
+    $remoteDraft.prerelease = $true
 }
 if ($Phase -ne 'Guard') { $options.ReleaseId = '42' }
 if ($env:CASE -in 'wrong-latest','older','promote') { $options.MakeLatest = $true }
@@ -286,7 +311,8 @@ if ($env:CASE -eq 'conventional') {
 `);
     const run = (phase, mode, expected, published = false) => {
       fs.rmSync(mutation, {force: true});
-      const env = {...process.env, GITHUB_REPOSITORY: 'demo/Wpf', CASE: mode};
+      const env = {...process.env, GITHUB_REPOSITORY: 'demo/Wpf', CASE: mode,
+        WPF_RELEASE_NOTES_PREFIX: mode.startsWith('notes-') ? '安装说明\n' : ''};
 
       const result = spawnSync('pwsh', ['-NoProfile', '-File', path.join(root, 'test.ps1'), phase], {cwd:root, env, encoding: 'utf8'});
       const output = normalizePwshOutput(result.stdout + result.stderr);
@@ -312,6 +338,10 @@ if ($env:CASE -eq 'conventional') {
     run('Publish', 'wrong-download', /manifest does not describe/, true);
     run('Publish', 'changed-download-with-manifest', /Published asset differs from the verified draft/, true);
     run('VerifyDraft', 'valid');
+    run('VerifyDraft', 'notes-empty');
+    for (const mode of ['notes-new', 'notes-empty', 'notes-manual', 'notes-late', 'notes-retry'])
+      run('Publish', mode, null, true);
+    run('Publish', 'notes-error', /GitHub API failed/);
     run('VerifyDraft', 'conventional');
     run('Publish', 'preview', null, true);
     run('Publish', 'valid', null, true);

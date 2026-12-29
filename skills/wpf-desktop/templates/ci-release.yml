@@ -283,7 +283,11 @@ jobs:
           overwrite_files: false
           fail_on_unmatched_files: true
           files: release-assets/*
-          body: |
+      - name: Verify the draft, publish and read back
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ steps.upload.outputs.id }}
+          WPF_RELEASE_NOTES_PREFIX: |
             **Which package? / 下载哪个？**
 
             - `…-setup.exe` — Installer, when included in this edition; no admin rights required, desktop shortcut & clean uninstallation. / 提供安装包的版本可选它，支持快捷方式与卸载。
@@ -293,10 +297,5 @@ jobs:
 
             Verify / 校验：`sha256sum -c SHA256SUMS.txt`
             Signing / 签名：${{ needs.build-release.outputs.signing }}
-          generate_release_notes: true
-      - name: Verify the draft, publish and read back
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_ID: ${{ steps.upload.outputs.id }}
         shell: pwsh
         run: ./tools/publish-release.ps1 -Phase Publish -AppName Xxx -Tag $env:TAG -ZipTargets x64,x64-needs-dotnet10,arm64,arm64-needs-dotnet10 -StableChannel -MakeLatest -Commit $env:SOURCE_COMMIT -AssetDirectory release-assets -ReleaseId $env:RELEASE_ID

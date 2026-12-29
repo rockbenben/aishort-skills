@@ -84,7 +84,8 @@ Inno Setup 的 CloseApplications 处理安装阶段。卸载时主程序仍运�
 - 无交互的新账户或 hosted ARM64 runner 可能没有 Explorer 通知区。仅这些烟测调用 -NoShellTray；应用在 --smoke 内识别 WPF_SMOKE_NO_TRAY=1，仍检查托盘资源并构造、布局窗口，不能删掉托盘检查或吞异常。交互式 x64、已有真实托盘测试继续实际注册托盘。包内两种 ARM64 仍在原生主机运行。
 - Inno fixture 先写阶段日志、区分夹具与生产代码。若 WScript.Shell CreateShortcut 的自动化包装在提升或 runner 环境失败，用 PowerShell 调用原生 IShellLinkW/IPersistFile 预先创建实际 .lnk；生产卸载器仍按真实目标执行选择性清理，同时验证其他副本、账户及设置保留。任务计划 COM 使用生产同一 CLSID，不绕过检查。
 - 如果 Inno 版本可能影响故障，固定项目验证过的官方版本、下载路径及 SHA256，使用独立便携编译器并分别复验。不要把更新编译器当作已确认的根因。例如官方 Inno Setup 6.7.4 发布资产及摘要见 https://github.com/jrsoftware/issrc/releases/tag/is-6_7_4 。配套 fixture 和真实安装包使用同一编译器。无法复现时保留分阶段诊断。
-- GitHub 核对 tag 时使用 URL 编码后的完整 refs/tags/<tag>，确保带注释标签解析到提交且不与同名分支混淆；tags/<tag> 可能导致 422。与已验证源 SHA 严格相等；同样更新离线 mock，并测试移位标签拒绝、已公开版本拒绝。已有草稿正文是用户确认的 Release Notes 时，不覆盖正文；空草稿才使用安装说明和自动生成记录。
+- GitHub 核对 tag 时使用 URL 编码后的完整 refs/tags/<tag>，确保带注释标签解析到提交且不与同名分支混淆；tags/<tag> 可能导致 422。与已验证源 SHA 严格相等；同样更新离线 mock，并测试移位标签拒绝、已公开版本拒绝。
+- 上传草稿时省略正文、正文文件和自动生成选项，`overwrite_files: false` 仅保护附件。将安装说明放在 Publish 步骤的 `WPF_RELEASE_NOTES_PREFIX`。脚本按上传返回的 ID 核对草稿，正文为空或仅有空白时才请求 GitHub 自动生成记录。发布前复读仍为空才一并写入，否则省略 `body`，保留人工说明。生成失败时停止发布。单独调用脚本且未设置前缀时保持原文。
 - 如启用签名，先签名再计算 SHA256。公开仓库自动生成构建来源证明。私有和内部仓库默认跳过证明，使用 GitHub Enterprise Cloud 且确认支持后，可将仓库 Actions 变量 `WPF_ATTEST_PRIVATE` 设为 `true` 启用。保留 build-release 的 `id-token: write` 和 `attestations: write`，启用后证明失败须阻止上传。
 - 无论是否生成证明，上传后都要按摘要、草稿 ID 与下载字节回读。构建来源证明不能替代 Authenticode 签名，未签名时如实说明。
 - 如需发布前试跑，优先复用现有 build-release + verify-arm64，显式指定待发布版本和不可变 commit SHA，仅上传 Actions artifact，禁止创建 tag、draft、Release，也不授予 contents:write。待实际 tag 精确指向同一 SHA 后，才能由正式发布任务校验并发布同一批产物；若正式任务重新构建，必须重新烟测和核对摘要。不为少数项目重复添加一套编译脚本。

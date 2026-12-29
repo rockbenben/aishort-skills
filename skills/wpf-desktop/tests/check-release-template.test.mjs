@@ -78,6 +78,9 @@ test('full release template rejects missing verification and publication safegua
     ['queue: max', 'cancel-in-progress: true', /serialize/],
     ['-Phase Guard', '-Phase Publish', /guard before draft/],
     ['draft: true', 'draft: false', /non-overwriting/],
+    ...['body: replacement', 'body_path: notes.md', 'append_body: true', 'generate_release_notes: true']
+      .map(input => ['overwrite_files: false', 'overwrite_files: false\n          ' + input, /preserve draft body/]),
+    ['WPF_RELEASE_NOTES_PREFIX:', 'UNUSED_PREFIX:', /fallback notes/],
     ['fail_on_unmatched_files: true', 'fail_on_unmatched_files: false', /matched assets/],
     ['steps.upload.outputs.id', 'github.run_id', /draft ID/],
   ]) {
