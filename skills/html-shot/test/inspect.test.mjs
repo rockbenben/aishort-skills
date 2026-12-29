@@ -95,19 +95,39 @@ test("inspect custom ICO sizes exactly, without weakening standard icon validati
   assert.equal(run(inspect, "--icon", "--ico-sizes", "20,40", "mark.png").status, 1);
 });
 
-// Windows WPF rejects an 8-bit RGB (PNG color type 2) payload when the
-// ICO directory advertises 32 bpp. Verify both PNG-producing ICO paths.
-for (const mode of ["explicit", "small"]) {
+function checkNativeFrames(path, sizes) {
+  if (process.platform !== "win32") return;
+  const result = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `
+    $ErrorActionPreference = 'Stop'
+    Add-Type -AssemblyName PresentationCore
+    $stream = [IO.File]::OpenRead($env:ICO_PATH)
+    try {
+      $decoder = [Windows.Media.Imaging.IconBitmapDecoder]::new($stream, 'PreservePixelFormat', 'OnLoad')
+      foreach ($frame in $decoder.Frames) {
+        $stride = $frame.PixelWidth * 4
+        $frame.CopyPixels([byte[]]::new($stride * $frame.PixelHeight), $stride, 0)
+        if ($frame.PixelWidth -ne $frame.PixelHeight) { throw 'Non-square frame' }
+        $frame.PixelWidth
+      }
+    } finally { $stream.Dispose() }
+  `], {encoding: "utf8", env: {...process.env, ICO_PATH: path}, timeout: 30000});
+  assert.equal(result.status, 0, result.error?.message || result.stderr);
+  const ascending = (a,b) => a-b;
+  assert.deepEqual(result.stdout.trim().split(/\s+/).map(Number).sort(ascending), [...sizes].sort(ascending));
+}
+
+for (const mode of ["default", "explicit", "small"]) {
   test(`PNG ICO ${mode} frames declare and contain matching RGBA pixels`, async t => {
     const { file, run } = project(t);
     await png(256, 1).removeAlpha().toFile(file("opaque.png"));
     await png(256, 0.4).toFile(file("transparent.png"));
     const sources = mode === "explicit"
       ? [[16, "opaque.png"], [32, "transparent.png"], [256, "opaque.png"]]
-      : [16, 32, 48, 64, 128, 256].map(size => [size, "opaque.png"]);
+      : (mode === "small" ? [16, 32, 48, 64, 128, 256] : [256, 128, 96, 72, 64, 48, 32, 24, 16])
+        .map(size => [size, "opaque.png"]);
     const args = mode === "explicit"
       ? sources.flatMap(([size, src]) => ["--ico-frame", `${size}=${src}`])
-      : ["--small", "opaque.png"];
+      : mode === "small" ? ["--small", "opaque.png"] : [];
     const result = run(icons, "opaque.png", ".", "--preset", "electron", "--only", "ico", ...args);
     assert.equal(result.status, 0, result.stderr);
     const ico = readFileSync(file("icon.ico"));
@@ -119,6 +139,11 @@ for (const mode of ["explicit", "small"]) {
       assert.equal(ico.readUInt16LE(p + 6), 32);
       const start = ico.readUInt32LE(p + 12);
       const frame = ico.subarray(start, start + ico.readUInt32LE(p + 8));
+      if (mode === "default" && size < 64) {
+        assert.equal(frame.readUInt32LE(0), 40);
+        assert.equal(frame.readUInt16LE(14), 32);
+        continue;
+      }
       assert.equal(frame.toString("ascii", 12, 16), "IHDR");
       assert.deepEqual([frame[24], frame[25]], [8, 6]);
       const meta = await sharp(frame).metadata();
@@ -128,22 +153,42 @@ for (const mode of ["explicit", "small"]) {
       assert.deepEqual(actual, expected);
     }
     assert.equal(run(inspect, "--icon", "icon.ico").status, 0);
+    checkNativeFrames(file("icon.ico"), sources.map(([size]) => size));
   });
 }
 
-test("inspect rejects a 32bpp ICO directory with an 8-bit RGB PNG payload", async t => {
-  const { file, run } = project(t);
-  const rgb = await png(16, 1).removeAlpha().toBuffer();
-  assert.deepEqual([rgb[24], rgb[25]], [8, 2]);
+function singleFrame(payload, size = 16, bits = 32) {
   const dir = Buffer.alloc(22);
   dir.writeUInt16LE(1, 2); dir.writeUInt16LE(1, 4);
-  dir[6] = dir[7] = 16;
-  dir.writeUInt16LE(1, 10); dir.writeUInt16LE(32, 12);
-  dir.writeUInt32LE(rgb.length, 14); dir.writeUInt32LE(dir.length, 18);
-  writeFileSync(file("bad.ico"), Buffer.concat([dir, rgb]));
-  const result = run(inspect, "--icon", "--ico-sizes", "16", "bad.ico");
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /32bpp ICO.*RGB PNG/);
+  dir[6] = dir[7] = size;
+  dir.writeUInt16LE(1, 10); dir.writeUInt16LE(bits, 12);
+  dir.writeUInt32LE(payload.length, 14); dir.writeUInt32LE(dir.length, 18);
+  return Buffer.concat([dir, payload]);
+}
+
+test("inspect rejects RGB and indexed PNGs declared as 32bpp", async t => {
+  const { file, run } = project(t);
+  for (const payload of [await png(16, 1).removeAlpha().toBuffer(), await png(16, 1).png({palette:true}).toBuffer()]) {
+    writeFileSync(file("bad.ico"), singleFrame(payload));
+    const result = run(inspect, "--icon", "--ico-sizes", "16", "bad.ico");
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /32bpp ICO.*RGBA/);
+  }
+});
+
+test("ICO bitmap requires complete palette, padded XOR rows and AND mask", t => {
+  const {file, run} = project(t);
+  for (const [size, bits, palette, row, mask] of [[16,32,0,64,4], [33,24,0,100,8], [17,4,64,12,4]]) {
+    const dib = Buffer.alloc(40 + palette + size * (row + mask));
+    dib.writeUInt32LE(40); dib.writeInt32LE(size, 4); dib.writeInt32LE(size * 2, 8);
+    dib.writeUInt16LE(1, 12); dib.writeUInt16LE(bits, 14);
+    for (const length of [40, dib.length - size * mask, dib.length - 1, dib.length]) {
+      writeFileSync(file("test.ico"), singleFrame(dib.subarray(0, length), size, bits));
+      const result = run(inspect, "--icon", "--ico-sizes", String(size), "test.ico");
+      assert.equal(result.status, length === dib.length ? 0 : 1, result.stderr);
+      if (length < dib.length) assert.match(result.stderr, /truncated ICO bitmap/);
+    }
+  }
 });
 
 // Decode the actual legacy ICNS RGB planes independently of the writer. A valid

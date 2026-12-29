@@ -155,12 +155,16 @@ export function checkReleaseTemplate(workflow) {
   gate(guard, 'release: guard');
   gate(draft, 'release: draft');
   gate(publish, 'release: publish');
+  const publishCommand = script(publish).trim();
   require(/\/publish-release\.ps1 -Phase Guard\b/.test(script(guard)) &&
-    /\/publish-release\.ps1 -Phase Publish\b/.test(script(publish)) &&
+    /^\.[\w./-]*\/publish-release\.ps1 -Phase Publish [^#;`|&\r\n]+ -ReleaseId (\$env:RELEASE_ID|"\$env:RELEASE_ID")$/.test(publishCommand) &&
+    publishCommand.match(/-ReleaseId\b/gi)?.length === 1 &&
     draft?.id === 'upload' && publish.env?.RELEASE_ID === '${{ steps.upload.outputs.id }}',
     'release: guard before draft and publish the verified draft ID');
   const options = draft?.with;
-  require(['body', 'body_path', 'append_body', 'generate_release_notes'].every(key => !Object.hasOwn(options ?? {}, key)) &&
+  // The Actions runner uppercases input names and replaces spaces with underscores.
+  const inputs = Object.keys(options ?? {}).map(key => key.replaceAll(' ', '_').toUpperCase());
+  require(['BODY', 'BODY_PATH', 'APPEND_BODY', 'GENERATE_RELEASE_NOTES'].every(key => !inputs.includes(key)) &&
     publish?.env?.WPF_RELEASE_NOTES_PREFIX?.trim?.(), 'release: preserve draft body and supply fallback notes only at publication');
   require(release.env?.SOURCE_COMMIT === commit && options?.target_commitish === '${{ env.SOURCE_COMMIT }}' &&
     options.tag_name === '${{ env.TAG }}' && options.prerelease === false &&

@@ -38,6 +38,7 @@ test('full release template rejects missing verification and publication safegua
     if (diagnostic) assert.match(result.stderr, diagnostic);
   }
   check(template, 0);
+  check(template.replace('-ReleaseId $env:RELEASE_ID', '-ReleaseId "$env:RELEASE_ID"'), 0);
   check(template.replaceAll(' -ZipTargets x64,x64-needs-dotnet10,arm64,arm64-needs-dotnet10', '')
     .replace(' -Smoke ', ' ').replaceAll(' -StableChannel ', ' ')
     .replace(' -SettingsRelativePath "Xxx/settings.json"', ''), 0);
@@ -78,11 +79,14 @@ test('full release template rejects missing verification and publication safegua
     ['queue: max', 'cancel-in-progress: true', /serialize/],
     ['-Phase Guard', '-Phase Publish', /guard before draft/],
     ['draft: true', 'draft: false', /non-overwriting/],
-    ...['body: replacement', 'body_path: notes.md', 'append_body: true', 'generate_release_notes: true']
+    ...['body: replacement', 'body_path: notes.md', 'append_body: true', 'generate_release_notes: true',
+      'BODY: replacement', 'Body_Path: notes.md', 'Append_Body: true', 'GENERATE_RELEASE_NOTES: true', 'Body Path: notes.md']
       .map(input => ['overwrite_files: false', 'overwrite_files: false\n          ' + input, /preserve draft body/]),
     ['WPF_RELEASE_NOTES_PREFIX:', 'UNUSED_PREFIX:', /fallback notes/],
     ['fail_on_unmatched_files: true', 'fail_on_unmatched_files: false', /matched assets/],
     ['steps.upload.outputs.id', 'github.run_id', /draft ID/],
+    ...['', '-ReleaseId 999', '-ReleaseId $env:OTHER', '-ReleaseId 999 # -ReleaseId $env:RELEASE_ID',
+      '-ReleaseId 999 -ReleaseId $env:RELEASE_ID'].map(value => ['-ReleaseId $env:RELEASE_ID', value, /draft ID/]),
   ]) {
     assert.ok(template.includes(from), from);
     check(template.replace(from, to), 1, issue);

@@ -441,13 +441,12 @@ async function main() {
   }
 
   async function packIco(entries) {
-    // The directory advertises 32 bpp. Windows WPF's native ICO decoder
-    // rejects the whole icon if a PNG frame actually contains 24-bit RGB.
-    // Preserve already-correct RGBA payloads and add opaque alpha only when
-    // needed; do not resize or quantize independently rendered frames.
+    // WPF can drop indexed PNGs or reject RGB PNGs in a 32bpp directory.
+    // Keep the legacy DIBs and already-correct RGBA payloads unchanged.
     const rgbaPng = (buf) => buf.length >= 33 && buf.readUInt32BE(0) === 0x89504e47 &&
       buf.toString("ascii", 12, 16) === "IHDR" && buf[24] === 8 && buf[25] === 6;
     for (const entry of entries) {
+      if (entry.dib) continue;
       if (!rgbaPng(entry.buf)) {
         entry.buf = await sharp(entry.buf).toColourspace("srgb").ensureAlpha()
           .png({ compressionLevel: 9, palette: false }).toBuffer();
@@ -609,13 +608,23 @@ async function main() {
             `--small packs the .ico with PNG entries; for an icon embedded in a Windows executable, the BMP entries the default path writes render more reliably on Windows before 10`,
           );
       } else {
-        ico = png2icons.createICO(
+        const mixed = png2icons.createICO(
           masterBuf,
           png2icons.BICUBIC2,
           0,
           false,
           true,
         );
+        if (!mixed) fail("could not build the .ico");
+        // png2icons may select a palette even with quantization disabled.
+        // Rebuild offsets after normalizing just the embedded PNGs.
+        const entries = Array.from({ length: mixed.readUInt16LE(4) }, (_, i) => {
+          const p = 6 + i * 16;
+          const start = mixed.readUInt32LE(p + 12);
+          const buf = mixed.subarray(start, start + mixed.readUInt32LE(p + 8));
+          return { size: mixed[p] || 256, buf, dib: buf.readUInt32LE(0) === 40 };
+        });
+        ico = await packIco(entries);
         how = "";
       }
       if (!ico) fail("could not build the .ico");
