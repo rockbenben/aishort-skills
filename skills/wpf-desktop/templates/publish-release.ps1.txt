@@ -24,6 +24,8 @@ foreach ($key in 'Plan','AppName','ZipTargets','PortableOnly','ExpectedProductVe
 $spec = & "$PSScriptRoot/read-release-plan.ps1" @naming
 if ($MakeLatest -and $Prerelease) { throw 'Cannot promote a prerelease' }
 $stableTag = '\Av(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}\z'
+if (!$PSBoundParameters.ContainsKey('StableChannel') -and !$Prerelease -and $Tag -cmatch $stableTag -and
+    $spec.version -ceq $Tag.Substring(1)) { $StableChannel = $true }
 if ($StableChannel -and ($Prerelease -or $Tag -cnotmatch $stableTag -or $spec.version -cne $Tag.Substring(1))) {
     throw 'Stable channel requires matching vX.Y.Z tag and product version'
 }

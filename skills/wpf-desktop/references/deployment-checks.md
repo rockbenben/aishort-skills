@@ -17,7 +17,7 @@ pwsh -NoProfile -File "{SKILL_DIR}/scripts/check-startup.ps1" -Report readback.j
 node "{SKILL_DIR}/scripts/check-deployment.mjs" trace deployment-trace.json
 ```
 
-- check-build 默认 .NET 10，11 加 `-Channel 11`。按需选 -Template、-Mtp。-Profiles 枚举 Properties/PublishProfiles 下的 .pubxml，检查实际输出目录是否冲突。加 `-Plan plan.json` 时按 packages 中的 profile 核对架构和可选的 selfContained，缺少已声明的配置会报错。
+- check-build 默认 .NET 10，11 加 `-Channel 11`。按需选 -Template、-Mtp。-Profiles 枚举 Properties/PublishProfiles 下的 .pubxml，检查实际输出目录是否冲突。按 win-x64 等常规名称自动核对 RID，-needs-dotnetN 校验框架版本和框架依赖模式，成对配置中的基础包应自包含。加 `-Plan plan.json` 时按 packages 中的 profile 核对架构和可选的 selfContained，缺少已声明的配置会报错。
 - check-project 静态检查[工作流](github-actions.md)中直接调用的 dotnet 和 MSBuild 命令。需要测试时加 `--require-tests`。传入项目目录时默认读取 .github/workflows/ci.yml，其他文件请直接传路径。
 - -ReleaseTemplate 检查四个发布配置、架构、运行时模式和输出目录名。-Plan 用于自定义组合，两种模式互斥。--release-template 强制核对完整流程，适合检测标识或关键任务被误删。它不适用于基础 CI。
 - runtime 用目标通道的 releases.json，如 [11.0](https://builds.dotnet.microsoft.com/dotnet/release-metadata/11.0/releases.json)。跨代 SDK 构建旧 TFM 时分通道核验。嵌入清单和 DPI 另验。

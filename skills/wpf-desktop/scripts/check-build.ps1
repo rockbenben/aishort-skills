@@ -89,6 +89,16 @@ if ($Profiles -or $Plan -or $ReleaseTemplate) {
         $props = Read-BuildProperties $profile
         if ($props.TargetFramework -ne $base.TargetFramework) { throw "$profile changed target framework" }
         if ($Template -and $props.PublishSingleFile -ne 'true') { throw "$profile must publish a single file" }
+        if (!$expected.ContainsKey($profile) -and $profile -match '^win-(x86|x64|arm64)(-needs-dotnet(\d+))?$') {
+            $arch = $Matches[1]
+            $framework = $Matches[3]
+            if ($framework -and $framework -ne $Channel) { throw "$profile requires .NET $framework, expected $Channel" }
+            $expected[$profile] = @{ arch=$arch }
+            if ($framework) { $expected[$profile].selfContained = $false }
+            elseif (Test-Path -LiteralPath (Join-Path $folder "$profile-needs-dotnet$Channel.pubxml")) {
+                $expected[$profile].selfContained = $true
+            }
+        }
         if ($expected.ContainsKey($profile)) {
             $package = $expected[$profile]
             $rid = "win-$($package.arch)"
@@ -97,7 +107,7 @@ if ($Profiles -or $Plan -or $ReleaseTemplate) {
                 $props.SelfContained -ne $package.selfContained.ToString())) {
                 throw "$profile requires SelfContained=$($package.selfContained)"
             }
-            if ($ReleaseTemplate -and [IO.Path]::GetFileName([IO.Path]::TrimEndingDirectorySeparator($props.PublishDir)) -ne $package.directory) {
+            if ($ReleaseTemplate -and $package.directory -and [IO.Path]::GetFileName([IO.Path]::TrimEndingDirectorySeparator($props.PublishDir)) -ne $package.directory) {
                 throw "$profile requires output directory $($package.directory)"
             }
             $expected.Remove($profile)

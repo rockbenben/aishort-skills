@@ -16,7 +16,9 @@ if ($Plan) {
     $spec = Get-Content -Raw -LiteralPath $Plan | ConvertFrom-Json -AsHashtable
 } else {
     if ([string]::IsNullOrWhiteSpace($AppName)) { throw 'Supply -AppName or -Plan' }
-    if (!$PSBoundParameters.ContainsKey('ZipTargets')) { $ZipTargets = @('x64') }
+    if (!$PSBoundParameters.ContainsKey('ZipTargets')) {
+        $ZipTargets = if ($PortableOnly) { 'x64' } else { 'x64','x64-needs-dotnet10','arm64','arm64-needs-dotnet10' }
+    }
     if (!$ZipTargets.Count) { throw 'Expected at least one ZIP target' }
     if (!$ExpectedProductVersion) { $ExpectedProductVersion = $Tag -creplace '^v(?=[0-9])','' }
     $spec = @{ tag=$Tag; version=$ExpectedProductVersion; executable="$AppName.exe" }

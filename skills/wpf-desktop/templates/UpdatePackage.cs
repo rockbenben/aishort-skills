@@ -49,13 +49,14 @@ public static class UpdatePackage
     }
 
     // Existing stable channels can retain the original cache layout and strict version checks.
+    private const string StablePattern = @"\Av?(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}\z";
+
     public static string StableVersion(string version)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(version);
-        if (version.StartsWith('v')) version = version[1..];
-        if (!Regex.IsMatch(version, @"\A(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}\z"))
+        if (!Regex.IsMatch(version, StablePattern))
             throw new ArgumentException("Expected a stable version", nameof(version));
-        return version;
+        return version.StartsWith('v') ? version[1..] : version;
     }
 
     public static string StableCacheDirectory(string root, string version, Architecture? architecture = null)
@@ -64,6 +65,8 @@ public static class UpdatePackage
     public static string CacheDirectory(string root, string tag, Architecture? architecture = null, string variant = "")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tag);
+        if (variant.Length == 0 && Regex.IsMatch(tag, StablePattern))
+            return StableCacheDirectory(root, tag, architecture);
         // A tag can contain slashes or differ only by case on a case-insensitive volume.
         var key = System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new[] { tag, variant }));
         return Path.Combine(root, Cpu(architecture), Convert.ToHexString(key));

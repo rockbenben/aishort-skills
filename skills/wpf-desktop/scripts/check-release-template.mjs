@@ -66,7 +66,7 @@ export function checkReleaseTemplate(workflow) {
     /^\s*dotnet publish [^\n]* -p:Version=\$v(?:\s|$)/m.test(script(profiles)), 'publish: inject tag version');
   const installed = build.steps.find(step => /-File "\.\/test-installed-release\.ps1"/.test(script(step)));
   gate(installed, 'installed smoke');
-  require(/-ExecutableName\s+\S+/.test(script(installed)) && /-SettingsRelativePath\s+\S+/.test(script(installed)),
+  require(/-ExecutableName\s+(?:"[^"]+"|\S+)(?:\s+-SettingsRelativePath\s+(?:"[^"]+"|\S+))?\s+-ExpectedHash\b/.test(script(installed)),
     'installed smoke: specify executable and settings location');
   require(/\.ExitCode\)\s*\{\s*throw/.test(script(installed)), 'installed smoke: propagate failure');
   const native = arm.steps.find(step => /test-release-smoke\.ps1 -Executable/.test(script(step)));
@@ -134,11 +134,14 @@ export function checkReleaseTemplate(workflow) {
   const guard = release.steps[index - 1], publish = release.steps[index + 1];
   const targets = '-ZipTargets x64,x64-needs-dotnet10,arm64,arm64-needs-dotnet10';
   for (const step of [pack, guard, publish]) {
-    require(script(step).includes(targets) && script(step).includes('-AppName ' + name + ' -Tag $env:TAG'),
+    const command = script(step);
+    require(!/-PortableOnly\b/i.test(command) && (!/-ZipTargets\b/i.test(command) || command.includes(targets + ' ')) &&
+      command.includes('-AppName ' + name + ' -Tag $env:TAG'),
       'release: package names and targets must agree');
   }
-  require(script(pack).includes('-Smoke ') && !script(pack).includes('-Smoke:'), 'package: require unpacked smoke');
-  require([guard,publish].every(step => script(step).includes('-StableChannel -MakeLatest -Commit $env:SOURCE_COMMIT')),
+  require(!/-Smoke\s*:/i.test(script(pack)), 'package: require unpacked smoke');
+  require([guard,publish].every(step => !/-StableChannel\s*:/i.test(script(step)) &&
+    script(step).includes('-MakeLatest -Commit $env:SOURCE_COMMIT')),
     'release: require stable version and verified commit');
   gate(guard, 'release: guard');
   gate(draft, 'release: draft');

@@ -23,10 +23,13 @@ test('installed smoke accepts custom paths without overwriting settings', {skip:
   const run = relative => spawnSync('pwsh', ['-NoProfile', '-Command', [
     "$ErrorActionPreference = 'Stop'",
     "[void][scriptblock]::Create((Get-Content -Raw -LiteralPath $env:SOURCE))",
+    '$ExecutableName = "Sample.exe"',
     '$SettingsRelativePath = $env:RELATIVE',
     setup.replace('[Environment]::GetFolderPath($SettingsRoot)', '$env:FIXTURE'),
   ].join('\n')], {encoding:'utf8', env:{...process.env, FIXTURE:root, RELATIVE:relative,
     SOURCE:path.join(skill,'templates/test-installed-release.ps1.txt')}});
+  assert.equal(run('').status, 0);
+  assert.equal(fs.readFileSync(path.join(root,'Sample/settings.json'),'utf8'), '{}');
   const name = 'Example App/preferences.cfg';
   const result = run(name);
   assert.equal(result.status, 0, result.stderr);
@@ -182,7 +185,6 @@ if ($env:CASE -eq 'portable') { $options.Plan = 'single.json' }
 if ($env:CASE -eq 'conventional') {
     $options.Remove('Plan')
     $options.AppName = 'Xxx'
-    $options.ZipTargets = @('x64','x64-needs-dotnet10','arm64','arm64-needs-dotnet10')
 }
 & "$PSScriptRoot/publish-release.ps1" @options
 `);
@@ -200,7 +202,7 @@ if ($env:CASE -eq 'conventional') {
     run('Guard', 'moved', /no longer points/);
     run('Guard', 'api', /GitHub API failed/);
     run('Guard', 'published', /already public/);
-    run('Guard', 'older', /Latest changed/);
+    run('Guard', 'older', /newer stable version/);
     run('Publish', 'stable-older', /newer stable version/);
     run('Publish', 'stable-ok', null, true);
     fs.writeFileSync(manifest, sums.replaceAll('\n', '\r\n'));
@@ -267,6 +269,11 @@ test('WPF build checker evaluates project profiles and rejects inconsistent labe
       writeProfile(rid, rid, true, rid.replace('win-', 'publish-'));
       writeProfile(`${rid}-needs-dotnet10`, rid, false, rid.replace('win-', 'publish-') + '-needs-dotnet10');
     }
+    writeProfile('win-arm64', 'win-x64', true, 'publish-arm64');
+    assert.match(normalizePwshOutput(check().stderr), /requires RuntimeIdentifier=win-arm64/);
+    writeProfile('win-arm64', 'win-arm64', false, 'publish-arm64');
+    assert.match(normalizePwshOutput(check().stderr), /requires SelfContained=True/);
+    writeProfile('win-arm64', 'win-arm64', true, 'publish-arm64');
     const full = strict();
     assert.equal(full.status,0,full.stderr);
     fs.writeFileSync(path.join(root,'plan.json'), JSON.stringify({packages:[
@@ -337,6 +344,8 @@ test('WPF package step checks the EXE version, preserves resources and runs the 
         try { UpdatePackage.StableCacheDirectory("cache", invalid, arm); return 11; }
         catch (ArgumentException) { }
       }
+      if (UpdatePackage.CacheDirectory("cache","v1.2.3",arm) != Path.Combine("cache","arm64","1.2.3") ||
+          UpdatePackage.CacheDirectory("cache","1.2.3",arm) != Path.Combine("cache","arm64","1.2.3")) return 14;
       if (UpdatePackage.StableCacheDirectory("cache", "v1.2.3", arm) != Path.Combine("cache","arm64","1.2.3") ||
           UpdatePackage.CacheDirectory("cache","preview/x",arm) == UpdatePackage.CacheDirectory("cache","Preview/x",arm)) return 12;
       try { UpdatePackage.Cpu(Architecture.Arm); return 13; }
@@ -429,6 +438,9 @@ test('WPF package step checks the EXE version, preserves resources and runs the 
     const complete = run('pwsh',['-NoProfile','-File','complete.ps1'],env);
     assert.equal(complete.status,0,complete.stdout + complete.stderr);
     assert.equal(fs.readFileSync(path.join(root,'SHA256SUMS.txt'),'utf8').trim().split('\n').length,5);
+    const legacy = run('pwsh',[...standard.slice(0,-3),'-Installer',env.INSTALLER,'-OutputDirectory','legacy','-SmokeMarker',markerName],env);
+    assert.equal(legacy.status,0,legacy.stdout + legacy.stderr);
+    assert.equal(fs.readFileSync(path.join(root,'legacy/SHA256SUMS.txt'),'utf8').trim().split('\n').length,5);
     const standardRun = run('pwsh',[...standard,'-SmokeMarker',markerName],env);
     assert.equal(standardRun.status,0,standardRun.stdout + standardRun.stderr);
     assert.deepEqual(fs.readdirSync(path.join(root,'standard')).sort(),['SHA256SUMS.txt','Xxx-v1.2.3-win-x64.zip']);
@@ -457,8 +469,12 @@ test('WPF package step checks the EXE version, preserves resources and runs the 
       ./tools/publish-release.ps1 -Plan 'preview.json' -Tag preview/2026.12-rc.2 -Commit ('a'*40) -AssetDirectory portable
     `], {...env,GITHUB_REPOSITORY:'demo/Wpf'});
     assert.equal(guard.status,0,guard.stderr);
-    const withoutSmoke = run('pwsh', ['-NoProfile', '-File', 'tools/package-release.ps1', '-Plan', 'preview.json',
-      '-Tag', custom.tag, '-PublishRoot', '.', '-OutputDirectory', 'no-smoke'], {...env,SMOKE_RESULT:'fail'});
+    const planArgs = ['-NoProfile', '-File', 'tools/package-release.ps1', '-Plan', 'preview.json',
+      '-Tag', custom.tag, '-PublishRoot', '.', '-OutputDirectory', 'no-smoke'];
+    const planSmoke = run('pwsh', planArgs, {...env,TRUSTED_PLAN:path.join(root,'preview.json')});
+    assert.notEqual(planSmoke.status,0);
+    assert.match(normalizePwshOutput(planSmoke.stderr),/Packaged smoke failed/);
+    const withoutSmoke = run('pwsh', [...planArgs,'-Smoke:$false'], {...env,SMOKE_RESULT:'fail'});
     assert.equal(withoutSmoke.status,0,withoutSmoke.stderr);
     const stale = run('pwsh', ['-NoProfile', '-File', 'package.ps1'], {...env, PLAN:'stale.json', TAG: 'v1.2.4'});
     assert.notEqual(stale.status, 0, 'An older EXE was packaged under a newer tag');

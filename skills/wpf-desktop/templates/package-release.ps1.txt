@@ -27,8 +27,8 @@ $spec = & "$PSScriptRoot/read-release-plan.ps1" @naming
 if ([bool]$Installer -ne [bool]$spec.installer) { throw 'Installer must match the release plan' }
 $ExpectedProductVersion = $spec.version
 $smokeScript = $null
-if (!$Plan -and !$PSBoundParameters.ContainsKey('Smoke')) { $Smoke = $true }
-if ($Smoke -or $SmokeMarker -or $SmokeEnvironment.Count) {
+if (!$PSBoundParameters.ContainsKey('Smoke')) { $Smoke = $true }
+if ($spec.packages.Count -and ($Smoke -or $SmokeMarker -or $SmokeEnvironment.Count)) {
     $smokeScript = (Resolve-Path -LiteralPath "$PSScriptRoot/test-release-smoke.ps1").ProviderPath
     $smokeOptions = @{ SmokeEnvironment = $SmokeEnvironment }
     if ($SmokeMarker) { $smokeOptions.SmokeMarker = $SmokeMarker }

@@ -38,14 +38,17 @@ test('full release template rejects missing verification and publication safegua
     if (diagnostic) assert.match(result.stderr, diagnostic);
   }
   check(template, 0);
+  check(template.replaceAll(' -ZipTargets x64,x64-needs-dotnet10,arm64,arm64-needs-dotnet10', '')
+    .replace(' -Smoke ', ' ').replaceAll(' -StableChannel ', ' ')
+    .replace(' -SettingsRelativePath "Xxx/settings.json"', ''), 0);
   check(template.replaceAll('Xxx', 'My.App').replaceAll('src/', 'desktop/'), 0, null, '.');
   check('jobs: [', 2, /ci.yml/);
   check('jobs: {}', 1, /test:/);
   for (const [from, to, issue] of [
     ['persist-credentials: false', 'persist-credentials: true', /persisted credentials/],
-    ['-Smoke -RequireSigning:', '-RequireSigning:', /unpacked smoke/],
+    ['-Smoke -RequireSigning:', '-Smoke:$false -RequireSigning:', /unpacked smoke/],
     ['-ZipTargets x64,', '-ZipTargets ', /targets must agree/],
-    ['-StableChannel -MakeLatest', '-MakeLatest', /stable version/],
+    ['-StableChannel -MakeLatest', '-StableChannel:$false -MakeLatest', /stable version/],
     ['win-arm64 win-arm64 true', 'win-arm64 win-x64 true', /missing profile/],
     ['contents: read', 'contents: write', /read-only/],
     ['global-json-file: global.json', 'dotnet-version: 11.x', /global.json/],

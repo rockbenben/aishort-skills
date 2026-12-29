@@ -27,7 +27,7 @@ $release = @{ AppName = 'App'; Tag = 'v1.2.3'; ZipTargets = @('x64', 'arm64'); P
 ./tools/publish-release.ps1 @release -Commit $env:GITHUB_SHA -AssetDirectory artifacts/release
 ```
 
-上例将 publish-x64 和 publish-arm64 中的 App.exe 及其资源打包为 App-v1.2.3-win-x64.zip 和 App-v1.2.3-win-arm64.zip。省略 ZipTargets 时只取 x64，已有多包项目需明确列出全部目标。可用 x64-compact 等后缀区分包型。含安装器时移除 PortableOnly，打包用 -Installer 指定源文件，输出 App-v1.2.3-setup.exe。产品版本默认取标签去掉数字前的 v，可用 -ExpectedProductVersion 覆盖。
+上例将 publish-x64 和 publish-arm64 中的 App.exe 及其资源打包为 App-v1.2.3-win-x64.zip 和 App-v1.2.3-win-arm64.zip。省略 ZipTargets 时，带安装器的常规调用默认核对 x64、arm64 及各自的 -needs-dotnet10 四份 ZIP，缺包报错。PortableOnly 默认只取 x64。其他组合用 ZipTargets 覆盖。可用 x64-compact 等后缀区分包型。含安装器时移除 PortableOnly，打包用 -Installer 指定源文件，输出 App-v1.2.3-setup.exe。产品版本默认取标签去掉数字前的 v，可用 -ExpectedProductVersion 覆盖。
 
 ### 自定义命名
 
@@ -43,13 +43,13 @@ $tag = $env:GITHUB_REF_NAME
 ./tools/publish-release.ps1 -Plan plan.json -Tag $tag -Commit $env:GITHUB_SHA -AssetDirectory artifacts/release
 ```
 
-打包时用 -NativeLibraries 和 -RequiredFiles 声明外置依赖。需要签名时加 -RequireSigning。执行烟测需提供同目录的[烟测脚本](../templates/test-release-smoke.ps1.txt)，按应用名打包默认执行烟测，确需跳过时传入 `-Smoke:$false` 并注明缺口。清单模式用 -Smoke 开启。显式提供烟测标记或环境时也会执行。其他架构在对应主机上另验。使用[安装测试](../templates/test-installed-release.ps1.txt)时，在全新普通账户中传入 -ExecutableName 和 -SettingsRelativePath，后者相对 ApplicationData，使用本地目录时加 `-SettingsRoot LocalApplicationData`。
+打包时用 -NativeLibraries 和 -RequiredFiles 声明外置依赖。需要签名时加 -RequireSigning。执行烟测需提供同目录的[烟测脚本](../templates/test-release-smoke.ps1.txt)，常规命名和清单模式都默认对本机架构的 ZIP 执行烟测，确需跳过时传入 `-Smoke:$false` 并注明缺口。显式提供烟测标记或环境时也会执行。其他架构在对应主机上另验。使用[安装测试](../templates/test-installed-release.ps1.txt)时，在全新普通账户中传入 -ExecutableName，默认检查 ApplicationData 下的应用同名目录/settings.json。路径可用 -SettingsRelativePath 覆盖，使用本地目录时加 `-SettingsRoot LocalApplicationData`。
 
 GitHub 脚本使用 gh 和 GITHUB_REPOSITORY。默认 Guard 只读核对本地清单、标签提交及重复发布。草稿及上传由项目流程负责。用 `-Phase VerifyDraft -ReleaseId <编号>` 比对草稿、附件及摘要。预发布加 -Prerelease。仅获授权后才用 Publish 阶段公开对应草稿并下载复核。公开后的核验失败需报告，不自动重发。
 
 发布前确认测试与打包使用同一提交，跨任务传递本轮上传的构件 ID。签名应先于最终摘要计算。上传缺件时停止，草稿核验失败保留草稿。并发发布时按发布渠道串行处理，防止交错更新。检查脚本能跟踪直接的 needs 与步骤输出引用，仍需从实际运行记录核对提交和文件摘要。
 
-独立脚本默认不设为 Latest。需要提升正式版时显式加 -MakeLatest，已有正式版时用 -ExpectedLatestTag 核对当前 Latest。完整模板使用 -StableChannel，要求 vX.Y.Z 匹配产品版本，拒绝回退到已公开稳定版之前，提升前复核当前 Latest。其他标签策略由项目决定。签名及写权限仅给可信任务。
+独立脚本默认不设为 Latest。需要提升正式版时显式加 -MakeLatest，标签 vX.Y.Z 与产品版本一致的正式版自动启用稳定渠道检查，拒绝回退到已公开稳定版之前，提升前复核当前 Latest。-StableChannel 可强制要求该格式。其他渠道如已有正式版，用 -ExpectedLatestTag 核对当前 Latest。其他标签策略由项目决定。签名及写权限仅给可信任务。
 
 ## 升级与卸载
 
