@@ -27,7 +27,7 @@ $release = @{ AppName = 'App'; Tag = 'v1.2.3'; ZipTargets = @('x64', 'arm64'); P
 ./tools/publish-release.ps1 @release -Commit $env:GITHUB_SHA -AssetDirectory artifacts/release
 ```
 
-上例将 publish-x64 和 publish-arm64 中的 App.exe 及其资源打包为 App-v1.2.3-win-x64.zip 和 App-v1.2.3-win-arm64.zip。省略 ZipTargets 时，带安装器的常规调用默认核对 x64、arm64 及各自的 -needs-dotnet10 四份 ZIP，缺包报错。PortableOnly 默认只取 x64。其他组合用 ZipTargets 覆盖。可用 x64-compact 等后缀区分包型。含安装器时移除 PortableOnly，打包用 -Installer 指定源文件，输出 App-v1.2.3-setup.exe。产品版本默认取标签去掉数字前的 v，可用 -ExpectedProductVersion 覆盖。
+上例将 publish-x64 和 publish-arm64 中的 App.exe 及其资源打包为 App-v1.2.3-win-x64.zip 和 App-v1.2.3-win-arm64.zip。省略 ZipTargets 时，带安装器的常规调用默认核对 x64、arm64 及各自的 -needs-dotnet10 四份 ZIP，缺包报错。PortableOnly 默认只取 x64。其他组合用 ZipTargets 覆盖。可用 x64-compact 等后缀区分包型。含安装器时移除 PortableOnly，打包用 -Installer 指定源文件，输出 App-v1.2.3-setup.exe。产品版本默认取标签去掉数字前的 v，可用 -ExpectedProductVersion 覆盖。模板打包前核对每份应用 EXE 和安装器的实际 ProductVersion（MSI 只读查询 Property 表；接受正常构建元数据及 Inno 填充空格），不符或缺失即拒绝，不生成发布资产。自有打包脚本保留等效门禁，并用旧安装器错标新版本验证拒绝。
 
 ### 自定义命名
 
@@ -35,7 +35,7 @@ $release = @{ AppName = 'App'; Tag = 'v1.2.3'; ZipTargets = @('x64', 'arm64'); P
 
 - tag 与本次 Git 标签精确匹配。version 填 EXE 的产品版本，可省略构建元数据。executable 是应用文件名。
 - 每个 ZIP 指定 name、arch 和 PublishRoot 下的一级目录 directory。支持 x86、x64 和 arm64。同架构多包用不同的 variant 区分。profile 与 selfContained 供[构建核验](deployment-checks.md)选用。
-- checksums 指定摘要文件名，省略时使用 SHA256SUMS.txt。如包含安装器，在清单中指定 installer 文件名，打包时用 -Installer 提供来源。仅有安装器时设置 `"packages": []`，安装器版本另验。
+- checksums 指定摘要文件名，省略时使用 SHA256SUMS.txt。如包含安装器，在清单中指定 installer 文件名，打包时用 -Installer 提供来源。仅有安装器时设置 `"packages": []`，仍核对实际安装器版本。
 
 ```powershell
 $tag = $env:GITHUB_REF_NAME

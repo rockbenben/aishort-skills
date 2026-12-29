@@ -33,6 +33,33 @@ if ($spec.packages.Count -and ($Smoke -or $SmokeMarker -or $SmokeEnvironment.Cou
     $smokeOptions = @{ SmokeEnvironment = $SmokeEnvironment }
     if ($SmokeMarker) { $smokeOptions.SmokeMarker = $SmokeMarker }
 }
+function Assert-ProductVersion([string]$File) {
+    if ([IO.Path]::GetExtension($File) -ieq '.msi') {
+        # Read the Windows Installer database, never launch the installer.
+        $installerApi = $db = $view = $record = $null
+        try {
+            $installerApi = New-Object -ComObject WindowsInstaller.Installer
+            $db = $installerApi.OpenDatabase($File, 0)
+            $view = $db.OpenView('SELECT `Value` FROM `Property` WHERE `Property`=''ProductVersion''')
+            $view.Execute()
+            $record = $view.Fetch()
+            $productVersion = if ($record) { $record.StringData(1) } else { '' }
+        } finally {
+            if ($view) { $view.Close() }
+            foreach ($object in @($record, $view, $db, $installerApi)) {
+                if ($null -ne $object) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($object) }
+            }
+        }
+    } else {
+        $productVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($File).ProductVersion
+    }
+    # Inno Setup may pad its PE version resource; .NET may append build metadata.
+    $productVersion = ([string]$productVersion).Trim()
+    if ($productVersion -cne $ExpectedProductVersion -and ($productVersion -split '\+', 2)[0] -cne $ExpectedProductVersion) {
+        throw "Expected product version $ExpectedProductVersion in $File, got '$productVersion'"
+    }
+}
+
 function Test-PackageFiles([string]$Directory, [string]$Arch) {
     $native = @($spec.executable) + $NativeLibraries
     $prefix = [IO.Path]::GetFullPath($Directory) + [IO.Path]::DirectorySeparatorChar
@@ -40,12 +67,7 @@ function Test-PackageFiles([string]$Directory, [string]$Arch) {
         $file = [IO.Path]::GetFullPath((Join-Path $Directory $relative))
         if (-not $file.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { throw "Required file outside profile: $relative" }
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing published file: $file" }
-        if ($relative -eq $spec.executable) {
-            $productVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($file).ProductVersion
-            if ($productVersion -cne $ExpectedProductVersion -and ($productVersion -split '\+', 2)[0] -cne $ExpectedProductVersion) {
-                throw "Expected product version $ExpectedProductVersion in $file, got '$productVersion'"
-            }
-        }
+        if ($relative -eq $spec.executable) { Assert-ProductVersion $file }
         if ($relative -notin $native) { continue }
         $stream = [IO.File]::OpenRead($file)
         try {
@@ -61,7 +83,10 @@ function Test-PackageFiles([string]$Directory, [string]$Arch) {
 }
 
 $PublishRoot = (Resolve-Path -LiteralPath $PublishRoot).Path
-if ($Installer) { $Installer = (Resolve-Path -LiteralPath $Installer).Path }
+if ($Installer) {
+    $Installer = (Resolve-Path -LiteralPath $Installer).Path
+    Assert-ProductVersion $Installer
+}
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $outputRoot = (Resolve-Path -LiteralPath $OutputDirectory).Path
 if ($Installer) { $installerAsset = Join-Path $outputRoot $spec.installer }

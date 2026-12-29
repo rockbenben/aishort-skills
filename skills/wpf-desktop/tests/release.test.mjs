@@ -85,6 +85,40 @@ test('release plans reject unsafe names and ambiguous variants before packaging'
   assert.match(check(custom).stderr,/Ambiguous/);
 });
 
+test('WPF installer-only MSI checks the actual ProductVersion without installing', {skip:process.platform !== 'win32'}, t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'wpf-msi-package-'));
+  t.after(() => fs.rmSync(root,{recursive:true,force:true}));
+  copyReader(root);
+  fs.copyFileSync(path.join(skill,'templates/package-release.ps1.txt'),path.join(root,'package-release.ps1'));
+  const fixture = path.join(root,'actual.msi');
+  const create = spawnSync('pwsh',['-NoProfile','-Command', [
+    "$ErrorActionPreference = 'Stop'",
+    '$wi = New-Object -ComObject WindowsInstaller.Installer',
+    '$db = $wi.OpenDatabase($env:FIXTURE, 3)',
+    "$view = $db.OpenView('CREATE TABLE `Property` (`Property` CHAR(72) NOT NULL, `Value` CHAR(0) PRIMARY KEY `Property`)')",
+    '$view.Execute(); $view.Close(); [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($view)',
+    "$view = $db.OpenView('INSERT INTO `Property` (`Property`, `Value`) VALUES (''ProductVersion'', ''1.2.3'')')",
+    '$view.Execute(); $view.Close(); [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($view)',
+    '$db.Commit(); [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($db)',
+    '[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($wi)',
+  ].join('\n')],{encoding:'utf8',env:{...process.env,FIXTURE:fixture}});
+  assert.equal(create.status,0,create.stdout + create.stderr);
+  const run = (version, dir) => {
+    fs.writeFileSync(path.join(root,'plan.json'),JSON.stringify({tag:'v'+version,version,installer:'Setup.msi',packages:[]}));
+    return spawnSync('pwsh',['-NoProfile','-File','package-release.ps1','-Plan','plan.json','-Tag','v'+version,
+      '-Installer',fixture,'-PublishRoot','.','-OutputDirectory',dir],{cwd:root,encoding:'utf8'});
+  };
+  const wrong = run('1.2.4','wrong');
+  assert.notEqual(wrong.status,0,'An older MSI was packaged under a newer tag');
+  assert.match(normalizePwshOutput(wrong.stdout + wrong.stderr),/Expected product version 1\.2\.4[\s\S]*1\.2\.3/);
+  assert.equal(fs.existsSync(path.join(root,'wrong/Setup.msi')),false);
+  assert.equal(fs.existsSync(path.join(root,'wrong/SHA256SUMS.txt')),false);
+  const correct = run('1.2.3','correct');
+  assert.equal(correct.status,0,correct.stdout + correct.stderr);
+  assert.deepEqual(fs.readFileSync(path.join(root,'correct/Setup.msi')),fs.readFileSync(fixture));
+  assert.equal(fs.readFileSync(path.join(root,'correct/SHA256SUMS.txt'),'utf8').trim().split('\n').length,1);
+});
+
 test('WPF publication validates the artifact, draft, latest and public assets', {
   skip: process.platform !== 'win32' && spawnSync('pwsh', ['-NoProfile', '-Command', 'exit']).error?.code === 'ENOENT',
 }, () => {
@@ -395,7 +429,9 @@ test('WPF package step checks the EXE version, preserves resources and runs the 
     fs.mkdirSync(path.join(root, 'tools'));
     copyReader(path.join(root,'tools'));
     fs.writeFileSync(path.join(root,'plan.json'),JSON.stringify(plan()));
-    fs.writeFileSync(path.join(root,'stale.json'),JSON.stringify(plan('v1.2.4','1.2.4')));
+    const stalePlan = plan('v1.2.4','1.2.4');
+    delete stalePlan.installer; // isolate the executable check from the installer check
+    fs.writeFileSync(path.join(root,'stale.json'),JSON.stringify(stalePlan));
     fs.copyFileSync(path.join(skill, 'templates/package-release.ps1.txt'), path.join(root, 'tools/package-release.ps1'));
     fs.copyFileSync(path.join(skill, 'templates/test-release-smoke.ps1.txt'), path.join(root, 'tools/test-release-smoke.ps1'));
     fs.copyFileSync(path.join(fixture, 'Xxx.exe'), path.join(root, 'Xxx-v1.2.3-setup.exe'));
@@ -476,12 +512,22 @@ test('WPF package step checks the EXE version, preserves resources and runs the 
     assert.match(normalizePwshOutput(planSmoke.stderr),/Packaged smoke failed/);
     const withoutSmoke = run('pwsh', [...planArgs,'-Smoke:$false'], {...env,SMOKE_RESULT:'fail'});
     assert.equal(withoutSmoke.status,0,withoutSmoke.stderr);
-    const stale = run('pwsh', ['-NoProfile', '-File', 'package.ps1'], {...env, PLAN:'stale.json', TAG: 'v1.2.4'});
+    const stale = run('pwsh',['-NoProfile','-File','tools/package-release.ps1','-Plan','stale.json',
+      '-Tag','v1.2.4','-PublishRoot','src/Xxx.App/bin/Release','-OutputDirectory','stale-app-only'],env);
     assert.notEqual(stale.status, 0, 'An older EXE was packaged under a newer tag');
     assert.match(normalizePwshOutput(stale.stdout + stale.stderr), /Expected product version 1\.2\.4[\s\S]*1\.2\.3\+fixture/);
-    for (const name of ['Xxx-v1.2.4-setup.exe', 'Xxx-v1.2.4-win-x64.zip']) {
-      assert.equal(fs.existsSync(path.join(root, name)), false, name);
+    for (const name of ['Xxx-v1.2.4-win-x64.zip', 'SHA256SUMS.txt']) {
+      assert.equal(fs.existsSync(path.join(root,'stale-app-only',name)),false,name);
     }
+    // A correct older installer cannot be relabeled even without a portable ZIP.
+    const installerPlan = {tag:'v1.2.4',version:'1.2.4',installer:'Xxx-v1.2.4-setup.exe',packages:[]};
+    fs.writeFileSync(path.join(root,'installer-only.json'),JSON.stringify(installerPlan));
+    const staleInstaller = run('pwsh',['-NoProfile','-File','tools/package-release.ps1','-Plan','installer-only.json',
+      '-Tag',installerPlan.tag,'-Installer',env.INSTALLER,'-PublishRoot','.','-OutputDirectory','stale-installer-only'],env);
+    assert.notEqual(staleInstaller.status,0,'An older installer was packaged under a newer tag');
+    assert.match(normalizePwshOutput(staleInstaller.stdout + staleInstaller.stderr),/Expected product version 1\.2\.4[\s\S]*1\.2\.3\+fixture/);
+    assert.equal(fs.existsSync(path.join(root,'stale-installer-only',installerPlan.installer)),false);
+    assert.equal(fs.existsSync(path.join(root,'stale-installer-only/SHA256SUMS.txt')),false);
     const lowercase = run('pwsh', ['-NoProfile', '-File', 'package.ps1'], {...env, SMOKE_RESULT: 'ok'});
     assert.notEqual(lowercase.status, 0);
     assert.match(normalizePwshOutput(lowercase.stdout + lowercase.stderr), /Smoke failed:.*ok/s);
