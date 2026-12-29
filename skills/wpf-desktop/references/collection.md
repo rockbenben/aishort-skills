@@ -31,7 +31,7 @@ node "{SKILL_DIR}/scripts/test-source.mjs" ./src/MySettings.cs SettingsFile.cs
 node "{SKILL_DIR}/scripts/check-observations.mjs" run.json --require smoke,layout
 ```
 
-用 `check-observations.mjs --list-kinds` 查支持项，按承诺调整 --require。[记录样例](observations.json)仅示范字段。只有同一环境、用例和数据才适合比较前后 TRX。源码探针在 Windows 临时编译执行受信任的模板兼容文件。部署另见[专项检查](deployment-checks.md)。
+用 `check-observations.mjs --list-kinds` 查支持项，只对符合项目行为的检查项使用 --require。先核对各项的预期，例如 hotkey 假定禁止长按重复触发，panel 假定切换窗口后自动隐藏。[记录样例](observations.json)仅示范字段。只有同一环境、用例和数据才适合比较前后 TRX。源码探针在 Windows 临时编译执行受信任的模板兼容文件。部署另见[专项检查](deployment-checks.md)。
 
 ## 原生窗口
 

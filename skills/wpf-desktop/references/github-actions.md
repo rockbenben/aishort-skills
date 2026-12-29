@@ -1,12 +1,14 @@
 # WPF 发布
 
+先核对项目实际发布的架构和包型。以下模板示范 x64 安装器及 x64、ARM64 的自包含和框架依赖 ZIP。采用时同步调整构建、烟测和附件清单。
+
 适配 [CI](../templates/ci.yml) 中的项目和测试路径。把 [package-release](../templates/package-release.ps1.txt)、[test-release-smoke](../templates/test-release-smoke.ps1.txt)、[publish-release](../templates/publish-release.ps1.txt) 和[安装验证](../templates/test-installed-release.ps1.txt)复制到 tools，去掉 .txt。按[部署检查](deployment-checks.md)验证模板。自有流程按等效行为核实。
 
 ```powershell
 ./tools/package-release.ps1 -AppName Xxx -Tag v1.2.3 -PublishRoot src/Xxx.App/bin/Release -Installer artifacts/Xxx-v1.2.3-setup.exe -OutputDirectory artifacts/release -NativeLibraries e_sqlite3.dll
 ```
 
-按实际项目声明外置库、资源、产品版本与烟测标记。打包通过只覆盖 x64 解包烟测。ARM64 原生 runner 需验证同批两款 ZIP 和实际原生依赖。仅在托盘注册受限、另有交互测试并支持开关时用 WPF_SMOKE_NO_TRAY=1，披露缺口。
+按实际项目声明外置库、资源、产品版本与烟测标记。模板的解包烟测只覆盖 x64。若发布 ARM64 包，在原生 runner 上验证对应产物及原生依赖。仅在托盘注册受限、另有交互测试并支持开关时用 WPF_SMOKE_NO_TRAY=1，披露缺口。
 
 可信发布 job 才用签名和写权限。核对本轮 tag、SHA、构件 ID 和摘要，失败留草稿，已公开版本发新版修复。按架构、包型和运行时写下载说明，未签名明确告知。公开后回读附件，winget 另核静默安装和旧版升级。
 
