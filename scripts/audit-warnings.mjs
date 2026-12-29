@@ -15,6 +15,13 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
 const REGISTRY = "https://clawhub.ai";
+// Slugs can be shared by multiple publishers. Scope both requests to the same owner.
+function reportUrl(slug, endpoint, version) {
+  const url = new URL(`/api/v1/skills/${encodeURIComponent(slug)}/${endpoint}`, REGISTRY);
+  url.searchParams.set("owner", "rockbenben");
+  if (version) url.searchParams.set("version", version);
+  return url.href;
+}
 const VERBOSE = process.argv.includes("--verbose");
 
 const slugs = readdirSync(join(process.cwd(), "skills"), { withFileTypes: true })
@@ -59,7 +66,7 @@ const findingsOf = (verification) => {
 
 for (const slug of slugs) {
   try {
-    const scanRes = await fetch(`${REGISTRY}/api/v1/skills/${slug}/scan`, { signal: AbortSignal.timeout(30000) });
+    const scanRes = await fetch(reportUrl(slug, "scan"), { signal: AbortSignal.timeout(30000) });
     if (scanRes.status === 404) {
       console.log(`\n=== ${slug} ===\n  no published scan available (HTTP 404)`);
       continue;
@@ -84,11 +91,11 @@ for (const slug of slugs) {
     }
 
     const requestedVersion = scan?.version?.version;
-    const suffix = requestedVersion ? "?version=" + encodeURIComponent(requestedVersion) : "";
-    const details = await fetch(`${REGISTRY}/api/v1/skills/${slug}/verify${suffix}`, { signal: AbortSignal.timeout(30000) });
+    const details = await fetch(reportUrl(slug, "verify", requestedVersion), { signal: AbortSignal.timeout(30000) });
     if (!details.ok) throw new Error(`raw scan reports HTTP ${details.status}`);
     const verification = await details.json();
     if (requestedVersion && verification.version !== requestedVersion) throw new Error("raw report version differs from summary");
+    console.log("  registry decision:", verification.decision ?? "unknown", ...(verification.reasons ?? []));
     const { findings, issueCount, coverage } = findingsOf(verification);
     if (!Number.isInteger(ss?.issueCount) || issueCount !== ss.issueCount) throw new Error("raw report issue count differs from summary");
     if (coverage) console.log(`  scanner coverage: ${coverage} (this is not a security pass)`);

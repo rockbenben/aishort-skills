@@ -451,10 +451,11 @@ test('registry reads all version-pinned raw findings, including A.I.G, and rejec
     const result = mockedCommand('scripts/audit-warnings.mjs', `
       process.argv = ['node', 'audit-warnings.mjs', '--slug', 'md-web'];
       globalThis.fetch = async url => {
-        if (url.endsWith('/scan')) return Response.json({version: {version: '1.2.3'}, security: {
+        if (url.endsWith('/scan?owner=rockbenben')) return Response.json({version: {version: '1.2.3'}, security: {
           scanners: {skillspector: {issueCount: 2, status: 'suspicious'}}}});
-        if (!url.endsWith('/verify?version=1.2.3')) throw new Error('unexpected endpoint');
-        return Response.json({version: ${mismatch ? "'1.2.4'" : "'1.2.3'"}, security: {scannerReports: {
+        if (!url.endsWith('/verify?owner=rockbenben&version=1.2.3')) throw new Error('unexpected endpoint');
+        return Response.json({decision: 'fail', reasons: ['security.status_not_clean'],
+          version: ${mismatch ? "'1.2.4'" : "'1.2.3'"}, security: {scannerReports: {
           skillspector: {issues: [{pattern: 'public finding'}, {pattern: 'hidden finding'}],
             analysis_completeness: {status: 'partial'}},
           aig: {runs: [{results: [{ruleId: 'T09', message: {text: 'AIG finding'}}]}]}
@@ -465,6 +466,7 @@ test('registry reads all version-pinned raw findings, including A.I.G, and rejec
     if (mismatch) assert.match(result.stderr, /version differs/);
     else {
       assert.match(result.stdout, /public finding/);
+      assert.match(result.stdout, /registry decision: fail security\.status_not_clean/);
       assert.match(result.stdout, /hidden finding/);
       assert.match(result.stdout, /AIG finding/);
       assert.match(result.stdout, /coverage: partial/);
