@@ -5,6 +5,7 @@ import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {load} from '../scripts/vendor/js-yaml.mjs';
+import {checkReleaseTemplate} from '../scripts/check-release-template.mjs';
 
 const tool = join(import.meta.dirname, '../scripts/check-project.mjs');
 const template = readFileSync(join(import.meta.dirname, '../templates/ci-release.yml'), 'utf8');
@@ -41,6 +42,58 @@ test('PowerShell binds separate ZIP targets and workspace paths as expected', {s
   `], {encoding:'utf8'});
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(result.stdout.trim().split(/\s+/), ['4','4','1']);
+});
+
+test('package, Guard and Publish share argument boundaries and reject unknown parameters', () => {
+  const workflow = load(template);
+  const pack = workflow.jobs['build-release'].steps.find(step => step.id === 'package');
+  const steps = [pack, ...workflow.jobs.release.steps.filter(step => step.run?.includes('publish-release.ps1'))];
+  assert.equal(steps.length, 3);
+  for (const step of steps) {
+    const original = step.run;
+    const check = (command, expected) => {
+      assert.notEqual(command, original);
+      step.run = command;
+      const issues = checkReleaseTemplate(workflow);
+      if (expected) assert.match(issues.join('\n'), expected, command);
+      else assert.deepEqual(issues, [], command);
+    };
+    check(original.replace(/^[^\n]+/, '$& # -ZipTargets ignored -PortableOnly -Smoke:$false'));
+    check(original.replace('-ZipTargets', '-ZipTargetz'), /ZipTargetz/);
+    check(original.replace('-ZipTargets', '-Unknown x -ZipTargets'), /Unknown/);
+    check(original.replace('-ZipTargets', '-tag y -ZipTargets'), /duplicate parameter/i);
+    check(original.replace('-ZipTargets', '-ziptargets:'));
+    check(original.replace('-AppName Xxx -Tag $env:TAG', '-Tag $env:TAG -AppName "Xxx"'));
+    if (step === pack) {
+      check(original.replace(' -Smoke ', ' -RequiredFiles "a # -ZipTargets",b -SmokeEnvironment @{Mode="test"} -Smoke '));
+      check(original.replace('-RequireSigning:', '# -RequireSigning:'), /RequireSigning/);
+      check(original.replace('-PublishRoot', '-PublishRot'), /PublishRot/);
+    } else {
+      for (const path of ['release-assets/.', '"$pwd/release-assets"', '$pWd/./release-assets/.',
+        '"${{ github.workspace }}/release-assets"', '././release-assets//']) {
+        check(original.replace('release-assets', path));
+      }
+      for (const path of ['/release-assets', '$pwd/../release-assets', 'Release-Assets', 'elsewhere/release-assets'])
+        check(original.replace('release-assets', path), /AssetDirectory/);
+    }
+    step.run = original;
+  }
+});
+
+test('PowerShell binds the package template parameters without executing its body', {skip:process.platform !== 'win32'}, () => {
+  const result = spawnSync('pwsh', ['-NoProfile', '-Command', `
+    $ErrorActionPreference = 'Stop'
+    $paramBlock = [scriptblock]::Create((Get-Content -Raw -LiteralPath $env:SOURCE)).Ast.ParamBlock.Extent.Text
+    $probe = [scriptblock]::Create($paramBlock + [Environment]::NewLine + '$ZipTargets.Count')
+    & $probe -AppName Xxx -Tag v1.2.3 -PublishRoot test -ZipTargets x64,x64-needs-dotnet10,arm64,arm64-needs-dotnet10 # -ZipTargets ignored
+    try { & $probe -AppName Xxx -Tag v1.2.3 -PublishRoot test -ZipTargetz x64; throw 'Accepted typo' }
+    catch [System.Management.Automation.ParameterBindingException] { 'rejected' }
+    foreach ($path in 'release-assets/.', "$pwd/release-assets") {
+      if ([IO.Path]::GetFullPath($path, $PWD.Path).TrimEnd([IO.Path]::DirectorySeparatorChar) -ne (Join-Path $PWD 'release-assets')) { throw 'Wrong path' }
+    }
+  `], {encoding:'utf8', env:{...process.env, SOURCE:join(import.meta.dirname,'../templates/package-release.ps1.txt')}});
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.stdout.trim().split(/\s+/), ['4','rejected']);
 });
 
 test('full release template rejects missing verification and publication safeguards', t => {
@@ -108,7 +161,8 @@ test('full release template rejects missing verification and publication safegua
     ['windows-11-arm', 'windows-latest', /native/],
     ['publish-arm64-needs-dotnet10', 'other', /application signing/],
     ["vars.AZURE_CLIENT_ID != '' && steps.installer.outputs.asset != ''", 'false', /installer signing/],
-    ['-RequireSigning:', '-Disable:', /RequireSigning/],
+    ['-RequireSigning:', '-Disable:', /unexpected parameter -Disable/],
+    ["-RequireSigning:($env:REQUIRE_SIGNING -eq 'true')", '', /RequireSigning/],
     ['subject-checksums: SHA256SUMS.txt', 'subject-checksums: other.txt', /attest final checksums/],
     ["if: github.event.repository.visibility == 'public' || vars.WPF_ATTEST_PRIVATE == 'true'", '', /build-release: provenance/],
     ["visibility == 'public'", "visibility != 'public'", /build-release: provenance/],

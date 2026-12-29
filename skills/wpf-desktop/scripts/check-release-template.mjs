@@ -5,76 +5,84 @@ const script = step => String(step?.run ?? '').replace(/^\s*#.*$/gm, '').replace
 const action = (job, name) => job.steps.find(step => step.uses?.startsWith(name + '@'));
 const needs = (job, name) => [job.needs].flat().includes(name);
 
-// Quotes may surround individual elements, never the entire PowerShell array.
+// Parse the template's single invocation without evaluating workflow text.
 const targets = ['x64', 'x64-needs-dotnet10', 'arm64', 'arm64-needs-dotnet10'];
-function readTargets(line, pos) {
-  const element = /[ \t]*(?:"([\w-]+)"|'([\w-]+)'|([\w-]+))/y;
-  const comma = /[ \t]*,/y;
-  for (const [i, target] of targets.entries()) {
-    if (i) {
-      comma.lastIndex = pos;
-      if (!comma.test(line)) return null;
-      pos = comma.lastIndex;
-    }
-    element.lastIndex = pos;
-    const item = element.exec(line);
-    if (!item || (item[1] ?? item[2] ?? item[3]) !== target) return null;
-    pos = element.lastIndex;
-  }
-  return /^(?:[ \t]+(?:-|#)|[ \t]*$)/.test(line.slice(pos)) ? pos : null;
-}
+const common = {appname: 'value', tag: 'value', ziptargets: 'list', expectedproductversion: 'value'};
+const packageParams = {...common, publishroot: 'value', installer: 'value', outputdirectory: 'value',
+  requiredfiles: 'list', nativelibraries: 'list', smokeenvironment: 'table', smokemarker: 'value',
+  smoke: 'switch', requiresigning: 'switch'};
+const publishParams = {...common, phase: 'value', commit: 'value', assetdirectory: 'value',
+  releaseid: 'value', expectedlatesttag: 'value', makelatest: 'switch', stablechannel: 'switch'};
 
-// Parse only the template's single PowerShell invocation. Never execute workflow text.
-const releaseValues = new Set(['phase', 'appname', 'tag', 'commit', 'assetdirectory', 'releaseid',
-  'expectedlatesttag', 'expectedproductversion']);
-function releaseArguments(step, issues) {
+function releaseArguments(step, phase, issues) {
+  const packaging = phase === 'package';
+  const schema = packaging ? packageParams : publishParams;
   const line = script(step).trim();
-  const path = /^\.[\w./-]*\/publish-release\.ps1(?=[ \t])/.exec(line);
-  if (!path) return null;
+  const path = /^\.[\w./-]*\/(package|publish)-release\.ps1(?=[ \t])/.exec(line);
+  const fail = message => { issues.push(phase + ': ' + message); return null; };
+  if (!path || path[1] !== (packaging ? 'package' : 'publish')) return fail('expected release script invocation');
   const args = new Map();
-  const parameter = /[ \t]+-([a-z]+)(?=[: \t]|$)/iy;
-  const value = /(?:[ \t]+|:[ \t]*)(?:"([^"\r\n]*)"|'([^'\r\n]*)'|\((\$env:\w+)\)|([\w.:/-]+|\$(?:env:\w+|PWD)(?:\/[\w./-]+)?))(?=[ \t]|$)/iy;
+  const parameter = /[ \t]+-([a-z][\w-]*)(?=[: \t]|$)/iy;
+  const value = /[ \t]*(?:"([^"\r\n]*)"|'([^'\r\n]*)'|\((\$env:\w+)\)|([\w.:/-]+|\$(?:env:\w+|PWD)(?:\/[\w./-]+)?))(?=[ \t,]|$)/iy;
+  const comma = /[ \t]*,/y;
+  const signing = /:[ \t]*\(\$env:REQUIRE_SIGNING[ \t]+-eq[ \t]+'true'\)(?=[ \t]|$)/y;
+  const table = /[ \t]*@\{[^{}\r\n]*\}(?=[ \t]|$)/y;
   let pos = path[0].length;
   while (pos < line.length) {
+    // A hash starts a comment only at a token boundary, outside quoted values.
     if (/^[ \t]+#[^\r\n]*$/.test(line.slice(pos))) break;
     parameter.lastIndex = pos;
     const raw = parameter.exec(line)?.[1];
-    const key = raw?.toLowerCase();
-    if (!key) return null;
-    if (args.has(key)) {
-      issues.push('release: duplicate parameter -' + raw);
-      return null;
-    }
+    if (!raw) return fail('unexpected text after release arguments');
+    const key = raw.toLowerCase();
+    if (!Object.hasOwn(schema, key)) return fail('unexpected parameter -' + raw);
+    if (args.has(key)) return fail('duplicate parameter -' + raw);
     pos = parameter.lastIndex;
-    if (key === 'makelatest' || key === 'stablechannel') {
+    if (schema[key] === 'switch') {
+      if (key === 'requiresigning') {
+        signing.lastIndex = pos;
+        if (!signing.test(line)) return fail('expected configured -RequireSigning expression');
+        pos = signing.lastIndex;
+      } else if (line[pos] === ':') {
+        return fail(key === 'smoke' ? 'require unpacked smoke' : 'unexpected switch override -' + raw);
+      }
       args.set(key, true);
       continue;
     }
-    if (key === 'ziptargets') {
-      if (line[pos] === ':') pos++;
-      pos = readTargets(line, pos);
-      if (pos === null) {
-        issues.push('release: -ZipTargets must agree with the package array; quote each target separately');
-        return null;
-      }
-      args.set(key, targets);
+    if (line[pos] === ':') pos++;
+    if (schema[key] === 'table') {
+      table.lastIndex = pos;
+      if (!table.test(line)) return fail('expected inline hashtable for -' + raw);
+      args.set(key, true);
+      pos = table.lastIndex;
       continue;
     }
-    if (!releaseValues.has(key)) {
-      issues.push('release: unexpected publish-release.ps1 parameter -' + raw);
-      return null;
-    }
-    value.lastIndex = pos;
-    const match = value.exec(line);
-    if (!match || match[2]?.includes('$') || match[4]?.startsWith('-')) {
-      issues.push('release: invalid or missing value for -' + raw);
-      return null;
-    }
-    const argument = match[1] ?? match[2] ?? match[3] ?? match[4];
-    args.set(key, argument.replace(/^\$env:/i, '$env:'));
-    pos = value.lastIndex;
+    const items = [];
+    do {
+      value.lastIndex = pos;
+      const match = value.exec(line);
+      if (!match || match[2]?.includes('$') || match[4]?.startsWith('-'))
+        return fail('invalid or missing value for -' + raw);
+      const item = match[1] ?? match[2] ?? match[3] ?? match[4];
+      items.push(item.replace(/^\$env:/i, '$env:'));
+      pos = value.lastIndex;
+      comma.lastIndex = pos;
+      if (schema[key] !== 'list' || !comma.test(line)) break;
+      pos = comma.lastIndex;
+    } while (true);
+    args.set(key, schema[key] === 'list' ? items : items[0]);
   }
   return args;
+}
+
+function releaseAssets(value, powershell = false) {
+  if (typeof value !== 'string') return false;
+  // PowerShell variables are case-insensitive. Linux path components are not.
+  if (value.startsWith('/')) return false;
+  if (powershell && /^\$pwd\//i.test(value)) value = value.slice(5);
+  else if (powershell && value.startsWith('$env:GITHUB_WORKSPACE/')) value = value.slice('$env:GITHUB_WORKSPACE/'.length);
+  else value = value.replace(/^\$\{\{\s*github\.workspace\s*\}\}\//, '');
+  return value.split('/').filter(part => part && part !== '.').join('/') === 'release-assets';
 }
 
 export function checkReleaseTemplate(workflow) {
@@ -181,8 +189,11 @@ export function checkReleaseTemplate(workflow) {
   const order = [profiles, app, installer, setup, installed, pack, upload].map(step => build.steps.indexOf(step));
   require(signs.length === 2 && order.every((index, i) => index >= 0 && (!i || index > order[i - 1])),
     'build-release: sign apps, build installer, sign installer, package, then upload');
-  const name = script(pack).match(/\/package-release\.ps1\s+-AppName\s+(?:"([^"]+)"|'([^']+)'|(\S+))/)?.slice(1).find(Boolean);
-  require(name && /-RequireSigning:\(\$env:REQUIRE_SIGNING -eq 'true'\)/.test(script(pack)) &&
+  const packaged = releaseArguments(pack, 'package', issues);
+  const name = packaged?.get('appname');
+  if (!packaged) return issues;
+  require(packaged.get('publishroot')?.trim(), 'package: require -PublishRoot');
+  require(packaged.has('requiresigning') &&
     pack.env?.REQUIRE_SIGNING === '${{ ' + signing + ' }}', 'package: pass configured -RequireSigning to package-release.ps1');
   const paths = String(app?.with?.files ?? '').replaceAll('\\', '/').split(/\r?\n/);
   for (const arch of ['x64', 'arm64']) {
@@ -192,7 +203,7 @@ export function checkReleaseTemplate(workflow) {
     }
   }
   const asset = '${{ steps.installer.outputs.asset }}';
-  require(setup?.with?.files?.endsWith(asset) && pack?.env?.INSTALLER === asset,
+  require(setup?.with?.files?.endsWith(asset) && pack?.env?.INSTALLER === asset && packaged.get('installer') === '$env:INSTALLER',
     'package: sign and package the same installer');
   require(upload?.id === 'artifact' && upload.with?.path === '${{ steps.package.outputs.files }}' &&
     upload.with?.['if-no-files-found'] === 'error' && build.outputs?.['artifact-id'] === '${{ steps.artifact.outputs.artifact-id }}',
@@ -213,23 +224,19 @@ export function checkReleaseTemplate(workflow) {
   const draft = action(release, 'softprops/action-gh-release');
   const index = release.steps.indexOf(draft);
   const guard = release.steps[index - 1], publish = release.steps[index + 1];
-  const command = script(pack).trim();
-  const zipFlags = [...command.matchAll(/(?:^|\s)-ZipTargets\b:?/gi)];
-  const before = releaseArguments(guard, issues), after = releaseArguments(publish, issues);
+  const before = releaseArguments(guard, 'Guard', issues), after = releaseArguments(publish, 'Publish', issues);
   const phases = [before, after];
-  const downloadPath = action(release, 'actions/download-artifact')?.with?.path;
-  require(typeof downloadPath === 'string' && /^(?:\.\/)?release-assets\/?$/.test(downloadPath),
+  require(releaseAssets(action(release, 'actions/download-artifact')?.with?.path),
     'release: download artifacts into release-assets to match -AssetDirectory');
-  require(!/-PortableOnly\b/i.test(command) && zipFlags.length <= 1 &&
-    zipFlags.every(flag => readTargets(command, flag.index + flag[0].length) !== null) &&
-    command.includes('-AppName ' + name + ' -Tag $env:TAG') &&
-    phases.every(args => args?.get('appname') === name && args?.get('tag') === '$env:TAG'),
-    'release: package names and targets must agree');
-  for (const [phase, args] of [['Guard', before], ['Publish', after]]) {
-    if (args) require(/^(?:(?:\$env:GITHUB_WORKSPACE|\$PWD)\/)?(?:\.\/)?release-assets\/?$/.test(args.get('assetdirectory') ?? ''),
-      'release: ' + phase + ' requires -AssetDirectory pointing to release-assets');
+  for (const [phase, args] of [['package', packaged], ['Guard', before], ['Publish', after]]) {
+    if (!args) continue;
+    const requested = args.get('ziptargets') ?? targets;
+    require(name && args.get('appname') === name && args.get('tag') === '$env:TAG' &&
+      requested.length === targets.length && targets.every((target, i) => requested[i] === target),
+      phase + ': package names and targets must agree; check -ZipTargets');
+    if (phase !== 'package') require(releaseAssets(args.get('assetdirectory'), true),
+      phase + ' requires -AssetDirectory pointing to release-assets');
   }
-  require(!/-Smoke\s*:/i.test(script(pack)), 'package: require unpacked smoke');
   require(phases.every(args => args?.has('makelatest') && args.get('commit') === '$env:SOURCE_COMMIT'),
     'release: require stable version and verified commit');
   gate(guard, 'release: guard');

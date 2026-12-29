@@ -48,7 +48,7 @@ $tag = $env:GITHUB_REF_NAME
 
 GitHub 脚本使用 gh 和 GITHUB_REPOSITORY。默认 Guard 只读核对本地清单、标签提交及重复发布。草稿及上传由项目流程负责。用 `-Phase VerifyDraft -ReleaseId <编号>` 比对草稿、附件及摘要。预发布加 -Prerelease。仅获授权后才用 Publish 阶段公开对应草稿并下载复核。公开后的核验失败需报告，不自动重发。
 
-完整发布模板中，`-ZipTargets` 接收 PowerShell 字符串数组，可分别给每个目标加引号。整串加引号会被当成一个目标。Guard 和 Publish 都须指定 `-AssetDirectory`，与下载和上传使用同一目录。可写 `release-assets`、`./release-assets` 或 `$env:GITHUB_WORKSPACE/release-assets`。
+完整发布模板的打包、Guard 和 Publish 步骤共用单条 PowerShell 命令的静态检查，允许参数换序和行尾注释，拒绝未知或重复参数。`-ZipTargets` 接收字符串数组，可分别给每个目标加引号。整串加引号会被当成一个目标。Guard 和 Publish 都须指定 `-AssetDirectory`，与下载和上传使用同一目录。可写 `release-assets/.`、`./release-assets`、`$pwd/release-assets` 或 `$env:GITHUB_WORKSPACE/release-assets`。保留目录名大小写，避免使用父目录跳转。
 
 发布前确认测试与打包使用同一提交，跨任务传递本轮上传的构件 ID。签名应先于最终摘要计算。上传缺件时停止，草稿核验失败保留草稿。并发发布时按发布渠道串行处理，防止交错更新。检查脚本能跟踪直接的 needs 与步骤输出引用，仍需从实际运行记录核对提交和文件摘要。
 
