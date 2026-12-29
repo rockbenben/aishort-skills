@@ -91,8 +91,12 @@ export function checkReleaseTemplate(workflow) {
   const pack = build.steps.find(step => step.id === 'package');
   const upload = action(build, 'actions/upload-artifact');
   const provenance = action(build, 'actions/attest-build-provenance');
-  gate(provenance, 'build-release: provenance');
-  require(provenance?.with?.['subject-checksums'] === 'SHA256SUMS.txt' && build.permissions?.attestations === 'write' &&
+  gate(provenance, 'build-release: provenance',
+    "github.event.repository.visibility == 'public' || vars.WPF_ATTEST_PRIVATE == 'true'");
+  for (const permission of ['id-token', 'attestations']) {
+    require(build.permissions?.[permission] === 'write', `build-release: provenance requires ${permission}: write`);
+  }
+  require(provenance?.with?.['subject-checksums'] === 'SHA256SUMS.txt' &&
     build.steps.indexOf(provenance) > build.steps.indexOf(pack) && build.steps.indexOf(provenance) < build.steps.indexOf(upload),
     'build-release: attest final checksums before upload');
   gate(app, 'build-release: application signing', signing);
