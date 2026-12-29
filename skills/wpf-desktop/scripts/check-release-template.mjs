@@ -30,7 +30,7 @@ export function checkReleaseTemplate(workflow) {
     if (id === 'release') require(permissions?.contents === 'write', 'release: contents write required');
     else require(permissions === 'read-all' || (permissions && typeof permissions === 'object' &&
       Object.entries(permissions).every(([key,value]) => ['read','none'].includes(value) ||
-        (id === 'build-release' && key === 'id-token' && value === 'write'))), id + ': require read-only permissions outside publication');
+        (id === 'build-release' && ['id-token','attestations'].includes(key) && value === 'write'))), id + ': require read-only permissions outside publication');
   }
   for (const job of [test, build, arm]) {
     const sdk = action(job, 'actions/setup-dotnet');
@@ -66,7 +66,7 @@ export function checkReleaseTemplate(workflow) {
     /^\s*dotnet publish [^\n]* -p:Version=\$v(?:\s|$)/m.test(script(profiles)), 'publish: inject tag version');
   const installed = build.steps.find(step => /-File "\.\/test-installed-release\.ps1"/.test(script(step)));
   gate(installed, 'installed smoke');
-  require(/-ExecutableName\s+(?:"[^"]+"|\S+)(?:\s+-SettingsRelativePath\s+(?:"[^"]+"|\S+))?\s+-ExpectedHash\b/.test(script(installed)),
+  require(/-ExecutableName\s+(?:"[^"]+"|\S+)(?:\s+-SettingsRelativePath\s+(?:"[^"]+"|\S+))?(?:\s+-NoShellTray)?\s+-ExpectedHash\b/.test(script(installed)),
     'installed smoke: specify executable and settings location');
   require(/\.ExitCode\)\s*\{\s*throw/.test(script(installed)), 'installed smoke: propagate failure');
   const native = arm.steps.find(step => /test-release-smoke\.ps1 -Executable/.test(script(step)));
@@ -90,6 +90,11 @@ export function checkReleaseTemplate(workflow) {
   const installer = build.steps.find(step => step.id === 'installer');
   const pack = build.steps.find(step => step.id === 'package');
   const upload = action(build, 'actions/upload-artifact');
+  const provenance = action(build, 'actions/attest-build-provenance');
+  gate(provenance, 'build-release: provenance');
+  require(provenance?.with?.['subject-checksums'] === 'SHA256SUMS.txt' && build.permissions?.attestations === 'write' &&
+    build.steps.indexOf(provenance) > build.steps.indexOf(pack) && build.steps.indexOf(provenance) < build.steps.indexOf(upload),
+    'build-release: attest final checksums before upload');
   gate(app, 'build-release: application signing', signing);
   gate(installer, 'build-release: installer');
   gate(setup, 'build-release: installer signing', signing + " && steps.installer.outputs.asset != ''");

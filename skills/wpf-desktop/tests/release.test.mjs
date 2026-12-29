@@ -25,7 +25,9 @@ test('installed smoke accepts custom paths without overwriting settings', {skip:
     "[void][scriptblock]::Create((Get-Content -Raw -LiteralPath $env:SOURCE))",
     '$ExecutableName = "Sample.exe"',
     '$SettingsRelativePath = $env:RELATIVE',
-    setup.replace('[Environment]::GetFolderPath($SettingsRoot)', '$env:FIXTURE'),
+    '$env:APPDATA = $env:LOCALAPPDATA = $env:FIXTURE',
+    '$SettingsSentinel = "{}"',
+    setup,
   ].join('\n')], {encoding:'utf8', env:{...process.env, FIXTURE:root, RELATIVE:relative,
     SOURCE:path.join(skill,'templates/test-installed-release.ps1.txt')}});
   assert.equal(run('').status, 0);
@@ -39,6 +41,27 @@ test('installed smoke accepts custom paths without overwriting settings', {skip:
   assert.notEqual(run(name).status, 0);
   assert.equal(fs.readFileSync(file,'utf8'), 'existing');
   assert.match(run('../' + path.basename(root) + '-outside/preferences.cfg').stderr, /Expected a settings file/);
+});
+
+test('loaded profile repair uses actual process token and settings hashes reject mutations', {skip: process.platform !== 'win32'}, () => {
+  const template = path.join(skill, 'templates/test-installed-release.ps1.txt');
+  const check = spawnSync('pwsh', ['-NoProfile', '-Command', [
+    "$ErrorActionPreference = 'Stop'",
+    '$source = Get-Content -LiteralPath $env:SOURCE -Raw',
+    '$ast = [System.Management.Automation.Language.Parser]::ParseInput($source,[ref]$null,[ref]$null)',
+    '$profile = $ast.Find({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq "Initialize-LoadedProfileEnvironment"},$true)',
+    '. ([scriptblock]::Create($profile.Extent.Text))',
+    '$id = [Security.Principal.WindowsIdentity]::GetCurrent()',
+    '$expected = (Get-ItemProperty "HKLM:/SOFTWARE/Microsoft/Windows NT/CurrentVersion/ProfileList/$($id.User.Value)").ProfileImagePath',
+    'foreach ($key in "USERPROFILE","APPDATA","LOCALAPPDATA","TEMP","TMP") { [Environment]::SetEnvironmentVariable($key,"C:/not-the-test-user","Process") }',
+    'Initialize-LoadedProfileEnvironment',
+    'if ($env:USERPROFILE -ne $expected -or !$env:APPDATA.StartsWith($expected,[StringComparison]::OrdinalIgnoreCase) -or !$env:LOCALAPPDATA.StartsWith($expected,[StringComparison]::OrdinalIgnoreCase) -or $env:TEMP -ne (Join-Path $env:LOCALAPPDATA "Temp") -or $env:TEMP -ne $env:TMP) { throw "Profile recovery failed" }',
+    '$hashGuard = $ast.Find({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq "Assert-SettingsPreserved"},$true)',
+    '. ([scriptblock]::Create($hashGuard.Extent.Text))',
+    '$sentinel = [IO.Path]::GetTempFileName()',
+    'try { [IO.File]::WriteAllText($sentinel,"synthetic preferences"); $sentinelHash = (Get-FileHash -LiteralPath $sentinel).Hash; Assert-SettingsPreserved "Install"; [IO.File]::AppendAllText($sentinel," changed"); try { Assert-SettingsPreserved "Smoke"; throw "Accepted changed data" } catch { if ($_.Exception.Message -notlike "*changed the settings sentinel*") { throw } } } finally { Remove-Item -LiteralPath $sentinel }',
+  ].join('\n')], {encoding:'utf8', env:{...process.env, SOURCE:template}});
+  assert.equal(check.status, 0, check.stderr + check.stdout);
 });
 
 test('normalizePwshOutput unwraps 80-column ConciseView errors with ANSI escapes', () => {
@@ -191,7 +214,7 @@ $draft = @{ id = 42; tag_name = 'v1.2.3'; draft = $true; prerelease = $false }
 function gh {
     $global:LASTEXITCODE = 0
     switch ($args[1]) {
-        'repos/demo/Wpf/commits/tags%2Fv1.2.3' {
+        'repos/demo/Wpf/commits/refs%2Ftags%2Fv1.2.3' {
             $sha = if ($env:CASE -eq 'moved') { 'b' * 40 } else { $fixture.sha }
             @{ sha = $sha } | ConvertTo-Json -Compress
         }
@@ -536,7 +559,7 @@ test('WPF package step checks the EXE version, preserves resources and runs the 
       function gh {
         $global:LASTEXITCODE = 0
         switch ($args[1]) {
-          'repos/demo/Wpf/commits/tags%2Fpreview%2F2026.12-rc.2' { @{sha='a'*40} | ConvertTo-Json }
+          'repos/demo/Wpf/commits/refs%2Ftags%2Fpreview%2F2026.12-rc.2' { @{sha='a'*40} | ConvertTo-Json }
           'repos/demo/Wpf/releases?per_page=100' { '[[]]' }
           default { throw 'Unexpected write or endpoint' }
         }

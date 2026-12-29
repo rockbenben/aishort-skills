@@ -76,3 +76,14 @@ Inno Setup 的 CloseApplications 处理安装阶段。卸载时主程序仍运�
 沿用稳定 AppId，在 [Setup] 下包含 [x64 指令](../templates/setup-x64.isi)，设置 `PrivilegesRequired=admin` 和 `DefaultDirName={autopf}\Xxx`。开始菜单使用 {commonprograms}。应用数据仍由普通权限的程序写入用户目录。不要在全用户卸载器包含 per-user-uninstall.isi。随附 test-installed-release.ps1 针对 HKCU，不能代替全用户验收。
 
 分别测空闲、运行中和资源占用。只提权安装和卸载，用普通权限启动已安装的 EXE。普通用户无法写入 Program Files 不能证明文件被占用。先独占读并关闭，再只读共享持有测试资源，确认第二次独占读发生共享冲突。检查安装日志中的管理权限和 64 位安装模式。用[部署记录](deployment-checks.md)核对版本、范围、公共快捷方式和用户数据。
+
+## 发布链故障定位
+
+- 以全新普通账号实际安装、启动与卸载。Start-Process -Credential -LoadUserProfile 不保证子进程的环境块来自该账号；安装测试模板在写任何文件前，从实际 access token 以 CreateEnvironmentBlock(inherit=false) 重建环境，按 SID 查 ProfileList 校验路径。不要用 runneradmin 的 APPDATA，也不要仅覆盖 TEMP。若校验失败应停止。
+- 模板对安装、应用烟测、卸载分别计算同一个配置哨兵的 SHA256；项目可用 -SettingsSentinel 传有效的非默认配置，验证迁移以及真实设置、库、备份、更新缓存均不受烟测干扰。安装器错误、退出码、卸载登记、EXE 残留、数据变更分别定位，失败时输出 Inno 的独立 /LOG 日志。仅在临时测试账户中执行。
+- 无交互的新账户或 hosted ARM64 runner 可能没有 Explorer 通知区。仅这些烟测调用 -NoShellTray；应用在 --smoke 内识别 WPF_SMOKE_NO_TRAY=1，仍检查托盘资源并构造、布局窗口，不能删掉托盘检查或吞异常。交互式 x64、已有真实托盘测试继续实际注册托盘。包内两种 ARM64 仍在原生主机运行。
+- Inno fixture 先写阶段日志、区分夹具与生产代码。若 WScript.Shell CreateShortcut 的自动化包装在提升或 runner 环境失败，用 PowerShell 调用原生 IShellLinkW/IPersistFile 预先创建实际 .lnk；生产卸载器仍按真实目标执行选择性清理，同时验证其他副本、账户及设置保留。任务计划 COM 使用生产同一 CLSID，不绕过检查。
+- 如果 Inno 版本可能影响故障，固定项目验证过的官方版本、下载路径及 SHA256，使用独立便携编译器并分别复验。不要把更新编译器当作已确认的根因。例如官方 Inno Setup 6.7.4 发布资产及摘要见 https://github.com/jrsoftware/issrc/releases/tag/is-6_7_4 。配套 fixture 和真实安装包使用同一编译器。无法复现时保留分阶段诊断。
+- GitHub 核对 tag 时使用 URL 编码后的完整 refs/tags/<tag>，确保带注释标签解析到提交且不与同名分支混淆；tags/<tag> 可能导致 422。与已验证源 SHA 严格相等；同样更新离线 mock，并测试移位标签拒绝、已公开版本拒绝。已有草稿正文是用户确认的 Release Notes 时，不覆盖正文；空草稿才使用安装说明和自动生成记录。
+- 签名如启用须先于 SHA256；公开仓库生成构建来源证明，上传后按摘要、草稿 ID 与下载字节回读。构建来源证明不是 Authenticode 签名，未签名时如实说明。
+- 如需发布前试跑，优先复用现有 build-release + verify-arm64，显式指定待发布版本和不可变 commit SHA，仅上传 Actions artifact，禁止创建 tag、draft、Release，也不授予 contents:write。待实际 tag 精确指向同一 SHA 后，才能由正式发布任务校验并发布同一批产物；若正式任务重新构建，必须重新烟测和核对摘要。不为少数项目重复添加一套编译脚本。

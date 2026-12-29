@@ -49,7 +49,7 @@ function Read-GitHubJson {
 }
 
 function Assert-TagCommit {
-    $ref = [Uri]::EscapeDataString("tags/$Tag")
+    $ref = [Uri]::EscapeDataString("refs/tags/$Tag") # Fully qualified ref peels annotated tags, without branch ambiguity.
     $source = Read-GitHubJson "repos/$repo/commits/$ref"
     if ($source.sha -cne $Commit) { throw "Tag $Tag no longer points to the verified commit $Commit" }
 }

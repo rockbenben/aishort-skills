@@ -65,6 +65,8 @@ test('full release template rejects missing verification and publication safegua
     ['publish-arm64-needs-dotnet10', 'other', /application signing/],
     ["vars.AZURE_CLIENT_ID != '' && steps.installer.outputs.asset != ''", 'false', /installer signing/],
     ['-RequireSigning:', '-Disable:', /RequireSigning/],
+    ['subject-checksums: SHA256SUMS.txt', 'subject-checksums: other.txt', /attest final checksums/],
+    ['attestations: write', 'attestations: read', /attest final checksums/],
     ['steps.package.outputs.files', 'steps.installer.outputs.asset', /upload package/],
     ['needs.build-release.outputs.artifact-id', 'github.run_id', /verify-arm64: reuse/],
     ['needs.build-release.outputs.commit', 'github.ref', /verify-arm64: reuse/],
